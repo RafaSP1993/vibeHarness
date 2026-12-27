@@ -32,7 +32,20 @@
 | `cap-std` | 4.0 | 2026-08 | Open files only inside one folder |
 | `marked` | 18.4 | 2026-12 | Read Markdown. No dependencies |
 | `open`, with `shellexecute-on-windows` | 5.4 | 2026-10 | Open links in the browser. The Tauri plugin for this brings back the `zbus` 5 removed in milestone 0 |
-| `rcgen`, `tokio-rustls`, `proptest` | current | | Only in tests |
+| `rcgen`, with `aws_lc_rs`, and `tokio-rustls` | 0.14, 0.26 | 2026-12, 2026-09 | Only in tests |
+
+## Dependency Review
+
+Asked by the user. Done on 2026-12-27 over the lockfiles: 395 Rust crates, 231 of them used on Windows; about 65 more from this plan; and 562 npm packages, 9 of them in the app's dependencies. Compared with crates.io, npm and the RustSec advisories.
+
+- **Direct dependencies:** all in their latest stable version, except three: `tokio` has a patch from today, TypeScript stays at 6.0 because Angular 22 does not accept 7, and Node 24 went into maintenance in October (Task 0).
+- **Rust:** none withdrawn, unmaintained or with a known flaw, on any system.
+- **npm:** 0 known flaws and one deprecated package, `dts-resolver`. It comes with Angular's own build tool, in its latest version, and is not part of the app. Only Angular can replace it.
+- **Behind by a major version, through others:** for example `schemars` 0.8 and `windows` 0.62, which Tauri chooses. They have no advisories.
+- **Old but not withdrawn:** 17 small Rust crates used now have had no release since mid 2024, for example `fnv`. They are finished pieces, not marked as unmaintained. `cap-std` adds two (`maybe-owned`, `ambient-authority`).
+- **Avoided:** the Tauri plugin that opens links (it brings `zbus` 5), `keyring` (a wrapper), `proptest` (old pieces; a complete loop does the same here) and `ng-bootstrap` (it needs Popper, without releases since 2023; Bootstrap also asks for it, but we only use its styles, so it is not in the app). For menus and dialogs use Angular's own CDK.
+
+**Not checked:** whether the repository of each indirect library is archived.
 
 ## Review Focus
 
@@ -78,6 +91,16 @@ docs/security/coverage.md   each threat with its tests or its milestone
 
 ---
 
+### Task 0: Keep dependencies current
+
+**Files:** Modify `Cargo.lock`, `ui/package-lock.json`, `.github/workflows/{ci.yml,installer.yml}`, `README.md`. Create `ui/scripts/check-deprecated.mjs`.
+
+- [ ] **Step 1:** Run `cargo update` and move Node from 24 to 26, the version with active support until October 2027.
+- [ ] **Step 2: Failing test** of the script with two invented lockfiles: one with a deprecated package → code 1 and its name; one without → code 0.
+- [ ] **Step 3:** Write the script. It reads `deprecated` in the lockfile and has one exception with its reason, `dts-resolver`; an exception that is no longer needed also fails. Add it to the job `ui`.
+- [ ] **Step 4:** Run CI every Monday too, so that a new advisory appears even without changes.
+- [ ] **Step 5:** CI passes. Commit `build: update dependencies and check old ones`.
+
 ### Task 1: Labels and permission rules
 
 **Files:** Create `crates/domain/{Cargo.toml,src/lib.rs,src/labels.rs,src/action.rs,src/permissions.rs,src/host.rs}`.
@@ -116,7 +139,7 @@ The effect comes from the registered tool, in code. It never comes from the mode
 - [ ] **Step 1: Failing tests** in each module:
   - `labels_never_clear`: for the four combinations, `a.join(b)` has a label if `a` or `b` has it.
   - `decide_follows_the_table`: one assertion per row, plus: an allowed host does not permit `ChangeOutside`; `untrusted` alone changes nothing; an allowed `example.com` does not permit `api.example.com` or `example.com.evil.net`.
-  - `private_data_never_leaves_without_asking` (`proptest`): with `private`, an effect other than `Inside` and no allowed host, `decide` never returns `Allow`.
+  - `private_data_never_leaves_without_asking`: go through every combination of labels, mode, effect and allowed host; with `private`, an effect other than `Inside` and no allowed host, `decide` never returns `Allow`.
   - `host_is_normalized`: `Example.COM.` → `example.com`; `mañana.es` → `xn--maana-pta.es`; refused: empty, `1.2.3.4`, `[::1]`, `2130706433`, `a b`, `*.example.com`, `example.com:8080`, `user@example.com`, `localhost`, `printer` (one label).
   - `hash_changes_with_every_field`: changing any field changes the hash; `("ab", "c")` and `("a", "bc")` in neighboring fields give different hashes.
 - [ ] **Step 2:** `cargo test -p domain` → the tests fail because the functions are not written.
@@ -410,7 +433,7 @@ S4, T5 and T6 were covered in milestone 0. The warning when the disk is not encr
 - [ ] CI passes with 80% of lines or more, without exceptions for libraries.
 - [ ] Demo to the user: approve and deny a simulated action, save and delete an invented key, change a limit. The user approves before milestone 2.
 
-**Order:** 1 → 2 → 3 → 4 on one side, and 5 → 6 → 7 on the other, which only need task 1. Then 8 → 9 → 10 → 11.
+**Order:** 0 first. Then 1 → 2 → 3 → 4 on one side, and 5 → 6 → 7 on the other, which only need task 1. Then 8 → 9 → 10 → 11.
 
 ## What the user decides
 
