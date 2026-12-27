@@ -1,0 +1,11 @@
+/target/
+node_modules/
+dist/
+.angular/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+.claude/settings.local.json
+.superpowers/
