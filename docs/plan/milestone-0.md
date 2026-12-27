@@ -59,11 +59,11 @@ docs/                      specs, plan, decisions/
 
 ### Task 1: Repository and CI
 
-**Files:** Create `Cargo.toml`, `deny.toml`, `CLAUDE.md`, `README.md`, `.gitignore`, `.github/workflows/ci.yml`, `docs/` (copy of the design documents and `commit-policy.md`), `scripts/check-commits.sh` (from `plan/scripts/`), `.claude/settings.json`, `crates/store/{Cargo.toml,src/lib.rs}`.
+**Files:** Create `Cargo.toml`, `deny.toml`, `CLAUDE.md`, `README.md`, `.gitignore`, `.github/workflows/ci.yml`, `docs/` (copy of the design documents and `commit-policy.md`), `scripts/check-commits.sh` (from `plan/scripts/`), `crates/store/{Cargo.toml,src/lib.rs}`.
 
 **Produces:** the workspace and a CI every later task must pass.
 
-- [ ] **Step 0:** Before the first commit, set `user.name` and `user.email` in the clone, and add `.claude/settings.json`, both as in the commit policy. Check with `git log --format='%an <%ae>'` after the first commit.
+- [ ] **Step 0:** Before the first commit, set `user.name` and `user.email` in the clone, and add `.claude/settings.json` (local, not committed), both as in the commit policy. Check with `git log --format='%an <%ae>'` after the first commit.
 - [ ] **Step 1:** Create the workspace with a `store` crate that only exposes `sqlite_version()`, because coverage cannot be measured on an empty crate. Shared lints: `unsafe_code = "forbid"`, Clippy warnings are errors.
 - [ ] **Step 2:** Create `ci.yml`, run on pull requests and `main`:
 

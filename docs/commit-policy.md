@@ -31,7 +31,7 @@ git config user.name RafaSP1993
 git config user.email 171046130+RafaSP1993@users.noreply.github.com
 ```
 
-**Claude Code**, in the repository's `.claude/settings.json` [1]:
+**Claude Code**, in `.claude/settings.json` of each clone [1]. The `.claude/` folder is not committed:
 
 ```json
 { "attribution": { "commit": "", "sessionUrl": false } }
