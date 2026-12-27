@@ -5,6 +5,16 @@ use rusqlite::Connection;
 use store::{Store, StoreError};
 use tempfile::tempdir;
 
+/// Opens and closes the database, waiting until its files are free.
+fn open_and_close(path: &Path) -> Result<(), StoreError> {
+    let store = Store::open(path)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    runtime.block_on(store.close());
+    Ok(())
+}
+
 fn save(path: &Path, value: &str) {
     Connection::open(path)
         .unwrap()
@@ -28,9 +38,9 @@ fn saved(path: &Path) -> String {
 fn reopening_keeps_data() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("app.db");
-    drop(Store::open(&path).unwrap());
+    open_and_close(&path).unwrap();
     save(&path, "v");
-    drop(Store::open(&path).unwrap());
+    open_and_close(&path).unwrap();
     assert_eq!(saved(&path), "v");
 }
 
@@ -89,7 +99,7 @@ fn reports_damaged_file() {
 fn reports_damaged_schema() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("app.db");
-    drop(Store::open(&path).unwrap());
+    open_and_close(&path).unwrap();
     let mut content = fs::read(&path).unwrap();
     content[100..].fill(0xFF); // Keeps the file header, breaks the first page.
     fs::write(&path, &content).unwrap();
@@ -104,7 +114,7 @@ fn reports_damaged_schema() {
 fn opens_path_with_spaces_and_accents() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("José Pérez ñ").join("app.db");
-    Store::open(&path).unwrap();
+    open_and_close(&path).unwrap();
     assert!(path.is_file());
 }
 
@@ -139,7 +149,7 @@ fn copy_as_after_crash(from: &Path, to: &Path) {
 fn recovers_confirmed_data_after_a_crash() {
     let dir = tempdir().unwrap();
     let (live, crashed) = (dir.path().join("live.db"), dir.path().join("crashed.db"));
-    drop(Store::open(&live).unwrap());
+    open_and_close(&live).unwrap();
     let connection = Connection::open(&live).unwrap();
     connection
         .execute("INSERT INTO app_info VALUES ('k', 'v')", [])
@@ -147,7 +157,7 @@ fn recovers_confirmed_data_after_a_crash() {
     copy_as_after_crash(&live, &crashed);
     assert!(dir.path().join("crashed.db-wal").exists());
 
-    drop(Store::open(&crashed).unwrap());
+    open_and_close(&crashed).unwrap();
 
     assert_eq!(saved(&crashed), "v");
 }
@@ -158,7 +168,7 @@ fn keeps_the_wal_when_the_main_file_is_lost() {
         let dir = tempdir().unwrap();
         let (live, crashed) = (dir.path().join("live.db"), dir.path().join("crashed.db"));
         let wal = dir.path().join("crashed.db-wal");
-        drop(Store::open(&live).unwrap());
+        open_and_close(&live).unwrap();
         let connection = Connection::open(&live).unwrap();
         connection
             .execute("INSERT INTO app_info VALUES ('k', 'v')", [])
@@ -193,5 +203,5 @@ fn recovers_from_an_interrupted_first_start() {
     copy_as_after_crash(&live, &crashed);
     assert!(dir.path().join("crashed.db-journal").exists());
 
-    Store::open(&crashed).unwrap();
+    open_and_close(&crashed).unwrap();
 }

@@ -42,6 +42,7 @@ deny.toml                  licenses, sources, known vulnerabilities
 crates/store/src/
   lib.rs                   public interface
   open.rs                  open, settings, migrations, checks
+  queue.rs                 job queue shared by writer and readers
   writer.rs                writer thread and grouped commits
   readers.rs               read-only pool
   error.rs                 StoreError
@@ -117,7 +118,7 @@ Migration 001 creates `app_info(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRIC
 
 ### Task 3: One writer, many readers
 
-**Files:** Create `crates/store/src/{writer.rs,readers.rs}`; tests `crates/store/tests/{concurrency.rs,crash.rs}` and `crates/store/src/bin/crash_writer.rs` (test helper).
+**Files:** Create `crates/store/src/{queue.rs,writer.rs,readers.rs}`; tests `crates/store/tests/{concurrency.rs,crash.rs}`.
 
 **Consumes:** `Store::open`.
 
@@ -128,7 +129,7 @@ impl Store {
         where T: Send + 'static, F: FnOnce(&Connection) -> Result<T, StoreError> + Send + 'static;
     pub async fn read<T, F>(&self, f: F) -> Result<T, StoreError>
         where T: Send + 'static, F: FnOnce(&Connection) -> Result<T, StoreError> + Send + 'static;
-    pub async fn close(&self) -> Result<(), StoreError>;
+    pub async fn close(&self);
 }
 ```
 
@@ -150,6 +151,8 @@ impl Store {
 - [ ] **Step 3:** Implement both modules.
 - [ ] **Step 4:** Run the tests 10 times to detect unstable ones. Expected: always pass.
 - [ ] **Step 5:** Commit: `feat(store): add single writer and reader pool`.
+
+**Changes made while building:** the crash test starts itself again as the process to kill, so no helper program is shipped. `close` cannot fail. All queries of one `read` see the same moment of the database. If SQLite undoes a whole shared transaction (for example, disk full), every job in it gets an error, and the jobs that had not run yet continue in a new one.
 
 ### Task 4: Desktop app with Angular
 

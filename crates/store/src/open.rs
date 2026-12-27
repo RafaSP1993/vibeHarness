@@ -10,6 +10,9 @@ use crate::StoreError;
 /// Rebuilding a table with foreign keys on deletes its child rows: turn them off first.
 const MIGRATIONS: &[&str] = &[include_str!("migrations/001_init.sql")];
 
+const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
+const READERS: usize = 4;
+
 /// Opens the writing connection: checks the file, applies the settings and migrates.
 pub(crate) fn open_writer(path: &Path) -> Result<Connection, StoreError> {
     if let Some(parent) = path.parent() {
@@ -30,6 +33,18 @@ pub(crate) fn open_writer(path: &Path) -> Result<Connection, StoreError> {
         return Err(io_error(path, source));
     }
     Ok(connection)
+}
+
+/// Opens the read-only connections.
+pub(crate) fn open_readers(path: &Path) -> Result<Vec<Connection>, StoreError> {
+    let open = || {
+        let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        connection.busy_timeout(BUSY_TIMEOUT)?;
+        Ok(connection)
+    };
+    (0..READERS)
+        .map(|_| open().map_err(|error| explain(path, error)))
+        .collect()
 }
 
 /// Size of a file, or 0 if it does not exist.
@@ -85,7 +100,7 @@ fn check_with(path: &Path, flags: OpenFlags) -> Result<(), StoreError> {
 fn prepare(path: &Path) -> rusqlite::Result<Connection> {
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE;
     let mut connection = Connection::open_with_flags(path, flags)?;
-    connection.busy_timeout(Duration::from_millis(5000))?;
+    connection.busy_timeout(BUSY_TIMEOUT)?;
     connection.pragma_update(None, "journal_mode", "WAL")?;
     connection.pragma_update(None, "synchronous", "FULL")?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
@@ -118,7 +133,7 @@ fn explain(path: &Path, error: rusqlite::Error) -> StoreError {
     }
 }
 
-fn io_error(path: &Path, source: io::Error) -> StoreError {
+pub(crate) fn io_error(path: &Path, source: io::Error) -> StoreError {
     StoreError::Io {
         path: path.into(),
         source,

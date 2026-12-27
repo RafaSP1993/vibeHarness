@@ -11,6 +11,10 @@ pub enum StoreError {
     Corrupt { path: PathBuf },
     #[error("cannot use {}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
+    #[error("a database job failed unexpectedly")]
+    Panicked,
+    #[error("the database is closed")]
+    Closed,
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
 }
