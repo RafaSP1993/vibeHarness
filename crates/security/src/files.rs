@@ -222,7 +222,9 @@ mod tests {
     #[test]
     fn links_cannot_leave_the_root() {
         let (dir, root) = root();
-        link(&dir.path().join("outside"), &dir.path().join("root/link"));
+        // `mklink` reads `/link` as an option.
+        let place = dir.path().join("root").join("link");
+        link(&dir.path().join("outside"), &place);
         for path in ["link/secret.txt", "link/new.txt", "link/new/x.txt"] {
             assert!(
                 matches!(root.read(path, 100), Err(FileError::Outside)),
