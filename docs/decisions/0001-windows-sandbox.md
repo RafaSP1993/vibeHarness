@@ -47,10 +47,12 @@ Each attack ran first without a sandbox, to prove that the attack works.
 | Read the clipboard, window titles | Reached | Blocked | Blocked |
 | Take a screenshot | Reached | Blocked | Blocked [b] |
 | Stay alive after the time limit | Reached | Blocked | Blocked |
+| Start a process outside through WMI | Reached | Not measured | Blocked [c] |
 | Use more than 1.5 GB of memory | Stopped by our job | Stopped by our job | Stopped by our job |
 
 [a] With its default rules, which allow reading. A list of denied folders can be added, but it must name every private folder.
 [b] Only with our launcher. MXC alone let the screenshot through, and a separate desktop alone did too, because a child process could ask for the user's desktop.
+[c] Two methods got no answer in 9 seconds and started no process.
 
 A documents the anonymous user problem itself, and says to treat its network filter as a stop for ordinary commands, not for code written to defeat it.
 
@@ -58,19 +60,18 @@ A documents the anonymous user problem itself, and says to treat its network fil
 
 ## How it was measured
 
-On GitHub's Windows 11 25H2 computers (build 26200.10251, ARM64), with invented data. The complete attack on C ran as administrator. The screenshot attacks and the tools ran again without administrator rights, as the app will run.
+On GitHub's Windows 11 25H2 computers (build 26200.10251, ARM64), with invented data. The complete attack on C ran as administrator, and again without administrator rights, as the app will run. Both gave the same results, except that the second run did not prepare the network share.
 
 **Not checked:**
 
-- The user's computer, which is x64. GitHub's x64 machines run Windows Server, where the process container is not available.
-- Creating a process through WMI: the attack failed for a different reason, so it proves nothing.
+- The user's computer, which is x64. Its Windows (26H2, build 26300.10253) is a supported version, but the attacks have not run there. GitHub's x64 machines run Windows Server, where the process container is not available.
 - The Rust crate: the prototype used the Node version of the same SDK.
 - Errors in Windows itself. A process container shares the Windows kernel, so it is weaker than a virtual machine.
 - A second Windows account started from another user's session: the container did not start there. It fails closed, and it is not our case.
 
 ## Consequences
 
-- **Windows version.** Windows 11 24H2 (build 26100.9278 or later), 25H2 (26200.9278 or later) or newer. Older versions get no command execution.
+- **Windows version.** Windows 11 24H2 (build 26100.9278 or later), 25H2 (26200.9278 or later) or 26H2 (26300.9550 or later). Older versions get no command execution.
 - **Microsoft diagnostic data.** MXC's release builds send events to Microsoft when a run starts, ends or fails, with no setting to stop them. Its documentation gives a build option that leaves this out (`MXC_TELEMETRY_COMPONENT_PATH` empty). We use it and check that nothing is sent.
 - **`unsafe` code.** The launcher needs Windows functions that Rust marks as `unsafe`, which this repository forbids. Before milestone 7, choose between a safe library and one small separate crate with an exception. The user decides on any exception.
 - **The working folder stays writable.** A command can leave a harmful script, project setting or Git hook there, which would run later outside the container. The app must show changes to such files, and must not run Git hooks itself outside the container.
@@ -79,9 +80,8 @@ On GitHub's Windows 11 25H2 computers (build 26200.10251, ARM64), with invented 
 
 ## Follow-up
 
-1. On the user's computer, with permission: check the Windows build and run these attacks with invented data.
+1. Run these attacks with invented data on the user's computer, when the user decides. This is required before milestone 7 enables commands.
 2. In milestone 7: build the launcher in Rust with these attacks as automated tests, and repeat them with each new version of MXC.
-3. Test WMI again.
 
 ## Sources
 
