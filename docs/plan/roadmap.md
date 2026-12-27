@@ -114,7 +114,7 @@ Milestone 1 builds the base, but tools, files and memory do not exist yet at tha
 
 | Risk | Plan |
 |---|---|
-| **Sandbox on Windows.** Anthropic's open-source sandbox uses mature system tools on Linux and macOS, but calls its Windows support alpha [1] | Compare it with running commands inside WSL2. If neither is safe enough, milestone 7 ships without command execution |
+| **Sandbox on Windows.** Anthropic's open-source sandbox uses mature system tools on Linux and macOS, but calls its Windows support alpha [1] | The prototype chose the Windows process container instead ([ADR-0001](../decisions/0001-windows-sandbox.md)). To confirm on the user's computer. If it fails there, milestone 7 ships without command execution |
 | Node editor does not fit | The prototype in milestone 0 decides early |
 | Windows blocks an unsigned app | Check on your computer in milestone 0; a signing certificate only if needed |
 | Providers change their APIs | Recorded responses plus on-demand tests against the real APIs |
