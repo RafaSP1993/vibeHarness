@@ -5,6 +5,7 @@ use zeroize::Zeroizing;
 const MAX_LENGTH: usize = 1024;
 
 /// An API key. It cannot be printed, copied or serialized, and is erased from memory at the end.
+/// The copies that the network library makes to send it are not erased.
 pub struct Secret(Zeroizing<String>);
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]

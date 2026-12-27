@@ -37,6 +37,7 @@ async fn crash_writer() {
 fn confirmed_writes_survive_a_kill() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("app.db");
+    #[expect(clippy::disallowed_types, reason = "the test kills a copy of itself")]
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args(["crash_writer", "--exact", "--ignored", "--nocapture"])
         .env(PATH, &path)
