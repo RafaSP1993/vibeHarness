@@ -2,9 +2,11 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 use std::{fs, thread};
 
+use domain::Id;
 use serde::Deserialize;
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -41,27 +43,26 @@ impl Section {
 /// Browser profiles of the protected window. Each opening uses a new one.
 pub(crate) struct Profiles {
     folder: PathBuf,
+    opening: Mutex<()>,
     opened: AtomicU32,
 }
 
 impl Profiles {
-    /// Also deletes what a crash left behind.
+    /// Also deletes what earlier runs left behind.
     pub(crate) fn new(folder: PathBuf) -> Self {
-        let profiles = Self {
+        for old in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            delete_later(old.path());
+        }
+        Self {
             folder,
+            opening: Mutex::new(()),
             opened: AtomicU32::new(0),
-        };
-        profiles.clean();
-        profiles
+        }
     }
 
     fn next(&self) -> PathBuf {
-        let number = self.opened.fetch_add(1, Ordering::Relaxed);
-        self.folder.join(number.to_string())
-    }
-
-    fn clean(&self) {
-        let _ = fs::remove_dir_all(&self.folder);
+        self.opened.fetch_add(1, Ordering::Relaxed);
+        self.folder.join(Id::new().to_string())
     }
 }
 
@@ -100,13 +101,19 @@ pub(crate) fn open_protected<R: Runtime>(
     app: &AppHandle<R>,
     section: Section,
 ) -> tauri::Result<()> {
+    let profiles = app.state::<Profiles>();
+    // Without it, two calls at the same time would create two windows.
+    let _opening = profiles
+        .opening
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     if let Some(open) = app.get_webview_window(PROTECTED) {
         return open.set_focus();
     }
     let main = app
         .get_webview_window(MAIN)
         .ok_or(tauri::Error::WindowNotFound)?;
-    let profile = app.state::<Profiles>().next();
+    let profile = profiles.next();
     let page = WebviewUrl::App(format!("index.html#{}", section.name()).into());
     let mut window = only_the_app(WebviewWindowBuilder::new(app, PROTECTED, page))
         .title("vibeHarness: ventana protegida")
@@ -140,6 +147,7 @@ pub(crate) async fn protected_open<R: Runtime>(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
     use std::fs;
 
     use tauri::ipc::{CallbackFn, InvokeBody};
@@ -238,19 +246,43 @@ mod tests {
     }
 
     #[test]
-    fn each_opening_has_a_new_profile_and_old_ones_are_deleted() {
-        let dir = tempdir().unwrap();
-        let folder = dir.path().join("protected");
-        fs::create_dir_all(folder.join("left-by-a-crash")).unwrap();
-        let profiles = Profiles::new(folder.clone());
-        assert!(!folder.exists());
+    fn opening_many_at_once_creates_one() {
+        for _ in 0..20 {
+            let (app, _dir) = app();
+            let handle = app.handle();
+            thread::scope(|scope| {
+                for _ in 0..8 {
+                    scope.spawn(|| open_protected(handle, Section::Keys).unwrap());
+                }
+            });
+            // Each creation takes one profile.
+            assert_eq!(handle.state::<Profiles>().opened.load(Ordering::Relaxed), 1);
+        }
+    }
 
-        let first = profiles.next();
-        fs::create_dir_all(first.join("cache")).unwrap();
-        assert_ne!(first, profiles.next());
-        assert!(first.starts_with(&folder));
-        profiles.clean();
-        assert!(!folder.exists());
-        profiles.clean();
+    #[test]
+    fn a_profile_is_never_used_twice() {
+        let dir = tempdir().unwrap();
+        let before = Profiles::new(dir.path().into());
+        let after = Profiles::new(dir.path().into());
+        let used = [before.next(), before.next(), after.next(), after.next()];
+        let different: HashSet<_> = used.iter().collect();
+        assert_eq!(different.len(), used.len());
+        assert!(used.iter().all(|used| used.parent() == Some(dir.path())));
+    }
+
+    #[test]
+    fn profiles_left_behind_are_deleted_at_the_start() {
+        let dir = tempdir().unwrap();
+        let old = dir.path().join("old");
+        fs::create_dir_all(old.join("cache")).unwrap();
+        Profiles::new(dir.path().into());
+        for _ in 0..100 {
+            if !old.exists() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        panic!("the old profile is still there");
     }
 }

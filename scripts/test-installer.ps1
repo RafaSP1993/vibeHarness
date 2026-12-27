@@ -62,8 +62,16 @@ Assert ($owner -eq [Window]::FindWindow($null, 'vibeHarness')) 'the main window 
 $null = [Window]::PostMessage($protected, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
 Assert (Wait-Until 15 { -not (Get-ChildItem "$data\protected" -ErrorAction Ignore) }) 'the protected profile is deleted'
 Assert (-not $third.HasExited) 'closing the protected window keeps the app open'
+
+node "$PSScriptRoot\inspect-app.mjs" $data
+Assert ($LASTEXITCODE -eq 0) 'the protected window opens again'
 $null = [Window]::PostMessage($owner, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
-Assert ($third.WaitForExit(15000)) 'closing the main window ends the app'
+Assert ($third.WaitForExit(15000)) 'closing the main window also closes the protected one and ends the app'
+$fourth = Start-Process $app -PassThru
+Assert (Wait-Until 15 { -not (Get-ChildItem "$data\protected" -ErrorAction Ignore) }) 'the next start deletes the old profile'
+Assert (Wait-Until 15 { $fourth.Refresh(); $fourth.MainWindowTitle -eq 'vibeHarness' }) 'the app opens again'
+$null = $fourth.CloseMainWindow()
+Assert ($fourth.WaitForExit(15000)) 'the app ends'
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $null
 
 Start-Process "$env:LOCALAPPDATA\vibeHarness\uninstall.exe" '/S' -Wait

@@ -65,7 +65,8 @@ await until('the start screen', () =>
 );
 assert.equal(await main.evaluate(htmlFromText), 'TypeError');
 await main.evaluate(`localStorage.setItem('mark', 'from the main window')`);
-assert.equal(await main.evaluate(invoke('protected_open', { section: 'keys' })), 'ok');
+const open = invoke('protected_open', { section: 'keys' });
+assert.deepEqual(await main.evaluate(`Promise.all([${open}, ${open}])`), ['ok', 'ok']);
 
 const profiles = join(data, 'protected');
 const [profile] = await until('the protected profile', () => {
