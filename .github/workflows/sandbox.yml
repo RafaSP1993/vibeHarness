@@ -5,20 +5,12 @@ on:
 permissions:
   contents: read
 jobs:
-  attack:
-    runs-on: windows-11-arm
+  test:
+    runs-on: windows-latest
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Baseline, no sandbox
-        shell: pwsh
-        working-directory: proto-sandbox
-        run: |
-          $env:PY = (Get-Command python).Source; $env:BASE = 'C:\base'; cmdkey /generic:vibeprobe /user:invented /pass:invented
-          node drive.mjs none; Remove-Item "$HOME\probe-secret.txt"
-      - name: The script for a computer in daily use, without administrator rights
-        shell: pwsh
-        working-directory: proto-sandbox
-        run: ./desk.ps1 lua
+      - run: cargo test
+        working-directory: proto-si
