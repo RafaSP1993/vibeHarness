@@ -20,7 +20,7 @@
 - SQLite 3.51.3 or later, bundled. `journal_mode=WAL`, `synchronous=FULL`, `foreign_keys=ON`, `secure_delete=ON`, `busy_timeout=5000`. Tables are `STRICT`.
 - Data folder: Tauri's `app_local_data_dir`, identifier `com.vibeharness.desktop`. Never a synced folder.
 - No network port, no remote pages. Commands are declared explicitly in `AppManifest::commands`.
-- Starting versions: Tauri 2.13, Angular 22.3, rusqlite 0.44, rusqlite_migration 2.9, ts-rs 12, Bootstrap 5.3. Node 24. TypeScript and the test runner are the versions Angular 22 selects. Lockfiles are committed.
+- Starting versions: Tauri 2.13, Angular 22.3, rusqlite 0.44, ts-rs 12, Bootstrap 5.3. Node 24. TypeScript and the test runner are the versions Angular 22 selects. Lockfiles are committed.
 - GitHub Actions are pinned to a commit SHA, with read-only permissions by default.
 - One pull request per task.
 - Commits follow [commit-policy.md](../commit-policy.md): brief messages, the user is the only author, no co-author or tool attribution lines.
@@ -112,6 +112,8 @@ Migration 001 creates `app_info(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRIC
 - [ ] **Step 3:** Implement `Store::open`. Read `user_version` through a read-only connection **before** changing any setting, so a newer file is not modified. Detect damage by reading the schema. Do not run `quick_check` at every start, because it is slow on large databases; it belongs to backups (milestone 3).
 - [ ] **Step 4:** Run the tests. Expected: 7 passed.
 - [ ] **Step 5:** Commit: `feat(store): open and migrate the database safely`.
+
+**Changes made while building:** migrations run in a small loop of our own, because `rusqlite_migration` 2.9 does not support rusqlite 0.44. `Panicked` and `Closed` arrive with task 3, which is the first to use them. Four tests were added: damaged schema, a folder in place of the file, recovery after a crash, and an interrupted first start.
 
 ### Task 3: One writer, many readers
 
