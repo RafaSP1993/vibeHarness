@@ -136,15 +136,15 @@ The effect comes from the registered tool, in code. It never comes from the mode
 | Private label and `SendOut` to a host that is not allowed | `Ask(PrivateData)` |
 | Anything else | `Allow` |
 
-- [ ] **Step 1: Failing tests** in each module:
+- [x] **Step 1: Failing tests** in each module:
   - `labels_never_clear`: for the four combinations, `a.join(b)` has a label if `a` or `b` has it.
   - `decide_follows_the_table`: one assertion per row, plus: an allowed host does not permit `ChangeOutside`; `untrusted` alone changes nothing; an allowed `example.com` does not permit `api.example.com` or `example.com.evil.net`.
   - `private_data_never_leaves_without_asking`: go through every combination of labels, mode, effect and allowed host; with `private`, an effect other than `Inside` and no allowed host, `decide` never returns `Allow`.
   - `host_is_normalized`: `Example.COM.` → `example.com`; `mañana.es` → `xn--maana-pta.es`; refused: empty, `1.2.3.4`, `[::1]`, `2130706433`, `a b`, `*.example.com`, `example.com:8080`, `user@example.com`, `localhost`, `printer` (one label).
   - `hash_changes_with_every_field`: changing any field changes the hash; `("ab", "c")` and `("a", "bc")` in neighboring fields give different hashes.
-- [ ] **Step 2:** `cargo test -p domain` → the tests fail because the functions are not written.
-- [ ] **Step 3: Implement.** The hash writes the length of each field before its bytes. `Host` uses `url::Host::parse` and accepts only domains.
-- [ ] **Step 4:** `cargo test -p domain` → PASS. Commit `feat(domain): add labels and permission rules`.
+- [x] **Step 2:** `cargo test -p domain` → the tests fail because the functions are not written.
+- [x] **Step 3: Implement.** The hash writes the length of each field before its bytes. `Host` uses `url::Host::parse` and accepts only domains.
+- [x] **Step 4:** `cargo test -p domain` → PASS. Commit `feat(domain): add labels and permission rules`.
 
 ### Task 2: Audit log and technical log
 
@@ -157,7 +157,7 @@ The effect comes from the registered tool, in code. It never comes from the mode
 | `projects` | id, name, created_at. One row, "Personal"; milestone 3 adds the rest |
 | `tool_permissions` | project_id, tool, mode |
 | `allowed_domains` | project_id, host, created_at |
-| `approvals` | id, project_id, instance_id, tool, arguments, effect, action_hash, status, created_at, expires_at |
+| `approvals` | id, project_id, instance_id, tool, arguments, effect, private, action_hash, status, created_at, expires_at |
 | `budgets` | scope (`turn`, `day`), max_cost, max_calls |
 | `spending` | id, turn_id, day, state (`reserved`, `settled`), cost, created_at |
 | `audit_log` | seq, time, actor, action, object_id, args_hash, prev_hash, hash |
@@ -297,7 +297,7 @@ The host is saved inside the credential, next to the key. Changing the address o
 
 ```rust
 pub fn is_public(ip: IpAddr) -> bool;
-pub fn check_url(url: &str) -> Result<(Url, Host), Blocked>;
+pub fn check_url(url: &str) -> Result<(Url, Host), Blocked>;   // compare the Host: Url keeps a final dot
 
 pub enum Purpose { Provider { id: String }, Tool { approved_host: Host } }
 pub struct Request { pub purpose: Purpose, pub method: Method, pub url: String, pub body: Vec<u8> }
