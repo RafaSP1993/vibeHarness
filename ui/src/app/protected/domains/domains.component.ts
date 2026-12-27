@@ -14,6 +14,8 @@ export class DomainsComponent {
 
   protected readonly projects = signal<ProjectDomains[]>([]);
   protected readonly problem = signal<Problem | null>(null);
+  /** Each change sends the whole list, so the next one waits for the new list. */
+  protected readonly busy = signal(false);
 
   constructor() {
     void this.run(() => Promise.resolve());
@@ -34,12 +36,20 @@ export class DomainsComponent {
 
   /** Does the work and shows the lists as the core has them. */
   private async run(work: () => Promise<void>): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
     this.problem.set(null);
     try {
       await work();
-      this.projects.set(await this.core.domains());
     } catch (error) {
       this.problem.set(explain(error));
     }
+    try {
+      this.projects.set(await this.core.domains());
+    } catch (error) {
+      this.projects.set([]);
+      this.problem.set(explain(error));
+    }
+    this.busy.set(false);
   }
 }

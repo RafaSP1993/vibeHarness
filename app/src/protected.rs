@@ -25,13 +25,13 @@ const MAX_CALLS: u32 = 10_000;
 pub(crate) struct Keys(Box<dyn KeyStore>);
 
 impl Keys {
-    #[cfg(all(windows, not(test)))]
+    #[cfg(all(windows, not(any(test, feature = "demo"))))]
     pub(crate) fn new() -> Self {
         Self(Box::new(security::WindowsKeys))
     }
 
-    /// Only for tests and development: the keys last as long as the app.
-    #[cfg(any(not(windows), test))]
+    /// For tests, development and the demo: the keys last as long as the app.
+    #[cfg(any(not(windows), test, feature = "demo"))]
     pub(crate) fn new() -> Self {
         Self(Box::new(security::MemoryKeys::default()))
     }
@@ -205,6 +205,8 @@ pub(crate) async fn provider_key_set(
     let key = Secret::parse(key).map_err(|_| invalid("key"))?;
     let provider = known(&provider)?;
     let host = Host::parse(&host).map_err(|_| invalid("host"))?;
+    // Recorded before and after: without a record, the key does not change.
+    record(&database, "key_saving", provider).await?;
     keys.0.set(provider, &host, key).map_err(key_error)?;
     record(&database, "key_saved", provider).await
 }
@@ -216,6 +218,7 @@ pub(crate) async fn provider_key_delete(
     provider: String,
 ) -> Result<(), AppError> {
     let provider = known(&provider)?;
+    record(&database, "key_deleting", provider).await?;
     keys.0.delete(provider).map_err(key_error)?;
     record(&database, "key_deleted", provider).await
 }
@@ -244,13 +247,19 @@ pub(crate) async fn domains_save(
     hosts: Vec<String>,
 ) -> Result<(), AppError> {
     let project_id = project_id.parse().map_err(|_| invalid("project_id"))?;
-    if hosts.len() > MAX_HOSTS {
-        return Err(invalid("hosts"));
-    }
     let hosts: Result<Vec<_>, _> = hosts.iter().map(|host| Host::parse(host)).collect();
     let hosts = hosts.map_err(|_| invalid("hosts"))?;
-    let saved = database.store()?.save_allowed_hosts(project_id, hosts);
-    saved.await.map_err(|error| database.failed(&error))
+    let store = database.store()?;
+    if hosts.len() > MAX_HOSTS {
+        // Approvals add sites without this limit, and it must be possible to remove them.
+        let saved = store.allowed_hosts(project_id).await;
+        let saved = saved.map_err(|error| database.failed(&error))?;
+        if hosts.len() >= saved.len() {
+            return Err(invalid("hosts"));
+        }
+    }
+    let saved = store.save_allowed_hosts(project_id, hosts).await;
+    saved.map_err(|error| database.failed(&error))
 }
 
 #[tauri::command]
@@ -553,10 +562,10 @@ mod tests {
         .unwrap();
         let recorded = block_on(app.state::<Database>().store().unwrap().read(|connection| {
             let sql = "SELECT count(*) FROM audit_log
-                       WHERE action IN ('key_saved', 'key_deleted') AND object_id = 'mistral'";
+                       WHERE action LIKE 'key_%' AND object_id = 'mistral'";
             Ok(connection.query_row(sql, [], |row| row.get::<_, u32>(0))?)
         }));
-        assert_eq!(recorded.unwrap(), 2);
+        assert_eq!(recorded.unwrap(), 4);
         assert_eq!(mistral(&window), state("api.mistral.ai", "missing"));
 
         let contains = |bytes: &[u8]| bytes.windows(key.len()).any(|part| part == key.as_bytes());
@@ -567,5 +576,40 @@ mod tests {
                 "{path:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_key_does_not_change_without_a_record() {
+        let (app, _dir) = app();
+        let window = open(&app);
+        block_on(app.state::<Database>().close());
+        let body = json!({ "provider": "mistral", "host": "example.com", "key": "INVENTED-KEY" });
+        let answer = call(&window, "provider_key_set", body);
+        assert_eq!(code(answer), "database_unavailable");
+        assert_eq!(app.state::<Keys>().0.host("mistral"), Ok(None));
+    }
+
+    #[test]
+    fn a_list_that_is_too_long_can_be_shortened() {
+        let (app, _dir) = app();
+        let window = open(&app);
+        let hosts: Vec<_> = (0..=MAX_HOSTS + 1)
+            .map(|number| format!("h{number}.example.com"))
+            .collect();
+        {
+            let database = app.state::<Database>();
+            let parsed = hosts
+                .iter()
+                .map(|host| Host::parse(host).unwrap())
+                .collect();
+            let store = database.store().unwrap();
+            block_on(store.save_allowed_hosts(PERSONAL.parse().unwrap(), parsed)).unwrap();
+        }
+        let save = |hosts: &[String]| {
+            let body = json!({ "projectId": PERSONAL, "hosts": hosts });
+            call(&window, "domains_save", body)
+        };
+        assert_eq!(code(save(&hosts)), "validation_failed");
+        save(&hosts[1..]).unwrap();
     }
 }

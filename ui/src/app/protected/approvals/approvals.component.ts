@@ -16,9 +16,11 @@ const DATE = new Intl.DateTimeFormat('es-ES', { dateStyle: 'long', timeStyle: 's
   imports: [ProblemComponent, RevealComponent],
   templateUrl: './approvals.component.html',
   styleUrl: './approvals.component.scss',
+  host: { '(window:focus)': 'returned()' },
 })
 export class ApprovalsComponent {
   private readonly core = inject(CoreService);
+  private asked = 0;
   private unlock?: ReturnType<typeof setTimeout>;
 
   protected readonly pending = signal<PendingApproval[] | null>(null);
@@ -35,6 +37,12 @@ export class ApprovalsComponent {
       clearInterval(timer);
       clearTimeout(this.unlock);
     });
+  }
+
+  /** The main window can bring this one to the front while the user types. */
+  protected returned(): void {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    this.lock();
   }
 
   protected date(time: number): { iso: string; text: string } {
@@ -57,13 +65,16 @@ export class ApprovalsComponent {
   }
 
   private async refresh(): Promise<void> {
+    const turn = ++this.asked;
     try {
-      const before = this.pending()?.map((approval) => approval.id);
       const now = await this.core.approvals();
+      if (turn !== this.asked) return;
+      const before = this.pending()?.map((approval) => approval.id);
       this.pending.set(now);
       this.unreadable.set(null);
       if (String(before) !== String(now.map((approval) => approval.id))) this.lock();
     } catch (error) {
+      if (turn !== this.asked) return;
       this.pending.set(null);
       this.unreadable.set(explain(error));
     }

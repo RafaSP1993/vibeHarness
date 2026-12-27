@@ -50,6 +50,7 @@ describe('KeysComponent', () => {
     expect(field(page, 'Clave').value).toBe('');
     expect(page.querySelector('[role=alert]')?.textContent).toContain('no es válido');
     expect(page.querySelector('[role=status]')).toBeNull();
+    expect(providerKeys).toHaveBeenCalledTimes(2);
   });
 
   it('deletes a key', async () => {

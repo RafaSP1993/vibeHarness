@@ -1,7 +1,7 @@
 import { reveal } from './reveal';
 
-const shown = (text: string) =>
-  reveal(text)
+const shown = (text: string, oneLine = false) =>
+  reveal(text, oneLine)
     .map((part) => (part.code ? `[${part.text}]` : part.text))
     .join('');
 
@@ -10,6 +10,17 @@ describe('reveal', () => {
     const text = 'Año ñandú\n\t{"a": "日本 😀"}';
     expect(reveal(text)).toEqual([{ text, code: false }]);
     expect(reveal('')).toEqual([]);
+  });
+
+  it('shows line breaks and tabs as codes in a single line', () => {
+    expect(shown('a\n\tb', true)).toBe('a[U+000A][U+0009]b');
+  });
+
+  it('keeps accents, but not marks that cover other text', () => {
+    expect(shown('n\u0303o a\u0302\u0301')).toBe('n\u0303o a\u0302\u0301');
+    expect(shown('a\u0302\u0301\u0300\u0300b')).toBe('a\u0302\u0301[U+0300][U+0300]b');
+    expect(shown('a\u0338b\u20DD')).toBe('a[U+0338]b[U+20DD]');
+    expect(shown('\u0301a')).toBe('[U+0301]a');
   });
 
   it.each([

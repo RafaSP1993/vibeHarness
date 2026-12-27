@@ -33,7 +33,8 @@ tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 [features]
 # Set by the Tauri command line for released versions.
 custom-protocol = ["tauri/custom-protocol"]
-# Adds simulated requests at the start, to try the approval screen. Never in a release.
+# Adds simulated requests at the start, to try the approval screen. It has its own
+# data and never goes in a release.
 demo = []
 
 [lints]

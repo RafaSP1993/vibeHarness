@@ -52,7 +52,6 @@ export class KeysComponent {
       this.done.set(done);
     } catch (error) {
       this.problem.set(explain(error));
-      return;
     }
     await this.load();
   }

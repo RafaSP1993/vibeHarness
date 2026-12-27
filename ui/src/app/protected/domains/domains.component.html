@@ -18,6 +18,7 @@
           <button
             type="button"
             class="btn btn-sm btn-outline-danger"
+            [disabled]="busy()"
             [attr.aria-label]="'Quitar ' + host"
             (click)="remove(project, host)"
           >
@@ -38,7 +39,7 @@
           spellcheck="false"
           [id]="'site-' + project.project_id"
         />
-        <button type="submit" class="btn btn-primary">Añadir</button>
+        <button type="submit" class="btn btn-primary" [disabled]="busy()">Añadir</button>
       </div>
     </form>
   </section>

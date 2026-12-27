@@ -122,6 +122,35 @@ describe('ApprovalsComponent', () => {
     expect(decide).not.toHaveBeenCalled();
   });
 
+  it('blocks the buttons again when the window comes to the front', async () => {
+    const { page, fixture } = await show();
+    await pass(1100);
+    fixture.detectChanges();
+    document.body.append(page);
+    button(page, 'Permitir una vez').focus();
+    expect(page.contains(document.activeElement)).toBe(true);
+    window.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    expect(page.contains(document.activeElement)).toBe(false);
+    expect(button(page, 'Permitir una vez').disabled).toBe(true);
+    page.remove();
+  });
+
+  it('ignores an answer that arrives late', async () => {
+    const { page, fixture } = await show();
+    let answerLate: (list: PendingApproval[]) => void = () => undefined;
+    approvals.mockReturnValueOnce(new Promise((resolve) => (answerLate = resolve)));
+    await pass(2000);
+    const old = pending;
+    pending = [approval({ id: '2', tool: 'other' })];
+    await pass(2000);
+    answerLate(old);
+    await pass(0);
+    fixture.detectChanges();
+    expect(page.textContent).toContain('other');
+    expect(page.textContent).not.toContain('http_request');
+  });
+
   it.each([
     ['No permitir', 'deny'],
     ['Permitir una vez', 'allow_once'],

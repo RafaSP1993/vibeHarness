@@ -104,6 +104,9 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
 
 fn set_up(app: &App) -> tauri::Result<()> {
     let folder = app.path().app_local_data_dir()?;
+    // What is approved in the demo must not reach the real data.
+    #[cfg(feature = "demo")]
+    let folder = folder.join("demo");
     log::start(&folder.join("logs"));
     log::write(log::Level::Info, "app_started", &[]);
     prepare(app.handle(), &folder)?;

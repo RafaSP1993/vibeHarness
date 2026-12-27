@@ -50,4 +50,31 @@ describe('DomainsComponent', () => {
     expect(page.querySelector('[role=alert]')?.textContent).toContain('no es válido');
     expect(field(page, 'Añadir').value).toBe('*.com');
   });
+
+  it('allows one change at a time, so that an old list is never saved', async () => {
+    const { page, fixture } = await show();
+    let finish: () => void = () => undefined;
+    saveDomains.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const remove = (host: string) =>
+      page.querySelector<HTMLButtonElement>(`[aria-label="Quitar ${host}"]`);
+    remove('a.com')?.click();
+    remove('b.com')?.click();
+    fixture.detectChanges();
+    expect([...page.querySelectorAll('button')].every((one) => one.disabled)).toBe(true);
+    projects = [{ ...projects[0], hosts: ['b.com'] }];
+    finish();
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    expect(saveDomains.mock.calls).toEqual([['p1', ['b.com']]]);
+    expect(remove('b.com')?.disabled).toBe(false);
+  });
+
+  it('hides the lists when it cannot read them again', async () => {
+    const { page, fixture } = await show();
+    domains.mockRejectedValueOnce(refusal('database_unavailable'));
+    page.querySelector<HTMLButtonElement>('[aria-label="Quitar a.com"]')?.click();
+    await fixture.whenStable();
+    expect(names(page)).toEqual([]);
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('base de datos');
+  });
 });

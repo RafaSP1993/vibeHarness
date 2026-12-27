@@ -384,7 +384,7 @@ impl Root {
 
 The approval shows, from the core and as plain text: the tool, all its arguments, the destination in ASCII, the project and when it expires. It never shows what the model says about it.
 
-- [x] **Step 1: Failing tests, Rust:** `no_answer_contains_a_key` (save `INVENTED-KEY`, call every command, search in all the answers, the logs and the database file); `arguments_are_checked_again` (empty, too long and unknown values → `validation_failed`); `deciding_with_another_hash_fails`.
+- [x] **Step 1: Failing tests, Rust:** `no_answer_contains_a_key` (save `INVENTED-KEY`, call every command, search in all the answers and the database file; the log cannot hold text, see Task 2); `arguments_are_checked_again` (empty, too long and unknown values → `validation_failed`); `deciding_with_another_hash_fails`.
 - [x] **Step 2: Failing tests, UI:**
   - The buttons that allow are disabled during the first second and each time another request appears; none has the focus; Enter approves nothing.
   - The arguments are shown whole, with invisible and direction-changing characters visible as codes such as `U+202E`.

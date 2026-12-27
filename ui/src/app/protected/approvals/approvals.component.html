@@ -35,9 +35,9 @@
 
   <dl class="row mb-2">
     <dt class="col-4">Proyecto</dt>
-    <dd class="col-8 text-break"><app-reveal [text]="approval.project" /></dd>
+    <dd class="col-8 text-break"><app-reveal [text]="approval.project" [oneLine]="true" /></dd>
     <dt class="col-4">Herramienta</dt>
-    <dd class="col-8 text-break"><app-reveal [text]="approval.tool" /></dd>
+    <dd class="col-8 text-break"><app-reveal [text]="approval.tool" [oneLine]="true" /></dd>
     <dt class="col-4">Caduca</dt>
     <dd class="col-8">
       @let expires = date(approval.expires_at);

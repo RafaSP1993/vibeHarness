@@ -33,6 +33,7 @@ jobs:
           tool: cargo-llvm-cov@0.9.4
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo clippy --package vibeharness --features demo --locked -- -D warnings
       - name: Delete the generated types, so that old ones do not stay
         shell: bash
         run: rm ui/src/app/generated/*.ts
