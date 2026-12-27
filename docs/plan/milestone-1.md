@@ -299,13 +299,15 @@ The host is saved inside the credential, next to the key. Changing the address o
 pub fn is_public(ip: IpAddr) -> bool;
 pub fn check_url(url: &str) -> Result<(Url, Host), Blocked>;   // compare the Host: Url keeps a final dot
 
-pub enum Purpose { Provider { id: String }, Tool { approved_host: Host } }
-pub struct Request { pub purpose: Purpose, pub method: Method, pub url: String, pub body: Vec<u8> }
+pub enum Auth { Bearer, Header(&'static str) }
+pub enum Purpose { Provider { id: String, auth: Auth }, Tool { approved_host: Host } }
+pub struct Request { pub purpose: Purpose, pub method: Method, pub url: String, pub headers: HeaderMap, pub body: Vec<u8> }
 impl Exit {
   pub fn new(keys: Arc<dyn KeyStore>, limits: NetworkLimits) -> Result<Exit, NetworkError>;
   pub async fn send(&self, request: Request) -> Result<Response, NetworkError>;   // body as a limited stream
 }
-// Blocked: NotHttps, HasUser, Port, Host, InternalAddress. NetworkError: Blocked(..), Key(..), Timeout, TooLarge, Failed
+// Blocked: Invalid, NotHttps, HasUser, Port, Host, NotApproved, InternalAddress
+// NetworkError: Blocked(..), Key(..), Header, Timeout, TooLarge, Unreachable, Failed
 ```
 
 **Rules:** HTTPS on port 443 only; no user or password in the address; no redirects: a 3xx is returned as it is; no system proxy, cookies or `Referer`; 10 s to connect; the size limit counts the bytes received. Only `Purpose::Provider` adds a key, as a sensitive header.
@@ -314,17 +316,17 @@ impl Exit {
 
 Local models such as Ollama need an exception for one exact address of this computer. It is designed in milestone 4.
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `internal_addresses_are_refused`: a table with one address of each range, and also `::ffff:127.0.0.1`, `64:ff9b::7f00:1`, `169.254.169.254`, `0.0.0.0`; allowed: `1.1.1.1`, `2606:4700:4700::1111`.
   - `disguised_addresses_are_refused`: `https://2130706433/`, `https://0x7f.1/`, `https://127.1/`, `https://[::1]/`, `http://example.com/`, `https://a@example.com/`, `https://example.com:8443/`, `file:///c:/x`.
   - `the_checked_ip_is_the_one_used`: a resolver that answers a public IP first and `127.0.0.1` later → no connection to a local listener. A name with one public and one internal IP → refused.
   - Against a local HTTPS server with a test certificate, where only the test accepts its IP: `redirects_are_not_followed` (302 to another host → 302 returned, the second server sees 0 connections), `a_large_answer_is_cut`, `a_slow_answer_ends`, `an_unknown_certificate_is_refused`.
   - `the_key_only_goes_to_its_provider`: the server sees the header with `Provider`; with `Tool` it sees no key.
   - `errors_show_no_address_details`: errors contain neither the path nor the query of the URL.
-- [ ] **Step 2:** Run them → FAIL.
-- [ ] **Step 3: Implement.** A resolver of our own gives `reqwest` only the addresses that passed `is_public`; it connects to those and does not resolve again. Addresses written as an IP are refused before, by `Host`.
-- [ ] **Step 4:** `clippy.toml` forbids `reqwest::Client`, `std::net::TcpStream`, `std::net::UdpSocket`, `tokio::net::TcpStream` and `std::process::Command`, with an exception written in the code of `network` and of tests. Check it: a `reqwest::Client::new()` in `app` makes Clippy fail; remove it.
-- [ ] **Step 5:** Tests → PASS. Commit `feat(security): add the only network exit`.
+- [x] **Step 2:** Run them → FAIL.
+- [x] **Step 3: Implement.** A resolver of our own gives `reqwest` only the addresses that passed `is_public`; it connects to those and does not resolve again. Addresses written as an IP are refused before, by `Host`.
+- [x] **Step 4:** `clippy.toml` forbids `reqwest::Client`, `std::net::TcpStream`, `std::net::UdpSocket`, `tokio::net::TcpStream` and `std::process::Command`, with an exception written in the code of `network` and of tests. Check it: a `std::net::TcpStream` in `app` makes Clippy fail; remove it.
+- [x] **Step 5:** Tests → PASS. Commit `feat(security): add the only network exit`.
 
 ### Task 7: Files inside one folder
 

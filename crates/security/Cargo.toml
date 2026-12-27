@@ -7,7 +7,11 @@ publish.workspace = true
 
 [dependencies]
 domain.workspace = true
+# HTTPS with the certificates that Windows trusts. Without its proxy, cookie and compression features.
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 thiserror.workspace = true
+tokio = { workspace = true, features = ["net"] }
+url.workspace = true
 # Erases the keys from memory.
 zeroize = "1"
 
@@ -15,6 +19,12 @@ zeroize = "1"
 # Windows Credential Manager, without `unsafe` here.
 keyring-core = "1"
 windows-native-keyring-store = { version = "1", default-features = false }
+
+[dev-dependencies]
+# A local HTTPS server with an invented certificate.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
+tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs"] }
 
 [lints]
 workspace = true

@@ -1,0 +1,20 @@
+# Only `security` opens connections, and only the launcher of a later milestone starts programs.
+disallowed-types = [
+  { path = "reqwest::Client", reason = "use security::Exit" },
+  { path = "reqwest::ClientBuilder", reason = "use security::Exit" },
+  { path = "std::net::TcpStream", reason = "use security::Exit" },
+  { path = "std::net::TcpListener", reason = "the app opens no port" },
+  { path = "std::net::UdpSocket", reason = "use security::Exit" },
+  { path = "tokio::net::TcpStream", reason = "use security::Exit" },
+  { path = "tokio::net::TcpSocket", reason = "use security::Exit" },
+  { path = "tokio::net::TcpListener", reason = "the app opens no port" },
+  { path = "tokio::net::UdpSocket", reason = "use security::Exit" },
+  { path = "std::process::Command", reason = "models and tools must not start programs" },
+  { path = "tokio::process::Command", reason = "models and tools must not start programs", allow-invalid = true },
+]
+disallowed-methods = [
+  { path = "reqwest::get", reason = "use security::Exit" },
+  # Asking for a name can also send data out.
+  { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "use security::Exit" },
+  { path = "tokio::net::lookup_host", reason = "use security::Exit" },
+]
