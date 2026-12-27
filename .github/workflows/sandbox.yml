@@ -36,6 +36,6 @@ jobs:
           $s = ConvertTo-SecureString ('Inv3nted!' + [guid]::NewGuid().ToString('N').Substring(0,12)) -AsPlainText -Force
           New-LocalUser std -Password $s | Out-Null; Add-LocalGroupMember Users std
           New-Item -ItemType Directory -Force C:\stdrun\base, C:\stdrun\home | Out-Null; Copy-Item -Recurse node_modules, *.py, *.ps1, drive.mjs, package.json C:\stdrun\; icacls C:\stdrun /grant 'std:(OI)(CI)F' /q | Out-Null
-          "`$env:USERPROFILE='C:\stdrun\home'; `$env:BASE='C:\stdrun\base'; `$env:PY='$env:PY'; `$env:O='mxc'; `$env:DROP='both'; `$env:WHAT='screen'; whoami /groups | Select-String 'S-1-5-32-544|S-1-16'; ./desk.ps1 winsta" | Set-Content C:\stdrun\go.ps1
+          "`$env:USERPROFILE='C:\stdrun\home'; `$env:BASE='C:\stdrun\base'; `$env:PY='$env:PY'; `$env:O='mxc'; `$env:WHAT='screen'; foreach (`$m in 'desktop','winsta') { foreach (`$d in '','nothing','logon') { foreach (`$n in '','1') { `$env:DROP=`$d; `$env:NODACL=`$n; `"### `$m drop=`$d nodacl=`$n`"; ./desk.ps1 `$m } } }" | Set-Content C:\stdrun\go.ps1
           Start-Process (Get-Command pwsh).Source -ArgumentList '-NoProfile','-File','go.ps1' -WorkingDirectory C:\stdrun -Credential ([pscredential]::new('std', $s)) -Wait -RedirectStandardError C:\stdrun\err.txt -RedirectStandardOutput C:\stdrun\o.txt
           Get-Content C:\stdrun\o.txt, C:\stdrun\err.txt
