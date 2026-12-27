@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "What the main window can do",
+  "windows": ["main"],
+  "permissions": ["allow-app-status"]
+}

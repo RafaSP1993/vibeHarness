@@ -179,6 +179,8 @@ pub struct AppError { pub code: String, pub message: String, pub retryable: bool
 - [ ] **Step 7:** Add to CI: job `ui` (`npm ci`, lint, `ng test` with 80% `coverageThresholds`, `npm audit --audit-level=high`) and a check that generated types have no pending changes (`git diff --exit-code ui/src/app/generated`).
 - [ ] **Step 8:** Commit: `feat(app): show application status in a Tauri window`.
 
+**Changes made while building:** the interface texts are in Spanish, the user's language. New windows and downloads are blocked too, and `freezePrototype` is on. `cargo deny` only checks the crates used on Windows. `cargo audit` no longer fails on unmaintained crates, because it also counts Linux-only ones; `cargo deny` still does it for Windows.
+
 ### Task 5: Installer and check on the real computer
 
 **Files:** Modify `app/tauri.conf.json`, `ci.yml`; create `docs/install.md`.

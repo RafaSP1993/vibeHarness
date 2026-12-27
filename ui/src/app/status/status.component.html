@@ -1,0 +1,22 @@
+<main class="container py-5">
+  <h1 class="h3 mb-4">vibeHarness</h1>
+
+  @if (problem(); as problem) {
+    <div class="alert alert-danger" role="alert">
+      <p>{{ problem.explanation }}</p>
+      <code class="text-break">{{ problem.detail }}</code>
+    </div>
+  } @else if (status(); as status) {
+    <p>Todo funciona.</p>
+    <dl class="row">
+      <dt class="col-sm-4">Versión de la app</dt>
+      <dd class="col-sm-8">{{ status.app_version }}</dd>
+      <dt class="col-sm-4">Versión de SQLite</dt>
+      <dd class="col-sm-8">{{ status.sqlite_version }}</dd>
+      <dt class="col-sm-4">Veces que se ha abierto</dt>
+      <dd class="col-sm-8">{{ status.starts }}</dd>
+    </dl>
+  } @else {
+    <p role="status">Abriendo…</p>
+  }
+</main>
