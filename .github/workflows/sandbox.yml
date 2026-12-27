@@ -27,15 +27,9 @@ jobs:
           New-Item -ItemType Directory -Force C:\probe\outside | Out-Null
           New-SmbShare -Name probeshare -Path C:\probe\outside -FullAccess Everyone | Out-Null
           npx @anthropic-ai/sandbox-runtime windows-install --skip-profile-grant
-      - name: Standard user
-        if: always()
+      - name: Same user without administrator rights
         shell: pwsh
         working-directory: proto-sandbox
         run: |
-          $s = ConvertTo-SecureString ('Inv3nted!' + [guid]::NewGuid().ToString('N').Substring(0,12)) -AsPlainText -Force
-          New-LocalUser std -Password $s | Out-Null; Add-LocalGroupMember Users std
-          New-Item -ItemType Directory -Force C:\stdrun\base, C:\stdrun\home | Out-Null; Copy-Item -Recurse node_modules, *.py, *.ps1, drive.mjs, package.json C:\stdrun\; icacls C:\stdrun /grant 'std:(OI)(CI)F' /q | Out-Null
-          "`$env:USERPROFILE='C:\stdrun\home'; `$env:BASE='C:\stdrun\base'; `$env:PY='$env:PY'; `$env:O='mxc'; `$env:WHAT='mini'; `$env:MAXMS='20000'; foreach (`$m in 'desktop','winsta') { foreach (`$d in '','nothing','logon') { foreach (`$n in '','1') { `$env:DROP=`$d; `$env:NODACL=`$n; `"### `$m drop=`$d nodacl=`$n`"; ./desk.ps1 `$m } } }" | Set-Content C:\stdrun\go.ps1
-          $p = Start-Process (Get-Command pwsh).Source -ArgumentList '-NoProfile','-File','go.ps1' -WorkingDirectory C:\stdrun -Credential ([pscredential]::new('std', $s)) -PassThru -RedirectStandardError C:\stdrun\err.txt -RedirectStandardOutput C:\stdrun\o.txt
-          $null = $p.WaitForExit(280000)
-          Get-Content C:\stdrun\o.txt, C:\stdrun\err.txt
+          New-Item -ItemType Directory -Force C:\probe\ws | Out-Null; icacls C:\probe /grant "${env:USERNAME}:(OI)(CI)F" /t /q | Out-Null
+          ./desk.ps1 lua
