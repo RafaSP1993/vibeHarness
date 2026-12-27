@@ -157,7 +157,7 @@ The effect comes from the registered tool, in code. It never comes from the mode
 | `projects` | id, name, created_at. One row, "Personal"; milestone 3 adds the rest |
 | `tool_permissions` | project_id, tool, mode |
 | `allowed_domains` | project_id, host, created_at |
-| `approvals` | id, project_id, instance_id, tool, arguments, effect, action_hash, status, created_at, expires_at |
+| `approvals` | id, project_id, instance_id, tool, arguments, effect, private, action_hash, status, created_at, expires_at |
 | `budgets` | scope (`turn`, `day`), max_cost, max_calls |
 | `spending` | id, turn_id, day, state (`reserved`, `settled`), cost, created_at |
 | `audit_log` | seq, time, actor, action, object_id, args_hash, prev_hash, hash |
@@ -297,7 +297,7 @@ The host is saved inside the credential, next to the key. Changing the address o
 
 ```rust
 pub fn is_public(ip: IpAddr) -> bool;
-pub fn check_url(url: &str) -> Result<(Url, Host), Blocked>;
+pub fn check_url(url: &str) -> Result<(Url, Host), Blocked>;   // compare the Host: Url keeps a final dot
 
 pub enum Purpose { Provider { id: String }, Tool { approved_host: Host } }
 pub struct Request { pub purpose: Purpose, pub method: Method, pub url: String, pub body: Vec<u8> }

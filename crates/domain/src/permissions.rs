@@ -106,15 +106,22 @@ mod tests {
     #[test]
     fn a_tool_that_asks_always_asks() {
         let allowed = [host("example.com")];
-        for effect in [
-            Effect::Inside,
-            send_to("example.com"),
-            Effect::ChangeOutside,
+        for labels in [
+            Labels::default(),
+            UNTRUSTED,
+            PRIVATE,
+            PRIVATE.join(UNTRUSTED),
         ] {
-            assert_eq!(
-                decide_for(effect, PRIVATE, Some(Mode::Ask), &allowed),
-                Decision::Ask(Reason::ToolAsks)
-            );
+            for effect in [
+                Effect::Inside,
+                send_to("example.com"),
+                Effect::ChangeOutside,
+            ] {
+                assert_eq!(
+                    decide_for(effect, labels, Some(Mode::Ask), &allowed),
+                    Decision::Ask(Reason::ToolAsks)
+                );
+            }
         }
     }
 

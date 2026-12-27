@@ -6,7 +6,7 @@ mod id;
 mod labels;
 mod permissions;
 
-pub use action::{Action, ActionHash, Effect};
+pub use action::{Action, ActionHash, Effect, InvalidHash};
 pub use host::{Host, InvalidHost};
 pub use id::{Id, InvalidId};
 pub use labels::Labels;
