@@ -1,0 +1,57 @@
+name: Installer
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/installer.yml
+      - app/tauri.conf.json
+      - scripts/test-installer.ps1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: npm ci
+        working-directory: ui
+      - run: ../ui/node_modules/.bin/tauri build --ci -- --locked
+        shell: bash
+        working-directory: app
+      - name: Publish the SHA-256
+        id: file
+        shell: pwsh
+        run: |
+          $file = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
+          if ($file.Count -ne 1) { throw "expected one installer, found $($file.Count)" }
+          $hash = (Get-FileHash $file[0] -Algorithm SHA256).Hash.ToLower()
+          "``$($file[0].Name)``: ``$hash``" >> $env:GITHUB_STEP_SUMMARY
+          Write-Host "$hash  $($file[0].Name)"
+          "path=$($file[0].FullName)" >> $env:GITHUB_OUTPUT
+      - name: Install, open, close and uninstall
+        shell: pwsh
+        env:
+          INSTALLER: ${{ steps.file.outputs.path }}
+        run: ./scripts/test-installer.ps1 -Installer $env:INSTALLER
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vibeharness-installer
+          path: ${{ steps.file.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7

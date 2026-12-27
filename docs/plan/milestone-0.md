@@ -183,10 +183,10 @@ pub struct AppError { pub code: String, pub message: String, pub retryable: bool
 
 ### Task 5: Installer and check on the real computer
 
-**Files:** Modify `app/tauri.conf.json`, `ci.yml`; create `docs/install.md`.
+**Files:** Modify `app/tauri.conf.json`; create `.github/workflows/installer.yml`, `scripts/test-installer.ps1`, `docs/install.md`.
 
 - [ ] **Step 1:** Configure the NSIS installer with `installMode: currentUser`. If the app cannot start at all, show a native message instead of ending silently.
-- [ ] **Step 2:** Add a manual CI job that builds the installer, keeps it 7 days and publishes its SHA-256.
+- [ ] **Step 2:** Add a CI job, started by hand or when the installer changes, that builds the installer, keeps it 7 days and publishes its SHA-256.
 - [ ] **Step 3:** In CI: install silently, start the app, check that the process lives for 10 seconds and the database exists, start it again and check there is still one process, uninstall and check that the user's data is kept.
 - [ ] **Step 4: With the user, on their computer:** install, open, close, open twice, uninstall. Record in `docs/install.md` any Windows warning, and whether Smart App Control is on.
 - [ ] **Step 5:** Commit: `build: add Windows installer`.
