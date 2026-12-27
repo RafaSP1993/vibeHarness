@@ -1,6 +1,7 @@
 # Installs the app, opens it twice, closes it and uninstalls it. For CI: it deletes the app's data.
 param([Parameter(Mandatory)][string]$Installer)
 $ErrorActionPreference = 'Stop'
+if (-not $env:CI) { throw 'Only for CI: it deletes the data of the app.' }
 
 $app = "$env:LOCALAPPDATA\vibeHarness\vibeharness.exe"
 $database = "$env:LOCALAPPDATA\com.vibeharness.desktop\vibeharness.db"
