@@ -42,6 +42,7 @@ deny.toml                  licenses, sources, known vulnerabilities
 crates/store/src/
   lib.rs                   public interface
   open.rs                  open, settings, migrations, checks
+  queue.rs                 job queue shared by writer and readers
   writer.rs                writer thread and grouped commits
   readers.rs               read-only pool
   error.rs                 StoreError
@@ -117,7 +118,7 @@ Migration 001 creates `app_info(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRIC
 
 ### Task 3: One writer, many readers
 
-**Files:** Create `crates/store/src/{writer.rs,readers.rs}`; tests `crates/store/tests/{concurrency.rs,crash.rs}` and `crates/store/src/bin/crash_writer.rs` (test helper).
+**Files:** Create `crates/store/src/{queue.rs,writer.rs,readers.rs}`; tests `crates/store/tests/{concurrency.rs,crash.rs}`.
 
 **Consumes:** `Store::open`.
 
@@ -128,7 +129,7 @@ impl Store {
         where T: Send + 'static, F: FnOnce(&Connection) -> Result<T, StoreError> + Send + 'static;
     pub async fn read<T, F>(&self, f: F) -> Result<T, StoreError>
         where T: Send + 'static, F: FnOnce(&Connection) -> Result<T, StoreError> + Send + 'static;
-    pub async fn close(&self) -> Result<(), StoreError>;
+    pub async fn close(&self);
 }
 ```
 
@@ -141,7 +142,7 @@ impl Store {
 | `concurrent_writes_all_arrive` | 100 tasks with 50 writes each: 5,000 rows, no error |
 | `failed_job_does_not_affect_others` | in one batch, the failing job returns its error and leaves no row; the rest are saved |
 | `panicking_job_does_not_stop_the_writer` | returns `Panicked`; the next write works |
-| `readers_do_not_wait_for_a_slow_writer` | during a write that lasts 500 ms, a read finishes in under 100 ms |
+| `readers_do_not_wait_for_a_slow_writer` | while a write is running, a read finishes without waiting for it |
 | `readers_cannot_write` | an `INSERT` inside `read` returns an error |
 | `close_finishes_pending_writes` | 100 queued writes are saved; later calls return `Closed` |
 | `confirmed_writes_survive_a_kill` | the helper prints a number after each confirmed write; the test kills it after 200, reopens, and finds every printed number and `quick_check` = `ok` |
@@ -150,6 +151,8 @@ impl Store {
 - [ ] **Step 3:** Implement both modules.
 - [ ] **Step 4:** Run the tests 10 times to detect unstable ones. Expected: always pass.
 - [ ] **Step 5:** Commit: `feat(store): add single writer and reader pool`.
+
+**Changes made while building:** the crash test starts itself again as the process to kill, so no helper program is shipped. `close` cannot fail. All queries of one `read` see the same moment of the database. If SQLite undoes a whole shared transaction (for example, disk full), every job in it gets an error, and the jobs that had not run yet continue in a new one. A commit hook stops a job from saving anything outside the shared commit.
 
 ### Task 4: Desktop app with Angular
 

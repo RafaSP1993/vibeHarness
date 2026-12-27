@@ -2,28 +2,69 @@
 
 mod error;
 mod open;
+mod queue;
+mod readers;
+mod writer;
 
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use rusqlite::Connection;
 
 pub use error::StoreError;
+use queue::Queue;
 
-/// The application database. Clones share the same connection.
+/// The application database. Clones share the same connections.
 #[derive(Clone, Debug)]
 pub struct Store {
-    _writer: Arc<Mutex<Connection>>,
+    writer: Arc<Queue<writer::Job>>,
+    readers: Arc<Queue<readers::Job>>,
 }
 
 impl Store {
     /// Opens the database, creating or migrating it if needed.
     /// A damaged or newer file is reported and never changed.
     pub fn open(path: &Path) -> Result<Self, StoreError> {
+        let failed = |source| open::io_error(path, source);
         let writer = open::open_writer(path)?;
+        let readers = open::open_readers(path)?;
         Ok(Self {
-            _writer: Arc::new(Mutex::new(writer)),
+            writer: Arc::new(writer::start(writer).map_err(failed)?),
+            readers: Arc::new(readers::start(readers).map_err(failed)?),
         })
+    }
+
+    /// Runs `work` in a transaction and returns once it is saved on disk.
+    /// If it fails, nothing of it is saved. Dropping the future does not cancel a queued write.
+    /// Keep it short: the other writes wait.
+    pub async fn write<T, F>(&self, work: F) -> Result<T, StoreError>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Connection) -> Result<T, StoreError> + Send + 'static,
+    {
+        let (job, result) = writer::job(work);
+        self.writer.send(job).await?;
+        result.await.unwrap_or(Err(StoreError::Closed))
+    }
+
+    /// Runs read-only `work`, without waiting for writes.
+    pub async fn read<T, F>(&self, work: F) -> Result<T, StoreError>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Connection) -> Result<T, StoreError> + Send + 'static,
+    {
+        let (job, result) = readers::job(work);
+        self.readers.send(job).await?;
+        result.await.unwrap_or(Err(StoreError::Closed))
+    }
+
+    /// Finishes the pending jobs and closes the database. Call it before the app ends.
+    /// It waits for every running `write` and `read`, so drop those you no longer poll.
+    pub async fn close(&self) {
+        self.readers.stop();
+        self.writer.stop();
+        self.readers.ended().await;
+        self.writer.ended().await;
     }
 }
 
