@@ -353,9 +353,9 @@ impl Root {
 
 ### Task 8: The protected window
 
-**Files:** Create `app/src/windows.rs`, `app/capabilities/protected.json`, `ui/src/app/protected/protected.component.*`. Modify `app/{build.rs,tauri.conf.json,src/lib.rs,tests/security_config.rs}`, `ui/src/app/app.ts`.
+**Files:** Create `app/src/{commands,windows}.rs`, `scripts/inspect-app.mjs` (checks both windows of the installed app in CI), `app/capabilities/protected.json`, `ui/src/app/protected/protected.component.*`. Modify `app/{build.rs,tauri.conf.json,src/lib.rs,tests/security_config.rs}`, `ui/src/app/app.ts`.
 
-**Interfaces — produces:** command `protected_open { section }` for the main window, with `section` one of `approvals`, `keys`, `domains`, `limits`; `windows::open_protected(app: &AppHandle, section: Section) -> tauri::Result<()>`.
+**Interfaces — produces:** `src/commands.rs` with the list of commands, read by `build.rs` and the tests; command `protected_open { section }` for the main window, with `section` one of `approvals`, `keys`, `domains`, `limits`; `windows::open_protected(app: &AppHandle, section: Section) -> tauri::Result<()>`.
 
 **The two windows load the same program, so injected code in the main one must find nothing to share:**
 
@@ -367,14 +367,14 @@ impl Root {
 | One protected window at a time, owned by the main one, with the fixed title "vibeHarness: ventana protegida" | Hiding it or opening many |
 | No links, images, Markdown or navigation in it | Content that misleads |
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `each_window_has_exactly_its_commands` in `security_config.rs`: `main.json` allows `app_status` and `protected_open`; `protected.json` allows only the commands of the protected window; no window uses `*`.
   - `every_command_belongs_to_one_window`: with Tauri's test runtime and the real configuration, call every command of `build.rs` from both windows and from an unknown one; the answer matches one table in the test. A new command without a row makes it fail.
   - `the_policy_is_the_reviewed_one`: update the expected policy.
   - UI: the protected component shows the section it receives and nothing else; an unknown section shows an error.
-- [ ] **Step 2:** Run them → FAIL. **Step 3:** Implement both windows with the same function for navigation, new windows and downloads. **Step 4:** Tests → PASS.
-- [ ] **Step 5:** Try `require-trusted-types-for 'script'` with Angular's policy, in the installed app. Keep it if the app works; if Tauri's own scripts break it, leave it out and write the reason in the threat model.
-- [ ] **Step 6:** Commit `feat(app): add a protected window`.
+- [x] **Step 2:** Run them → FAIL. **Step 3:** Implement both windows with the same function for navigation, new windows and downloads. **Step 4:** Tests → PASS.
+- [x] **Step 5:** Try `require-trusted-types-for 'script'` with Angular's policy, in the installed app. Keep it if the app works; if Tauri's own scripts break it, leave it out and write the reason in the threat model.
+- [x] **Step 6:** Commit `feat(app): add a protected window`.
 
 ### Task 9: Approve, save keys and set limits
 

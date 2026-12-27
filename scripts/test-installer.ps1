@@ -1,4 +1,4 @@
-# Installs the app, opens it twice, closes it and uninstalls it. For CI: it deletes the app's data.
+# Installs the app, opens it twice, checks its two windows, closes it and uninstalls it. For CI: it deletes the app's data.
 param([Parameter(Mandatory)][string]$Installer)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'Only for CI: it deletes the data of the app.' }
@@ -11,6 +11,9 @@ using System; using System.Runtime.InteropServices;
 public static class Window {
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr window, uint relation);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
 }
 '@
 
@@ -46,6 +49,22 @@ Assert (@(Get-Process vibeharness).Count -eq 1) 'only one process stays'
 $null = $first.CloseMainWindow()
 Assert ($first.WaitForExit(15000)) 'closing the window ends the app'
 Assert (-not (Test-Path "$database-wal")) 'the database was closed cleanly'
+
+$data = Split-Path $database
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=0'
+$third = Start-Process $app -PassThru
+node "$PSScriptRoot\inspect-app.mjs" $data
+Assert ($LASTEXITCODE -eq 0) 'each window does only what it can'
+$protected = [Window]::FindWindow($null, 'vibeHarness: ventana protegida')
+Assert ($protected -ne [IntPtr]::Zero) 'the protected window has its fixed title'
+$owner = [Window]::GetWindow($protected, 4)
+Assert ($owner -eq [Window]::FindWindow($null, 'vibeHarness')) 'the main window owns the protected one'
+$null = [Window]::PostMessage($protected, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+Assert (Wait-Until 15 { -not (Get-ChildItem "$data\protected" -ErrorAction Ignore) }) 'the protected profile is deleted'
+Assert (-not $third.HasExited) 'closing the protected window keeps the app open'
+$null = [Window]::PostMessage($owner, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+Assert ($third.WaitForExit(15000)) 'closing the main window ends the app'
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $null
 
 Start-Process "$env:LOCALAPPDATA\vibeHarness\uninstall.exe" '/S' -Wait
 Assert (Wait-Until 30 { -not (Test-Path $app) }) 'the app is uninstalled'

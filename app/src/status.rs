@@ -68,6 +68,15 @@ impl Database {
 }
 
 impl AppError {
+    pub(crate) fn window(error: &tauri::Error) -> Self {
+        log::write(Level::Error, "window_not_opened", &[]);
+        Self {
+            code: "window_unavailable".into(),
+            message: error.to_string(),
+            retryable: true,
+        }
+    }
+
     fn new(error: &StoreError, path: &Path) -> Self {
         let (code, retryable) = match error {
             StoreError::SchemaTooNew { .. } => ("database_too_new", false),

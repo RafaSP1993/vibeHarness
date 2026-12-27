@@ -37,7 +37,7 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Main | Conversations, projects, factory, statistics | Approve actions, set API keys, change allowed domains or spending limits |
 | Protected | Exactly those sensitive actions | Show model text as anything other than plain text |
 
-- The core opens the protected window, never the UI. Injected code in the main window therefore cannot approve its own action.
+- Only the core opens the protected window. The main window can ask for one of its sections (`protected_open`), but no text of it arrives there. Injected code in the main window therefore cannot approve its own action.
 - Only files packaged in the app are loaded. No remote pages, strict Content Security Policy, developer tools off in released versions.
 - Links open in the system browser, after a click and showing the real address.
 - The core checks every argument again. The UI is never trusted to validate.
@@ -74,6 +74,7 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Models | `providers_list`, `_save`, `_test`, `models_list` |
 | Factory | `factories_list`, `_save`, `_validate`, `runs_start`, `_get`, `_stop`, `_continue` |
 | Control | `stats_query`, `audit_list`, `backups_list`, `_create`, `_restore` |
+| Protected window | `protected_open` (from the main window) |
 | **Protected window only** | `approvals_list`, `approvals_decide`, `provider_key_set`, `provider_key_delete`, `domains_save`, `project_providers_save`, `budgets_save` |
 
 Changing a provider's address asks for its key again. Deletions run in the background.

@@ -5,9 +5,12 @@ on:
   pull_request:
     paths:
       - .github/workflows/installer.yml
+      - app/capabilities/**
       - app/src/lib.rs
       - app/src/single_instance.rs
+      - app/src/windows.rs
       - app/tauri.conf.json
+      - scripts/inspect-app.mjs
       - scripts/test-installer.ps1
 
 permissions:

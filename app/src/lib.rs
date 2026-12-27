@@ -1,10 +1,13 @@
 //! The desktop app: windows, commands and their permissions.
 
+#[cfg(test)]
+mod commands;
 mod log;
 mod navigation;
 #[cfg(windows)]
 mod single_instance;
 mod status;
+mod windows;
 
 use std::error::Error;
 #[cfg(windows)]
@@ -12,19 +15,19 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tauri::async_runtime::block_on;
-use tauri::webview::NewWindowResponse;
-use tauri::{App, Manager, RunEvent, WebviewWindowBuilder};
+use tauri::{App, Builder, Context, Manager, RunEvent, Runtime};
 
 #[cfg(windows)]
 use tokio::sync::Notify;
 
 use status::Database;
+use windows::Profiles;
 
 /// The app does not wait longer than this for pending work when it ends.
 const CLOSE_LIMIT: Duration = Duration::from_secs(10);
 
 pub fn run() {
-    let context = tauri::generate_context!();
+    let context = context();
     // Goes first, so that a second copy ends before it opens the database.
     #[cfg(windows)]
     let first = {
@@ -39,8 +42,7 @@ pub fn run() {
     let closing = Arc::new(Notify::new());
     #[cfg(windows)]
     let listener_closing = closing.clone();
-    let app = tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![status::app_status])
+    let app = commands_of(Builder::default())
         .setup(move |app| {
             set_up(app).unwrap_or_else(|error| stop(&error));
             #[cfg(windows)]
@@ -72,21 +74,26 @@ pub fn run() {
     });
 }
 
+/// The real configuration, also for the tests.
+fn context<R: Runtime>() -> Context<R> {
+    tauri::generate_context!()
+}
+
+fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
+    builder.invoke_handler(tauri::generate_handler![
+        status::app_status,
+        windows::protected_open,
+    ])
+}
+
 fn set_up(app: &App) -> tauri::Result<()> {
     let folder = app.path().app_local_data_dir()?;
     log::start(&folder.join("logs"));
     log::write(log::Level::Info, "app_started", &[]);
     app.manage(block_on(Database::open(&folder.join("vibeharness.db"))));
 
-    // Nothing but the app is ever loaded: no other pages, windows or downloads.
-    for window in &app.config().app.windows {
-        WebviewWindowBuilder::from_config(app, window)?
-            .on_navigation(navigation::is_app_url)
-            .on_new_window(|_, _| NewWindowResponse::Deny)
-            .on_download(|_, _| false)
-            .build()?;
-    }
-    Ok(())
+    app.manage(Profiles::new(folder.join("protected")));
+    windows::open_main(app.handle())
 }
 
 /// Ends the app when it cannot open its window.
