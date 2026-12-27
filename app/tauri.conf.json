@@ -3,8 +3,8 @@
   "productName": "vibeHarness",
   "identifier": "com.vibeharness.desktop",
   "build": {
-    "beforeDevCommand": "npm --prefix ../ui start",
-    "beforeBuildCommand": "npm --prefix ../ui run build",
+    "beforeDevCommand": "npm --prefix ui start",
+    "beforeBuildCommand": "npm --prefix ui run build",
     "devUrl": "http://localhost:4200",
     "frontendDist": "../ui/dist/vibeharness-ui/browser"
   },
