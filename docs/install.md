@@ -31,4 +31,6 @@ The installer has no code-signing certificate, so Windows may show a warning for
 
 ## Checks on the user's computer
 
-Pending: install, open, close, open twice and uninstall. Record here any warning and whether Smart App Control is on.
+2026-12-27, Windows 11 26H2 (build 26300.10253): the user installed the app, opened it, closed it and opened it again. Everything worked.
+
+Not reported: whether Windows showed a warning, whether Smart App Control is on, and uninstalling.

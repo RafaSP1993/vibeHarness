@@ -33,7 +33,7 @@ This roadmap only fixes the order and the result of each milestone. **Each miles
 - **Three short prototypes, thrown away afterwards:**
   1. *Sandbox on Windows*, the largest risk (section 4).
   2. *Node editor:* Foblex Flow against `@swimlane/ngx-graph`, with 50 connected boxes, inside the app window.
-  3. *Gemini:* tools and caching without storing conversations at Google.
+  3. *Gemini:* tools and caching without storing conversations at Google. Done with Mistral first ([ADR-0003](../decisions/0003-mistral-api.md)); Gemini follows before milestone 4.
 
 **Done when:** the app installs and opens on your computer, and each prototype has a written conclusion.
 
@@ -66,7 +66,7 @@ There are no models or real tools yet, so everything is tested with simulated on
 **Done when:** you can use it for real work, and a restored backup matches the original.
 
 ### 4. Several models
-- OpenAI, Gemini and OpenAI-compatible adapters, including local models with Ollama.
+- OpenAI, Gemini, Mistral and OpenAI-compatible adapters, including local models with Ollama.
 - Model switch, allowed providers per project, retries and fallback, statistics screen.
 
 **Done when:** one conversation passes through every provider and keeps its history.

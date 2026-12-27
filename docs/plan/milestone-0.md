@@ -224,13 +224,15 @@ Options A and C can start in CI. Option B needs the user's computer. Nothing is 
 
 ### Task 8: Prototype — Gemini without storage
 
+**Changed on 2026-12-27:** the user chose to run this test with Mistral first. Result: [ADR-0003](../decisions/0003-mistral-api.md). The Gemini test below waits for a key and is needed in milestone 4.
+
 **Question:** with `store=false`, do tools and caching work in the Interactions API, or do we use `generateContent`?
 
 **Needs:** a Gemini API key from the user, kept as a secret, never in chat or in the repository. Does not block the other tasks; its result is needed in milestone 4.
 
 - [ ] **Step 1:** With invented data and a spending limit of 1 USD, run on both APIs: a tool call with its result over three turns, two parallel calls, and the same long prefix sent five times.
 - [ ] **Step 2:** Record errors, whether thought signatures are accepted, and cached tokens reported.
-- [ ] **Step 3:** Write `docs/decisions/0003-gemini-api.md` with the choice.
+- [ ] **Step 3:** Write the choice in `docs/decisions/`.
 
 ---
 
