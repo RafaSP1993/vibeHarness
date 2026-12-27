@@ -1,11 +1,12 @@
 use std::io::{self, Read, Write};
-use std::path::Path;
+use std::path::{Component, Path, Prefix};
 
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
 use domain::Id;
 
-/// A folder. Nothing outside it can be read or written, whatever the path or its links say.
+/// A folder. No path or link leads outside it. Limit: a hard link that already is in the folder
+/// is a file like any other, so it can be read; writing does not change the other file.
 #[derive(Debug)]
 pub struct Root(Dir);
 
@@ -24,7 +25,12 @@ pub enum FileError {
 }
 
 impl Root {
+    /// Folders of the network are refused on Windows: `cap-std` cannot write in them.
     pub fn open(folder: &Path) -> io::Result<Self> {
+        let folder = folder.canonicalize()?;
+        if cfg!(windows) && !is_local(&folder) {
+            return Err(io::ErrorKind::Unsupported.into());
+        }
         Dir::open_ambient_dir(folder, ambient_authority()).map(Self)
     }
 
@@ -74,6 +80,12 @@ impl Root {
         }
         Ok(result?)
     }
+}
+
+/// Whether a canonical path of Windows is on a disk. A network drive gives `\\?\UNC\...`.
+fn is_local(folder: &Path) -> bool {
+    let first = folder.components().next();
+    matches!(first, Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::VerbatimDisk(_)))
 }
 
 fn write_new(folder: &Dir, name: &str, content: &[u8]) -> io::Result<()> {
@@ -224,6 +236,13 @@ mod tests {
         assert!(root.read("link", 100).is_err());
         assert!(root.write("link", b"x").is_err());
         assert_secret_is_safe(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn network_folders_are_refused() {
+        let error = Root::open(Path::new(r"\\localhost\C$\Windows")).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Unsupported);
     }
 
     #[cfg(unix)]
