@@ -36,13 +36,13 @@
 
 ## Dependency Review
 
-Asked by the user. Done on 2026-12-27 over the lockfiles: 395 Rust crates, 231 of them used on Windows; about 65 more from this plan; and 562 npm packages, 9 of them in the app's dependencies. Compared with crates.io, npm and the RustSec advisories.
+Asked by the user. Done on 2026-12-27 over the lockfiles: 395 Rust crates, 231 of them used on Windows; 52 more from this plan; and 562 npm packages, 9 of them in the app's dependencies. Compared with crates.io, npm and the RustSec advisories.
 
 - **Direct dependencies:** all in their latest stable version, except three: `tokio` has a patch from today, TypeScript stays at 6.0 because Angular 22 does not accept 7, and Node 24 went into maintenance in October (Task 0).
 - **Rust:** none withdrawn, unmaintained or with a known flaw, on any system.
 - **npm:** 0 known flaws and one deprecated package, `dts-resolver`. It comes with Angular's own build tool, in its latest version, and is not part of the app. Only Angular can replace it.
 - **Behind by a major version, through others:** for example `schemars` 0.8 and `windows` 0.62, which Tauri chooses. They have no advisories.
-- **Old but not withdrawn:** 17 small Rust crates used now have had no release since mid 2024, for example `fnv`. They are finished pieces, not marked as unmaintained. `cap-std` adds two (`maybe-owned`, `ambient-authority`).
+- **Old but not withdrawn:** 15 small Rust crates used now have had no release since mid 2024, for example `fnv`. They are finished pieces, not marked as unmaintained. `cap-std` adds two (`maybe-owned`, `ambient-authority`).
 - **Avoided:** the Tauri plugin that opens links (it brings `zbus` 5), `keyring` (a wrapper), `proptest` (old pieces; a complete loop does the same here) and `ng-bootstrap` (it needs Popper, without releases since 2023; Bootstrap also asks for it, but we only use its styles, so it is not in the app). For menus and dialogs use Angular's own CDK.
 
 **Not checked:** whether the repository of each indirect library is archived.
