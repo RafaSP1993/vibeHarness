@@ -21,9 +21,12 @@ pub fn run() {
             show_main_window(app);
         }))
         .invoke_handler(tauri::generate_handler![status::app_status])
-        .setup(|app| Ok(set_up(app)?))
+        .setup(|app| {
+            set_up(app).unwrap_or_else(|error| stop(&error));
+            Ok(())
+        })
         .build(tauri::generate_context!())
-        .expect("the app can start");
+        .unwrap_or_else(|error| stop(&error));
     app.run(|app, event| {
         if let RunEvent::Exit = event
             && let Some(database) = app.try_state::<Database>()
@@ -46,6 +49,18 @@ fn set_up(app: &App) -> tauri::Result<()> {
             .build()?;
     }
     Ok(())
+}
+
+/// Ends the app when it cannot open its window.
+fn stop(error: &tauri::Error) -> ! {
+    eprintln!("the app cannot start: {error}");
+    #[cfg(windows)]
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title("vibeHarness no puede abrirse")
+        .set_description(error.to_string())
+        .show();
+    std::process::exit(1);
 }
 
 fn show_main_window(app: &AppHandle) {

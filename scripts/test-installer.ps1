@@ -1,0 +1,39 @@
+# Installs the app, opens it twice, closes it and uninstalls it. For CI: it deletes the app's data.
+param([Parameter(Mandatory)][string]$Installer)
+$ErrorActionPreference = 'Stop'
+
+$app = "$env:LOCALAPPDATA\vibeHarness\vibeharness.exe"
+$database = "$env:LOCALAPPDATA\com.vibeharness.desktop\vibeharness.db"
+
+function Assert($condition, $message) {
+    if (-not $condition) { throw "FAILED: $message" }
+    Write-Host "ok: $message"
+}
+function Wait-Until($seconds, $condition) {
+    for ($i = 0; $i -lt $seconds * 2 -and -not (& $condition); $i++) { Start-Sleep -Milliseconds 500 }
+    & $condition
+}
+
+$setup = Start-Process $Installer '/S' -PassThru -Wait
+Assert ($setup.ExitCode -eq 0) 'the installer ends without errors'
+Assert (Test-Path $app) 'the app is installed for the current user'
+
+$first = Start-Process $app -PassThru
+Start-Sleep 10
+$first.Refresh()
+Assert (-not $first.HasExited) 'the app keeps running'
+Assert ($first.MainWindowTitle -eq 'vibeHarness') "the main window is open (title: '$($first.MainWindowTitle)')"
+Assert (Test-Path $database) 'the database exists'
+
+$second = Start-Process $app -PassThru
+Assert ($second.WaitForExit(10000)) 'a second copy ends by itself'
+Assert (@(Get-Process vibeharness).Count -eq 1) 'only one process stays'
+
+$null = $first.CloseMainWindow()
+Assert ($first.WaitForExit(15000)) 'closing the window ends the app'
+Assert (-not (Test-Path "$database-wal")) 'the database was closed cleanly'
+
+Start-Process "$env:LOCALAPPDATA\vibeHarness\uninstall.exe" '/S' -Wait
+Assert (Wait-Until 30 { -not (Test-Path $app) }) 'the app is uninstalled'
+Assert (Test-Path $database) 'the data is kept'
+Remove-Item -Recurse (Split-Path $database)
