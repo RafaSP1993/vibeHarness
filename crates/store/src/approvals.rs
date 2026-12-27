@@ -2,7 +2,7 @@
 
 use domain::{Action, ActionHash, Effect, Host, Id, Labels};
 use rusqlite::types::Type;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use crate::audit::{self, Actor, Entry};
 use crate::domains;
@@ -159,14 +159,13 @@ fn decide(
     choice: Choice,
     now: Millis,
 ) -> Result<(), ApprovalError> {
-    let saved = open(connection, id, "pending", now)?;
-    if !saved.unchanged || saved.approval.hash != hash {
+    let approval = open(connection, id, "pending", now)?;
+    if approval.hash != hash {
         return Err(ApprovalError::ActionChanged);
     }
-    let approval = &saved.approval;
     let step = match choice {
         Choice::Deny => {
-            close(connection, id, "denied")?;
+            close(connection, &id.to_string(), "denied")?;
             "approval_denied"
         }
         Choice::AllowOnce => {
@@ -182,7 +181,7 @@ fn decide(
             "approval_allowed_domain"
         }
     };
-    Ok(record(connection, Actor::User, step, approval)?)
+    Ok(record(connection, Actor::User, step, &approval)?)
 }
 
 fn consume(
@@ -191,45 +190,32 @@ fn consume(
     hash: ActionHash,
     now: Millis,
 ) -> Result<(), ApprovalError> {
-    let saved = open(connection, id, "approved", now)?;
-    if !saved.unchanged || saved.approval.hash != hash {
-        close(connection, id, "changed")?;
-        record(
-            connection,
-            Actor::Harness,
-            "approval_changed",
-            &saved.approval,
-        )?;
+    let approval = open(connection, id, "approved", now)?;
+    if approval.hash != hash {
+        discard(connection, &id.to_string())?;
         return Err(ApprovalError::ActionChanged);
     }
-    close(connection, id, "used")?;
+    close(connection, &id.to_string(), "used")?;
     Ok(record(
         connection,
         Actor::Harness,
         "approval_used",
-        &saved.approval,
+        &approval,
     )?)
 }
 
-struct Saved {
-    approval: Approval,
-    /// The columns still match the hash saved with the request.
-    unchanged: bool,
-}
-
-/// Returns the approval if it has this status and is still on time.
+/// Returns the approval if it has this status, is still on time and nobody changed it.
 fn open(
     connection: &Connection,
     id: Id,
     expected: &str,
     now: Millis,
-) -> Result<Saved, ApprovalError> {
+) -> Result<Approval, ApprovalError> {
+    let id = id.to_string();
     let status: Option<String> = connection
-        .query_row(
-            "SELECT status FROM approvals WHERE id = ?1",
-            [id.to_string()],
-            |row| row.get(0),
-        )
+        .query_row("SELECT status FROM approvals WHERE id = ?1", [&id], |row| {
+            row.get(0)
+        })
         .optional()
         .map_err(StoreError::from)?;
     match status.as_deref() {
@@ -238,40 +224,70 @@ fn open(
         Some(status) if status != expected => return Err(ApprovalError::NotPending),
         Some(_) => {}
     }
-    let sql = format!("SELECT {COLUMNS} FROM approvals WHERE id = ?1");
-    let saved = connection
-        .query_row(&sql, [id.to_string()], read)
-        .map_err(StoreError::from)?;
-    if now >= saved.approval.expires_at {
-        expire(connection, &saved.approval)?;
+    let approval = load(connection, &id)?.ok_or(ApprovalError::ActionChanged)?;
+    if now >= approval.expires_at {
+        expire(connection, &approval)?;
         return Err(ApprovalError::Expired);
     }
-    Ok(saved)
+    Ok(approval)
 }
 
 fn pending(connection: &Connection) -> Result<Vec<Approval>, StoreError> {
-    let sql = format!("SELECT {COLUMNS} FROM approvals WHERE status = 'pending' ORDER BY id");
-    let mut statement = connection.prepare(&sql)?;
-    let rows = statement.query_map([], |row| Ok(read(row)?.approval))?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    let sql = "SELECT id FROM approvals WHERE status = 'pending' ORDER BY id";
+    load_all(connection, sql, [])
 }
 
 fn expire_old(connection: &Connection, now: Millis) -> Result<(), StoreError> {
-    let sql = format!(
-        "SELECT {COLUMNS} FROM approvals
-         WHERE status IN ('pending', 'approved') AND expires_at <= ?1"
-    );
-    let mut statement = connection.prepare(&sql)?;
-    let old: Vec<Saved> = statement
-        .query_map([now], read)?
-        .collect::<Result<_, _>>()?;
-    old.iter()
-        .try_for_each(|saved| expire(connection, &saved.approval))
+    let sql = "SELECT id FROM approvals
+               WHERE status IN ('pending', 'approved') AND expires_at <= ?1";
+    load_all(connection, sql, [now])?
+        .iter()
+        .try_for_each(|approval| expire(connection, approval))
 }
 
 fn expire(connection: &Connection, approval: &Approval) -> Result<(), StoreError> {
-    close(connection, approval.id, "expired")?;
+    close(connection, &approval.id.to_string(), "expired")?;
     record(connection, Actor::Harness, "approval_expired", approval)
+}
+
+/// Loads the approvals whose id `sql` returns, one by one: a damaged one must not block the rest.
+fn load_all(
+    connection: &Connection,
+    sql: &str,
+    values: impl Params,
+) -> Result<Vec<Approval>, StoreError> {
+    let mut statement = connection.prepare(sql)?;
+    let ids: Vec<String> = statement
+        .query_map(values, |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    ids.iter()
+        .filter_map(|id| load(connection, id).transpose())
+        .collect()
+}
+
+/// Loads an open approval. If someone changed its row, it discards it and returns `None`.
+fn load(connection: &Connection, id: &str) -> Result<Option<Approval>, StoreError> {
+    let sql = format!("SELECT {COLUMNS} FROM approvals WHERE id = ?1");
+    match connection.query_row(&sql, [id], read) {
+        Ok(approval) => Ok(Some(approval)),
+        Err(error @ rusqlite::Error::SqliteFailure(..)) => Err(error.into()),
+        Err(_) => {
+            discard(connection, id)?;
+            Ok(None)
+        }
+    }
+}
+
+/// Ends an approval that does not match its action.
+fn discard(connection: &Connection, id: &str) -> Result<(), StoreError> {
+    close(connection, id, "changed")?;
+    let entry = Entry {
+        actor: Actor::Harness,
+        action: "approval_changed",
+        object_id: Some(id.into()),
+        args_hash: None,
+    };
+    audit::append(connection, &entry)
 }
 
 fn approve(connection: &Connection, id: Id, now: Millis) -> Result<(), StoreError> {
@@ -283,10 +299,10 @@ fn approve(connection: &Connection, id: Id, now: Millis) -> Result<(), StoreErro
 }
 
 /// Ends an approval and erases its arguments. The hash stays.
-fn close(connection: &Connection, id: Id, status: &str) -> Result<(), StoreError> {
+fn close(connection: &Connection, id: &str, status: &str) -> Result<(), StoreError> {
     connection.execute(
         "UPDATE approvals SET status = ?2, arguments = NULL WHERE id = ?1",
-        [&id.to_string(), status],
+        [id, status],
     )?;
     Ok(())
 }
@@ -309,7 +325,8 @@ fn record(
 const COLUMNS: &str = "id, project_id, instance_id, tool, arguments, effect, host, private, \
                        action_hash, created_at, expires_at";
 
-fn read(row: &Row) -> rusqlite::Result<Saved> {
+/// Fails if the columns do not match the hash saved with the request.
+fn read(row: &Row) -> rusqlite::Result<Approval> {
     let effect = match (row.get_ref(5)?.as_str()?, row.get::<_, Option<String>>(6)?) {
         ("inside", None) => Effect::Inside,
         ("change_outside", None) => Effect::ChangeOutside,
@@ -326,16 +343,16 @@ fn read(row: &Row) -> rusqlite::Result<Saved> {
         effect,
     };
     let hash = action.hash();
-    Ok(Saved {
-        unchanged: row.get_ref(8)?.as_blob()? == hash.as_bytes(),
-        approval: Approval {
-            id: read_id(row, 0)?,
-            action,
-            private: row.get(7)?,
-            hash,
-            created_at: row.get(9)?,
-            expires_at: row.get(10)?,
-        },
+    if row.get_ref(8)?.as_blob()? != hash.as_bytes() {
+        return Err(invalid(8, "the action was changed"));
+    }
+    Ok(Approval {
+        id: read_id(row, 0)?,
+        action,
+        private: row.get(7)?,
+        hash,
+        created_at: row.get(9)?,
+        expires_at: row.get(10)?,
     })
 }
 

@@ -85,6 +85,16 @@ impl Test {
         pending.iter().map(|approval| approval.id).collect()
     }
 
+    /// Changes a row as someone outside the app would.
+    fn tamper(&self, id: Id, change: &str) {
+        let sql = format!("UPDATE approvals SET {change} WHERE id = ?1");
+        let changed = Connection::open(self.dir.path().join("app.db"))
+            .unwrap()
+            .execute(&sql, [id.to_string()])
+            .unwrap();
+        assert_eq!(changed, 1);
+    }
+
     /// The audit log as "actor action", from the oldest.
     async fn audit(&self) -> Vec<String> {
         self.store
@@ -206,26 +216,75 @@ async fn decide_needs_the_hash_that_was_shown() {
 }
 
 #[tokio::test]
-async fn a_row_changed_outside_the_app_is_not_valid() {
+async fn a_changed_pending_row_is_discarded() {
     let test = Test::new().await;
-    let pending = test.request(Effect::ChangeOutside).await;
-    let approved = test.allowed().await;
-    let sql = "UPDATE approvals SET arguments = 'other'";
-    Connection::open(test.dir.path().join("app.db"))
-        .unwrap()
-        .execute(sql, [])
-        .unwrap();
+    let good = test.request(Effect::ChangeOutside).await;
+    // The last two cannot even be read.
+    for change in [
+        "arguments = 'other'",
+        "host = 'localhost', effect = 'send_out'",
+        "project_id = project_id, instance_id = 'x'",
+        "tool = CAST(x'ff' AS TEXT)",
+    ] {
+        let listed = test.request(Effect::ChangeOutside).await;
+        let decided = test.request(Effect::ChangeOutside).await;
+        for bad in [&listed, &decided] {
+            test.tamper(bad.id, change);
+        }
+        let result = test.decide(&decided, Choice::Deny, NOW).await;
+        assert!(
+            matches!(result, Err(ApprovalError::ActionChanged)),
+            "{change}"
+        );
+        assert_eq!(test.pending(NOW).await, [good.id], "{change}");
+        for bad in [&listed, &decided] {
+            let result = test.decide(bad, Choice::AllowOnce, NOW).await;
+            assert!(matches!(result, Err(ApprovalError::NotPending)), "{change}");
+        }
+        assert_eq!(test.saved_arguments().await, 1, "{change}");
+        let audit = test.audit().await;
+        assert_eq!(audit[audit.len() - 2..], ["harness approval_changed"; 2]);
+    }
+}
 
-    let shown = test.store.pending_approvals(NOW).await.unwrap();
-    for hash in [pending.hash, shown[0].hash] {
-        let result = test
-            .store
-            .decide_approval(pending.id, hash, Choice::AllowOnce, NOW)
-            .await;
+#[tokio::test]
+async fn a_changed_approved_row_is_not_valid() {
+    let test = Test::new().await;
+    for use_changed in [false, true] {
+        let mut approval = test.allowed().await;
+        test.tamper(approval.id, "arguments = 'other'");
+        if use_changed {
+            approval.action.arguments = "other".into();
+        }
+        let result = test.consume(&approval, NOW).await;
         assert!(matches!(result, Err(ApprovalError::ActionChanged)));
     }
-    let result = test.consume(&approved, NOW).await;
-    assert!(matches!(result, Err(ApprovalError::ActionChanged)));
+}
+
+#[tokio::test]
+async fn an_unused_approval_is_erased_when_it_expires() {
+    let test = Test::new().await;
+    test.allowed().await;
+    test.pending(NOW + 59_999).await;
+    assert_eq!(test.saved_arguments().await, 1);
+    test.pending(NOW + 60_000).await;
+    assert_eq!(test.saved_arguments().await, 0);
+}
+
+#[tokio::test]
+async fn it_says_if_there_is_private_data() {
+    let test = Test::new().await;
+    for private in [false, true] {
+        let labels = Labels {
+            private,
+            untrusted: true,
+        };
+        let action = test.action(Effect::Inside);
+        let requested = test.store.request_approval(action, labels, NOW).await;
+        assert_eq!(requested.unwrap().private, private);
+        let pending = test.store.pending_approvals(NOW).await.unwrap();
+        assert_eq!(pending.last().unwrap().private, private);
+    }
 }
 
 #[tokio::test]
@@ -330,12 +389,33 @@ async fn saving_domains_replaces_the_list() {
         let saved = test.store.allowed_hosts(test.project_id).await.unwrap();
         assert_eq!(saved, expected);
     }
+    // Another project keeps its list.
+    let other = Id::new();
+    let id = other.to_string();
+    test.store
+        .write(move |connection| {
+            connection.execute("INSERT INTO projects VALUES (?1, 'Other', 0)", [id])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let kept = vec![host("other.com")];
+    test.store
+        .save_allowed_hosts(other, kept.clone())
+        .await
+        .unwrap();
+    test.store
+        .save_allowed_hosts(test.project_id, vec![])
+        .await
+        .unwrap();
+    assert_eq!(test.store.allowed_hosts(other).await.unwrap(), kept);
+
     let unknown = test
         .store
         .save_allowed_hosts(Id::new(), vec![host("a.com")])
         .await;
     assert!(matches!(unknown, Err(StoreError::Sqlite(_))));
-    assert_eq!(test.audit().await, ["user domains_saved"; 3]);
+    assert_eq!(test.audit().await, ["user domains_saved"; 5]);
 }
 
 #[tokio::test]
