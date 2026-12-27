@@ -2,8 +2,11 @@ use std::path::Path;
 
 use rusqlite::Connection;
 use serde::Serialize;
+use store::audit::{self, Integrity};
 use store::{Store, StoreError};
 use ts_rs::TS;
+
+use crate::log::{self, Level, Value};
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
 #[ts(export)]
@@ -11,6 +14,8 @@ pub struct AppStatus {
     pub app_version: String,
     pub sqlite_version: String,
     pub starts: u32,
+    /// False if someone changed the audit log outside the app.
+    pub audit_intact: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
@@ -39,13 +44,14 @@ impl Database {
                 };
             }
         };
-        let status = store.write(count_start).await.map_err(failed);
+        let status = check(&store).await.map_err(failed);
         Self {
             store: Some(store),
-            status: status.map(|starts| AppStatus {
+            status: status.map(|(starts, audit_intact)| AppStatus {
                 app_version: env!("CARGO_PKG_VERSION").into(),
                 sqlite_version: store::sqlite_version().into(),
                 starts,
+                audit_intact,
             }),
         }
     }
@@ -68,6 +74,11 @@ impl AppError {
             StoreError::Corrupt { .. } => ("database_damaged", false),
             _ => ("database_unavailable", true),
         };
+        log::write(
+            Level::Error,
+            "database_error",
+            &[("code", Value::Code(code))],
+        );
         let message = match error {
             StoreError::Corrupt { .. } | StoreError::Io { .. } => error.to_string(),
             _ => format!("{error}: {}", path.display()),
@@ -78,6 +89,27 @@ impl AppError {
             retryable,
         }
     }
+}
+
+/// Counts the start and checks the audit log.
+async fn check(store: &Store) -> Result<(u32, bool), StoreError> {
+    let starts = store.write(count_start).await?;
+    let intact = match store.read(audit::verify).await? {
+        Integrity::Intact { entries } => {
+            let fields = [("entries", Value::Number(entries))];
+            log::write(Level::Info, "audit_log_intact", &fields);
+            true
+        }
+        Integrity::Broken { seq } => {
+            log::write(
+                Level::Error,
+                "audit_log_broken",
+                &[("seq", Value::Number(seq))],
+            );
+            false
+        }
+    };
+    Ok((starts, intact))
 }
 
 fn count_start(connection: &Connection) -> Result<u32, StoreError> {
@@ -112,6 +144,27 @@ mod tests {
             assert_eq!(status.sqlite_version, store::sqlite_version());
             database.close().await;
         }
+    }
+
+    #[tokio::test]
+    async fn a_changed_audit_log_is_reported() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("app.db");
+        let database = Database::open(&path).await;
+        assert!(database.status().unwrap().audit_intact);
+        database.close().await;
+
+        Connection::open(&path)
+            .unwrap()
+            .execute(
+                "INSERT INTO audit_log
+                 VALUES (1, 0, 'user', 'x', NULL, NULL, zeroblob(32), zeroblob(32))",
+                [],
+            )
+            .unwrap();
+        let database = Database::open(&path).await;
+        assert!(!database.status().unwrap().audit_intact);
+        database.close().await;
     }
 
     #[test]

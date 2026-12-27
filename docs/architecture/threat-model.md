@@ -154,6 +154,7 @@ The first two steps, except the sandbox (E2), are built in milestone 1 of the [r
 
 - **Prompt injection has no complete fix.** An injected page can still produce a wrong or biased answer, even without tools.
 - An allowed domain can itself be used to send data out.
+- The audit chain shows accidental changes, partial edits and edits made without redoing it. Someone with full access to the file can rebuild the whole chain or cut its end.
 - In an instance without private data, injected content can still trigger an action that normal tool permissions allow.
 - Users may approve without reading. We reduce the number of prompts, but cannot remove this risk.
 - Providers see everything sent to them.

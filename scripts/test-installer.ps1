@@ -33,6 +33,7 @@ $first.Refresh()
 Assert (-not $first.HasExited) 'the app keeps running'
 Assert ($first.MainWindowTitle -eq 'vibeHarness') "the main window is open (title: '$($first.MainWindowTitle)')"
 Assert (Test-Path $database) 'the database exists'
+Assert (Test-Path "$(Split-Path $database)\logs\app.log") 'the technical log exists'
 
 $null = [Window]::ShowWindow($first.MainWindowHandle, 6)
 Assert (Wait-Until 5 { [Window]::IsIconic($first.MainWindowHandle) }) 'the window is minimized'

@@ -157,7 +157,7 @@ The effect comes from the registered tool, in code. It never comes from the mode
 | `projects` | id, name, created_at. One row, "Personal"; milestone 3 adds the rest |
 | `tool_permissions` | project_id, tool, mode |
 | `allowed_domains` | project_id, host, created_at |
-| `approvals` | id, project_id, instance_id, tool, arguments, effect, private, action_hash, status, created_at, expires_at |
+| `approvals` | id, project_id, instance_id, tool, arguments, effect, host, private, action_hash, status, created_at, expires_at |
 | `budgets` | scope (`turn`, `day`), max_cost, max_calls |
 | `spending` | id, turn_id, day, state (`reserved`, `settled`), cost, created_at |
 | `audit_log` | seq, time, actor, action, object_id, args_hash, prev_hash, hash |
@@ -173,11 +173,11 @@ pub fn append(connection: &Connection, entry: &Entry) -> Result<(), StoreError> 
 pub fn verify(connection: &Connection) -> Result<Integrity, StoreError>           // Intact { entries } | Broken { seq }
 
 // app/src/log.rs: one JSON line per event
-pub enum Value { Number(i64), Id(Id), Code(&'static str) }
+pub enum Value { Number(i64), Code(&'static str) }   // Id when something needs it
 pub fn write(level: Level, event: &'static str, fields: &[(&'static str, Value)])
 ```
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `each_entry_seals_the_previous_one`: three entries → `Intact { entries: 3 }`.
   - `a_changed_entry_is_found`: with the triggers removed through a second connection, change the action of entry 2 → `Broken { seq: 2 }`; delete entry 2 → `Broken { seq: 3 }`.
   - `entries_cannot_be_changed_or_deleted`: `UPDATE` and `DELETE` fail.
@@ -185,9 +185,9 @@ pub fn write(level: Level, event: &'static str, fields: &[(&'static str, Value)]
   - `a_milestone_0_database_is_migrated`: a file from version 1 opens, keeps its `starts` and has the new tables.
   - `log_rotates`: with a limit of 1 KB in the test, there are never more than 5 files.
   - `a_panic_logs_its_place_but_not_its_text`: a panic with the text `INVENTED-SECRET` leaves the file and line in the log, not the text.
-- [ ] **Step 2:** Run them → FAIL.
-- [ ] **Step 3: Implement.** The hash covers `prev_hash` and all the columns, with lengths. The technical log goes in `logs\` inside the data folder, 5 files of 1 MB. `Value` has no variant for free text, so private data cannot be written by mistake.
-- [ ] **Step 4:** Tests → PASS. At start the app runs `verify` and logs the result; the status screen shows a warning if it is broken. Commit `feat(store): add an audit log that shows changes`.
+- [x] **Step 2:** Run them → FAIL.
+- [x] **Step 3: Implement.** The hash covers `prev_hash` and all the columns, with lengths. The technical log goes in `logs\` inside the data folder, 5 files of 1 MB. `Value` has no variant for free text, so private data cannot be written by mistake.
+- [x] **Step 4:** Tests → PASS. At start the app runs `verify` and logs the result; the status screen shows a warning if it is broken. Commit `feat(store): add an audit log that shows changes`.
 
 **Limit, to write in the threat model:** the chain shows accidental changes, partial edits and edits made without redoing it. Someone with full access to the file can rebuild the whole chain, or cut its end.
 
@@ -200,7 +200,7 @@ pub fn write(level: Level, event: &'static str, fields: &[(&'static str, Value)]
 ```rust
 pub enum Choice { AllowOnce, AllowDomain, Deny }
 impl Store {
-  pub async fn request_approval(&self, action: Action, now: Millis) -> Result<Approval, StoreError>;
+  pub async fn request_approval(&self, action: Action, labels: Labels, now: Millis) -> Result<Approval, StoreError>;
   pub async fn pending_approvals(&self, now: Millis) -> Result<Vec<Approval>, StoreError>;
   pub async fn decide_approval(&self, id: Id, hash: ActionHash, choice: Choice, now: Millis) -> Result<(), ApprovalError>;
   pub async fn consume_approval(&self, id: Id, action: &Action, now: Millis) -> Result<(), ApprovalError>;

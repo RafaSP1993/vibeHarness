@@ -7,7 +7,14 @@
       <code class="text-break">{{ problem.detail }}</code>
     </div>
   } @else if (status(); as status) {
-    <p>Todo funciona.</p>
+    @if (status.audit_intact) {
+      <p>Todo funciona.</p>
+    } @else {
+      <div class="alert alert-warning" role="alert">
+        Alguien o algo ha cambiado el registro de seguridad fuera de la app. Tus datos siguen aquí,
+        pero el registro ya no es fiable.
+      </div>
+    }
     <dl class="row">
       <dt class="col-sm-4">Versión de la app</dt>
       <dd class="col-sm-8">{{ status.app_version }}</dd>

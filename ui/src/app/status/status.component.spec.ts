@@ -20,11 +20,29 @@ describe('StatusComponent', () => {
 
   it('shows the versions and the number of starts', async () => {
     const page = await show(() =>
-      Promise.resolve({ app_version: '0.1.0', sqlite_version: '3.55.0', starts: 7 }),
+      Promise.resolve({
+        app_version: '0.1.0',
+        sqlite_version: '3.55.0',
+        starts: 7,
+        audit_intact: true,
+      }),
     );
     const values = [...page.querySelectorAll('dd')].map((value) => value.textContent?.trim());
     expect(values).toEqual(['0.1.0', '3.55.0', '7']);
     expect(page.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('warns when the audit log was changed', async () => {
+    const page = await show(() =>
+      Promise.resolve({
+        app_version: '0.1.0',
+        sqlite_version: '3.55.0',
+        starts: 7,
+        audit_intact: false,
+      }),
+    );
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('registro de seguridad');
+    expect(page.textContent).not.toContain('Todo funciona');
   });
 
   it.each([
