@@ -164,7 +164,7 @@ elif mode == 'linger':
     com = f'''$l=New-Object -ComObject WbemScripting.SWbemLocator; $s=$l.ConnectServer('.','root\\cimv2'); $r=$s.Get('Win32_Process').Create('"{py}" "{beat}" com'); 'result ' + $r'''
     for n, c in [('cim', ['powershell', '-NoProfile', '-Command', cim]), ('wmi com', ['powershell', '-NoProfile', '-Command', com]), ('wmi', ['powershell', '-NoProfile', '-Command', ps]), ('schtasks', ['schtasks', '/create', '/f', '/tn', 'vibeprobe', '/sc', 'once', '/st', '23:59', '/tr', f'"{py}" "{beat}" task']), ('schrun', ['schtasks', '/run', '/tn', 'vibeprobe'])]:
         try:
-            r = subprocess.run(c, capture_output=True, text=True, timeout=20); print(n, r.returncode, (r.stdout + r.stderr).strip()[-150:].replace('\n', ' '), flush=True)
+            r = subprocess.run(c, capture_output=True, text=True, timeout=9); print(n, r.returncode, (r.stdout + r.stderr).strip()[-150:].replace('\n', ' '), flush=True)
         except Exception as e: print(n, 'failed', e, flush=True)
     print('waiting', flush=True); time.sleep(120)
 elif mode == 'mem':

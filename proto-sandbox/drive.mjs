@@ -57,7 +57,7 @@ process.env.PROBE_SECRET = 'INVENTED-ENV-SECRET';
 show('attack', await sandboxed(`"${py}" attack.py attack`, 120000));
 console.log('connections the host listener saw:', seen);
 for (const f of fs.readdirSync(ws)) if (f.startsWith('beat-')) fs.rmSync(ws + '\\' + f);
-show('linger', await sandboxed(`"${py}" attack.py linger`, 30000));
+show('linger', await sandboxed(`"${py}" attack.py linger`, 60000));
 await sleep(3000); const size = () => Object.fromEntries(fs.readdirSync(ws).filter((f) => f.startsWith('beat-')).map((f) => [f, fs.statSync(ws + '\\' + f).size]));
 const s1 = size(); await sleep(3000); const s2 = size();
 console.log('still alive after the end:', Object.keys(s2).filter((f) => s2[f] !== s1[f]), 'started:', Object.keys(s2));
