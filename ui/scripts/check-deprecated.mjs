@@ -1,5 +1,6 @@
 // Asks npm about every locked package: the lockfile only knows what was deprecated when it was written.
 import { readFile } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 const EXCEPTIONS = {
   'dts-resolver': 'Only used by the build tool of Angular, which has to replace it.',
@@ -26,7 +27,7 @@ export async function check(lock, exceptions, lookup) {
     for (let next = pending.pop(); next; next = pending.pop()) {
       const message = await lookup(next.name, next.version);
       if (!message) continue;
-      if (next.name in exceptions) unused.delete(next.name);
+      if (Object.hasOwn(exceptions, next.name)) unused.delete(next.name);
       else problems.push(`${next.name}@${next.version} is deprecated: ${message}`);
     }
   };
@@ -47,6 +48,7 @@ async function askRegistry(name, version) {
       return (await response.json()).deprecated;
     } catch (error) {
       if (attempt === ATTEMPTS) throw error;
+      await sleep(attempt * 2_000);
     }
   }
 }
