@@ -6,6 +6,14 @@ if (-not $env:CI) { throw 'Only for CI: it deletes the data of the app.' }
 $app = "$env:LOCALAPPDATA\vibeHarness\vibeharness.exe"
 $database = "$env:LOCALAPPDATA\com.vibeharness.desktop\vibeharness.db"
 
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Window {
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+}
+'@
+
 function Assert($condition, $message) {
     if (-not $condition) { throw "FAILED: $message" }
     Write-Host "ok: $message"
@@ -26,8 +34,12 @@ Assert (-not $first.HasExited) 'the app keeps running'
 Assert ($first.MainWindowTitle -eq 'vibeHarness') "the main window is open (title: '$($first.MainWindowTitle)')"
 Assert (Test-Path $database) 'the database exists'
 
+$null = [Window]::ShowWindow($first.MainWindowHandle, 6)
+Assert (Wait-Until 5 { [Window]::IsIconic($first.MainWindowHandle) }) 'the window is minimized'
 $second = Start-Process $app -PassThru
 Assert ($second.WaitForExit(10000)) 'a second copy ends by itself'
+Assert ($second.ExitCode -eq 0) 'the second copy ends without errors'
+Assert (Wait-Until 5 { -not [Window]::IsIconic($first.MainWindowHandle) }) 'the window of the first copy is shown again'
 Assert (@(Get-Process vibeharness).Count -eq 1) 'only one process stays'
 
 $null = $first.CloseMainWindow()
