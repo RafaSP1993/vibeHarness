@@ -14,6 +14,17 @@ public static class D {
  [DllImport("kernel32",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CreateProcessW(string a,StringBuilder c,IntPtr p,IntPtr t,bool inh,int f,IntPtr e,string d,ref SI s,out PI pi);
  [DllImport("kernel32")] static extern int WaitForSingleObject(IntPtr h,int ms); [DllImport("kernel32")] static extern IntPtr GetStdHandle(int n);
  [DllImport("kernel32")] static extern bool SetHandleInformation(IntPtr h,int m,int f);
+ [StructLayout(LayoutKind.Sequential)] struct SAA { public IntPtr sid; public uint at; }
+ [DllImport("advapi32",SetLastError=true)] static extern bool OpenProcessToken(IntPtr p,uint a,out IntPtr t); [DllImport("kernel32")] static extern IntPtr GetCurrentProcess();
+ [DllImport("advapi32",SetLastError=true)] static extern bool CreateRestrictedToken(IntPtr t,uint f,int n,SAA[] d,int pn,IntPtr p,int rn,IntPtr r,out IntPtr o);
+ [DllImport("advapi32",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool ConvertStringSidToSidW(string s,out IntPtr p);
+ [DllImport("advapi32",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CreateProcessAsUserW(IntPtr tok,string a,StringBuilder c,IntPtr p,IntPtr t,bool inh,int f,IntPtr e,string d,ref SI s,out PI pi);
+ public static string[] Off=new string[0];
+ static bool Launch(string cmd,ref SI si,out PI pi){
+  if(Off.Length==0) return CreateProcessW(null,new StringBuilder(cmd),IntPtr.Zero,IntPtr.Zero,true,0,IntPtr.Zero,null,ref si,out pi);
+  pi=new PI(); IntPtr t,r; OpenProcessToken(GetCurrentProcess(),0xF01FF,out t); var l=new SAA[Off.Length]; for(int i=0;i<l.Length;i++) ConvertStringSidToSidW(Off[i],out l[i].sid);
+  if(!CreateRestrictedToken(t,0,l.Length,l,0,IntPtr.Zero,0,IntPtr.Zero,out r)) return false;
+  return CreateProcessAsUserW(r,null,new StringBuilder(cmd),IntPtr.Zero,IntPtr.Zero,true,0,IntPtr.Zero,null,ref si,out pi); }
  public static string Go(string mode,string sid,string cmd){
   IntPtr sd; if(!ConvertStringSecurityDescriptorToSecurityDescriptorW("D:(A;;GA;;;"+sid+")(A;;GA;;;SY)(A;;GA;;;AC)S:(ML;;NW;;;LW)",1,out sd,IntPtr.Zero)) return "sddl "+Marshal.GetLastWin32Error();
   var sa=new SA(); sa.n=Marshal.SizeOf(sa); sa.sd=sd; string st="WinSta0"; var old=GetProcessWindowStation();
@@ -21,9 +32,12 @@ public static class D {
   var d=CreateDesktopW("vibe",IntPtr.Zero,IntPtr.Zero,0,0x1FF|0xF0000,ref sa); int err=Marshal.GetLastWin32Error(); SetProcessWindowStation(old); if(d==IntPtr.Zero) return "desktop "+err;
   var si=new SI(); si.cb=Marshal.SizeOf(si); si.d=st+"\\vibe"; si.f=0x100; si.i=GetStdHandle(-10); si.o=GetStdHandle(-11); si.e=GetStdHandle(-12);
   SetHandleInformation(si.o,1,1); SetHandleInformation(si.e,1,1); PI pi;
-  if(!CreateProcessW(null,new StringBuilder(cmd),IntPtr.Zero,IntPtr.Zero,true,0,IntPtr.Zero,null,ref si,out pi)) return "process "+Marshal.GetLastWin32Error();
+  if(!Launch(cmd,ref si,out pi)) return "process "+Marshal.GetLastWin32Error();
   WaitForSingleObject(pi.h,200000); return "launched on "+si.d; }
 }
 '@
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$logon = (whoami /groups | Select-String 'S-1-5-5-\d+-\d+').Matches.Value
+"set logon $logon"
+if ($env:DROP) { [D]::Off = @($logon, 'S-1-5-32-544') }
 [D]::Go($Mode, $sid, "`"$((Get-Command node).Source)`" drive.mjs $env:O screen")
