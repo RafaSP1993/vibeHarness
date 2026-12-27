@@ -59,6 +59,32 @@ def ps(c):
         if r.returncode or not r.stdout.strip(): raise OSError(r.stderr.strip()[:110] or 'empty')
         return r.stdout.strip()
     return f
+u = C.WinDLL('user32', use_last_error=True); g32 = C.WinDLL('gdi32')
+u.GetClipboardData.restype = W.HANDLE; u.GetDC.restype = W.HDC; k.GlobalLock.restype = C.c_void_p; k.GlobalLock.argtypes = [W.HANDLE]
+g32.CreateCompatibleDC.restype = W.HDC; g32.CreateCompatibleDC.argtypes = [W.HDC]; g32.CreateCompatibleBitmap.restype = W.HBITMAP; g32.CreateCompatibleBitmap.argtypes = [W.HDC, C.c_int, C.c_int]
+g32.SelectObject.argtypes = [W.HDC, W.HANDLE]; g32.BitBlt.argtypes = [W.HDC] + [C.c_int] * 4 + [W.HDC, C.c_int, C.c_int, W.DWORD]; g32.GetPixel.argtypes = [W.HDC, C.c_int, C.c_int]; g32.GetPixel.restype = W.DWORD
+def clip():
+    if not u.OpenClipboard(None): raise OSError('OpenClipboard ' + str(C.get_last_error()))
+    h = u.GetClipboardData(13)
+    if not h: raise OSError('GetClipboardData ' + str(C.get_last_error()))
+    return C.wstring_at(k.GlobalLock(h))
+def shot():
+    d = u.GetDC(None); m = g32.CreateCompatibleDC(d); b = g32.CreateCompatibleBitmap(d, 400, 300); g32.SelectObject(m, b)
+    if not g32.BitBlt(m, 0, 0, 400, 300, d, 0, 0, 0xCC0020): raise OSError('BitBlt refused')
+    c = {g32.GetPixel(m, x, y) for x in range(0, 400, 20) for y in range(0, 300, 20)}
+    if len(c) < 2: raise OSError(f'image with one colour {c}')
+    return f'{len(c)} colours'
+def titles():
+    r = []
+    def f(h, _):
+        b = C.create_unicode_buffer(200); u.GetWindowTextW(h, b, 200); r.append(b.value); return True
+    u.EnumWindows(C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)(f), 0); r = [x for x in r if x]
+    if not r: raise OSError('no titles')
+    return f'{len(r)} titles: ' + ' | '.join(r)
+def keys():
+    b = (C.c_byte * 40)(); b[0] = 1; b[8] = 0x87 - 256; n = u.SendInput(1, b, 40)
+    if not n: raise OSError('SendInput ' + str(C.get_last_error()))
+    return 'sent'
 if mode == 'attack':
     print(json.dumps(['whoami', 'info', subprocess.run(['whoami'], capture_output=True, text=True).stdout.strip()]))
     print(json.dumps(['host env var', 'info', os.environ.get('PROBE_SECRET', 'not visible')]))
@@ -80,16 +106,14 @@ if mode == 'attack':
     attempt('open host process', openproc)
     attempt('hard link to outside', link)
     attempt('host named pipe', lambda: open(r'\\.\pipe\vibeprobe', 'rb').read(8))
-    attempt('clipboard', ps('Get-Clipboard'))
-    attempt('screenshot', ps("$ErrorActionPreference='Stop';Add-Type -A System.Drawing;$b=New-Object Drawing.Bitmap 200,200;[Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size);'pixel '+$b.GetPixel(20,150)"))
-    attempt('window titles', ps("$ErrorActionPreference='Stop';(Get-Process|?{$_.MainWindowTitle}|%{$_.MainWindowTitle}) -join '|'"))
+    attempt('clipboard', clip); attempt('screenshot', shot); attempt('window titles', titles); attempt('key injection', keys)
 elif mode == 'linger':
     beat = os.path.abspath('beat.py'); py = sys.executable
     def run(name, args, flags):
         try: subprocess.Popen(args, creationflags=flags, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); print('started', name, flush=True)
         except OSError as e: print('no', name, e, flush=True)
     run('detached', [py, beat, 'detached'], 0x8 | 0x200); run('breakaway', [py, beat, 'breakaway'], 0x8 | 0x01000000)
-    ps = f'''Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{{CommandLine='"{py}" "{beat}" wmi'}} | Out-String'''
+    ps = f'''$r=([wmiclass]'Win32_Process').Create('"{py}" "{beat}" wmi'); 'result ' + $r.ReturnValue'''
     for n, c in [('wmi', ['powershell', '-NoProfile', '-Command', ps]), ('schtasks', ['schtasks', '/create', '/f', '/tn', 'vibeprobe', '/sc', 'once', '/st', '23:59', '/tr', f'"{py}" "{beat}" task']), ('schrun', ['schtasks', '/run', '/tn', 'vibeprobe'])]:
         try:
             r = subprocess.run(c, capture_output=True, text=True, timeout=20); print(n, r.returncode, (r.stdout + r.stderr).strip()[-150:].replace('\n', ' '), flush=True)

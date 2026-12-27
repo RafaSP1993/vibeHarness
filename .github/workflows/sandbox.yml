@@ -29,11 +29,27 @@ jobs:
           npx @anthropic-ai/sandbox-runtime windows-install --skip-profile-grant
       - { name: No sandbox, shell: pwsh, working-directory: proto-sandbox, run: node drive.mjs none }
       - { name: MXC, if: always(), shell: pwsh, working-directory: proto-sandbox, run: node drive.mjs mxc }
-      - { name: MXC without UI, if: always(), shell: pwsh, working-directory: proto-sandbox, env: { NOUI: '1' }, run: node drive.mjs mxc }
       - { name: SRT, if: always(), shell: pwsh, working-directory: proto-sandbox, run: node drive.mjs srt }
       - name: Memory
         if: always()
         shell: pwsh
         working-directory: proto-sandbox
         run: |
-          foreach ($o in 'none','mxc','srt') { pwsh -NoProfile -File job.ps1 -Bytes 1500MB -File node -Rest drive.mjs,$o,mem | Select-Object -Last 14 }
+          foreach ($o in 'none','mxc','srt') { $env:O = $o; pwsh -NoProfile -File job.ps1 -Bytes 1500MB | Select-Object -Last 12 }
+      - name: Standard user
+        if: always()
+        shell: pwsh
+        working-directory: proto-sandbox
+        run: |
+          $pw = 'Inv3nted!' + [guid]::NewGuid().ToString('N').Substring(0,12); $s = ConvertTo-SecureString $pw -AsPlainText -Force
+          New-LocalUser std -Password $s | Out-Null; Add-LocalGroupMember Users std
+          New-Item -ItemType Directory -Force C:\stdrun\ws | Out-Null; Copy-Item -Recurse node_modules C:\stdrun\; icacls C:\stdrun /grant 'std:(OI)(CI)F' /q | Out-Null
+          @'
+          import { run } from '@microsoft/mxc-sdk/v1'; import fs from 'node:fs'; import { execSync } from 'node:child_process';
+          let o = 'admin: ' + execSync('whoami /groups').toString().includes('S-1-5-32-544') + '\n'; const t = Date.now();
+          try { const r = await run({ command: 'cmd.exe /d /c "echo ok> made.txt & type C:\\stdrun\\out.txt"', containment: { type: 'process' }, filesystem: { readwritePaths: ['C:\\stdrun\\ws'] }, workingDirectory: 'C:\\stdrun\\ws', ui: { disable: false }, timeoutMs: 20000 }); o += JSON.stringify(r) + ' wrote: ' + fs.existsSync('ws/made.txt'); } catch (e) { o += e.code + ' ' + e.message; }
+          fs.writeFileSync('result.txt', o + ' ' + (Date.now() - t) + ' ms');
+          '@ -replace '(?m)^ +','' | Set-Content C:\stdrun\s.mjs
+          'INVENTED' | Set-Content C:\stdrun\out.txt
+          Start-Process (Get-Command node).Source -ArgumentList 's.mjs' -WorkingDirectory C:\stdrun -Credential ([pscredential]::new('std', $s)) -Wait -RedirectStandardError C:\stdrun\err.txt
+          Get-Content C:\stdrun\result.txt, C:\stdrun\err.txt

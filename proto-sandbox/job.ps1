@@ -1,4 +1,4 @@
-param([int64]$Bytes, [string]$File, [string[]]$Rest)
+param([int64]$Bytes)
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public static class J {
@@ -11,4 +11,4 @@ public static class J {
 }
 '@
 "job set: $([J]::Go($Bytes))"
-& $File @Rest
+node drive.mjs $env:O mem
