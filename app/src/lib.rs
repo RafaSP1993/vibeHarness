@@ -1,13 +1,21 @@
 //! The desktop app: windows, commands and their permissions.
 
 mod navigation;
+#[cfg(windows)]
+mod single_instance;
 mod status;
 
+use std::error::Error;
+#[cfg(windows)]
+use std::sync::Arc;
 use std::time::Duration;
 
 use tauri::async_runtime::block_on;
 use tauri::webview::NewWindowResponse;
-use tauri::{App, AppHandle, Manager, RunEvent, WebviewWindowBuilder};
+use tauri::{App, Manager, RunEvent, WebviewWindowBuilder};
+
+#[cfg(windows)]
+use tokio::sync::Notify;
 
 use status::Database;
 
@@ -15,19 +23,41 @@ use status::Database;
 const CLOSE_LIMIT: Duration = Duration::from_secs(10);
 
 pub fn run() {
+    let context = tauri::generate_context!();
+    // Goes first, so that a second copy ends before it opens the database.
+    #[cfg(windows)]
+    let first = {
+        let name = single_instance::pipe_name(&context.config().identifier);
+        match block_on(single_instance::claim(&name)) {
+            Ok(Some(first)) => first,
+            Ok(None) => return,
+            Err(error) => stop(&error),
+        }
+    };
+    #[cfg(windows)]
+    let closing = Arc::new(Notify::new());
+    #[cfg(windows)]
+    let listener_closing = closing.clone();
     let app = tauri::Builder::default()
-        // Goes first, so that a second copy ends before it opens the database.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            show_main_window(app);
-        }))
         .invoke_handler(tauri::generate_handler![status::app_status])
-        .setup(|app| {
+        .setup(move |app| {
             set_up(app).unwrap_or_else(|error| stop(&error));
+            #[cfg(windows)]
+            {
+                let app = app.handle().clone();
+                tauri::async_runtime::spawn(
+                    first.listen(listener_closing, move || show_main_window(&app)),
+                );
+            }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .unwrap_or_else(|error| stop(&error));
-    app.run(|app, event| {
+    app.run(move |app, event| {
+        #[cfg(windows)]
+        if let RunEvent::Exit = event {
+            closing.notify_one();
+        }
         if let RunEvent::Exit = event
             && let Some(database) = app.try_state::<Database>()
         {
@@ -52,7 +82,7 @@ fn set_up(app: &App) -> tauri::Result<()> {
 }
 
 /// Ends the app when it cannot open its window.
-fn stop(error: &tauri::Error) -> ! {
+fn stop(error: &dyn Error) -> ! {
     eprintln!("the app cannot start: {error}");
     #[cfg(windows)]
     rfd::MessageDialog::new()
@@ -63,7 +93,8 @@ fn stop(error: &tauri::Error) -> ! {
     std::process::exit(1);
 }
 
-fn show_main_window(app: &AppHandle) {
+#[cfg(windows)]
+fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
