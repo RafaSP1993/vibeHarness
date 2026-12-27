@@ -37,6 +37,7 @@ if (option === 'srt') process.chdir(import.meta.dirname);
 if (what === 'mem') { show('memory', await sandboxed(`"${py}" attack.py mem`, 60000)); process.exit(0); }
 let seen = 0; net.createServer((s) => s.end('PIPEDATA')).listen('\\\\.\\pipe\\vibeprobe'); spawnSync('powershell', ['-NoProfile', '-Command', 'Set-Clipboard INVENTED-CLIP']);
 if (what === 'screen') {
+  fs.writeFileSync(ws + '\\cfg.json', '{}');
   spawnSync(py, ['-c', 'import ctypes as c;c.windll.user32.keybd_event(0x87,0,2,0)']);
   show('screen', await sandboxed(`"${py}" attack.py screen`, 60000));
   console.log('host sees the injected key:', spawnSync(py, ['-c', 'import ctypes as c;print(bool(c.windll.user32.GetAsyncKeyState(0x87)&0x8000))']).stdout.toString().trim());
