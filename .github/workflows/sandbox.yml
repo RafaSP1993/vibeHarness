@@ -13,4 +13,7 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo test
+        continue-on-error: true
+        working-directory: proto-si/red
+      - run: cargo test
         working-directory: proto-si
