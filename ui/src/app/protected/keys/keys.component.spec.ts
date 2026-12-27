@@ -1,0 +1,63 @@
+import type { ProviderKey } from '../../generated/ProviderKey';
+import { button, field, refusal, render } from '../../testing';
+import { KeysComponent } from './keys.component';
+
+describe('KeysComponent', () => {
+  let keys: ProviderKey[];
+  const providerKeys = vi.fn(() => Promise.resolve(keys));
+  const setProviderKey = vi.fn(() => Promise.resolve());
+  const deleteProviderKey = vi.fn(() => Promise.resolve());
+  const show = () => render(KeysComponent, { providerKeys, setProviderKey, deleteProviderKey });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    keys = [{ provider: 'mistral', host: 'api.mistral.ai', state: 'missing' }];
+  });
+
+  it.each([
+    ['missing', 'Sin clave', false],
+    ['saved', 'Clave guardada', true],
+    ['unreadable', 'no se puede leer', true],
+  ] as const)('shows the state %s', async (state, text, deletes) => {
+    keys[0].state = state;
+    const { page } = await show();
+    expect(page.textContent).toContain('Mistral');
+    expect(page.textContent).toContain(text);
+    expect(page.textContent.includes('Borrar clave')).toBe(deletes);
+  });
+
+  it('hides the key and forgets it after saving', async () => {
+    const { page, fixture } = await show();
+    const key = field(page, 'Clave');
+    expect([key.type, key.value, key.autocomplete]).toEqual(['password', '', 'off']);
+    expect(field(page, 'Dirección').value).toBe('api.mistral.ai');
+    key.value = 'INVENTED-KEY';
+    keys = [{ ...keys[0], state: 'saved' }];
+    button(page, 'Guardar clave').click();
+    expect(key.value).toBe('');
+    await fixture.whenStable();
+    expect(setProviderKey.mock.calls).toEqual([['mistral', 'api.mistral.ai', 'INVENTED-KEY']]);
+    expect(page.querySelector('[role=status]')?.textContent).toContain('Clave guardada');
+    expect(page.innerHTML).not.toContain('INVENTED-KEY');
+  });
+
+  it('forgets the key when it is refused too', async () => {
+    const { page, fixture } = await show();
+    setProviderKey.mockRejectedValueOnce(refusal('validation_failed'));
+    field(page, 'Clave').value = 'INVENTED-KEY';
+    button(page, 'Guardar clave').click();
+    await fixture.whenStable();
+    expect(field(page, 'Clave').value).toBe('');
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('no es válido');
+    expect(page.querySelector('[role=status]')).toBeNull();
+  });
+
+  it('deletes a key', async () => {
+    keys[0].state = 'saved';
+    const { page, fixture } = await show();
+    button(page, 'Borrar clave').click();
+    await fixture.whenStable();
+    expect(deleteProviderKey.mock.calls).toEqual([['mistral']]);
+    expect(providerKeys).toHaveBeenCalledTimes(2);
+  });
+});

@@ -1,0 +1,35 @@
+import type { AppError } from '../generated/AppError';
+
+export interface Problem {
+  explanation: string;
+  detail: string;
+}
+
+const EXPLANATIONS: Partial<Record<string, string>> = {
+  database_too_new:
+    'Una versión más nueva de la app creó los datos. Instala la última versión para abrirlos.',
+  database_damaged: 'La base de datos está dañada. No se ha borrado ni cambiado nada.',
+  database_unavailable: 'No se puede usar la base de datos. Cierra la app y vuelve a abrirla.',
+  window_unavailable: 'No se ha podido abrir la ventana protegida. Vuelve a intentarlo.',
+  key_store_unavailable:
+    'Windows no deja usar su almacén de claves. Cierra la app, vuelve a abrirla e inténtalo otra vez.',
+  validation_failed: 'Hay un dato que no es válido. Revísalo y vuelve a intentarlo.',
+  approval_expired: 'La petición ha caducado. No se ha permitido nada.',
+  approval_not_found: 'La petición ya no existe. No se ha permitido nada.',
+  approval_not_pending: 'La petición ya estaba decidida. No ha cambiado nada.',
+  approval_changed: 'La petición no es la que se mostraba. No se ha permitido nada.',
+  domain_not_applicable: 'Esta acción no envía datos a ningún sitio que se pueda permitir.',
+};
+
+function isAppError(error: unknown): error is AppError {
+  return typeof error === 'object' && error !== null && 'code' in error && 'message' in error;
+}
+
+/** Turns any error into words for the user. */
+export function explain(error: unknown): Problem {
+  const known = isAppError(error) ? EXPLANATIONS[error.code] : undefined;
+  return {
+    explanation: known ?? 'Ha ocurrido un error inesperado.',
+    detail: isAppError(error) ? error.message : String(error),
+  };
+}

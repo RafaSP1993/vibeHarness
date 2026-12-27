@@ -43,7 +43,20 @@ fn each_window_has_exactly_its_commands() {
 
     let windows = [
         ("main", json!(["allow-app-status", "allow-protected-open"])),
-        ("protected", json!([])),
+        (
+            "protected",
+            json!([
+                "allow-approvals-list",
+                "allow-approvals-decide",
+                "allow-provider-keys-list",
+                "allow-provider-key-set",
+                "allow-provider-key-delete",
+                "allow-domains-list",
+                "allow-domains-save",
+                "allow-budgets-get",
+                "allow-budgets-save"
+            ]),
+        ),
     ];
     for (window, permissions) in windows {
         let capability = read(&format!("capabilities/{window}.json"));
@@ -70,4 +83,14 @@ fn no_other_file_can_change_the_settings() {
 
     let manifest = fs::read_to_string(folder.join("Cargo.toml")).unwrap();
     assert!(!manifest.contains("devtools"));
+}
+
+#[test]
+fn the_installer_has_no_test_features() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let manifest = fs::read_to_string(folder.join("Cargo.toml")).unwrap();
+    let features = manifest.split("[features]").nth(1).unwrap();
+    assert!(!features.contains("default"), "nothing is on by default");
+    let config = read("tauri.conf.json");
+    assert_eq!(config["build"].get("features"), None);
 }

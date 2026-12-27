@@ -409,6 +409,14 @@ async fn saving_domains_replaces_the_list() {
         .await
         .unwrap();
     assert_eq!(test.store.allowed_hosts(other).await.unwrap(), kept);
+    let projects = test.store.projects().await.unwrap();
+    let projects: Vec<_> = projects
+        .into_iter()
+        .map(|project| (project.id, project.allowed_hosts))
+        .collect();
+    assert_eq!(projects.len(), 2);
+    assert!(projects.contains(&(other, kept)));
+    assert!(projects.contains(&(test.project_id, vec![])));
 
     let unknown = test
         .store

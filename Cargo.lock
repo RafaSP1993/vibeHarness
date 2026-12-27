@@ -4170,6 +4170,7 @@ dependencies = [
  "domain",
  "rfd",
  "rusqlite",
+ "security",
  "serde",
  "serde_json",
  "store",

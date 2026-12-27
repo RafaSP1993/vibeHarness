@@ -1,0 +1,53 @@
+<h1 class="h3">Límites de gasto</h1>
+<p>Cuando se llega a un límite, el modelo se para. El dinero va en dólares.</p>
+
+@if (problem(); as problem) {
+  <app-problem [problem]="problem" />
+}
+@if (mistake()) {
+  <p class="alert alert-danger" role="alert">
+    Escribe el dinero con coma para los decimales, como 1,50, y las llamadas sin decimales.
+  </p>
+}
+@if (saved()) {
+  <p class="alert alert-success" role="status">Límites guardados.</p>
+}
+
+@if (limits(); as limits) {
+  <form autocomplete="off" (submit)="save($event, turn.value, calls.value, day.value)">
+    <div class="mb-3">
+      <label class="form-label" for="turn">Dinero por respuesta</label>
+      <input
+        #turn
+        id="turn"
+        class="form-control"
+        type="text"
+        inputmode="decimal"
+        [value]="toDollars(limits.turn_cost)"
+      />
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="calls">Llamadas por respuesta</label>
+      <input
+        #calls
+        id="calls"
+        class="form-control"
+        type="text"
+        inputmode="numeric"
+        [value]="limits.turn_calls"
+      />
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="day">Dinero por día</label>
+      <input
+        #day
+        id="day"
+        class="form-control"
+        type="text"
+        inputmode="decimal"
+        [value]="toDollars(limits.day_cost)"
+      />
+    </div>
+    <button type="submit" class="btn btn-primary">Guardar límites</button>
+  </form>
+}

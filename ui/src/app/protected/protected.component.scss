@@ -1,0 +1,13 @@
+:host {
+  --guard: #0f4c5c;
+  display: block;
+}
+
+.guard {
+  background: var(--guard);
+  color: #fff;
+}
+
+main {
+  max-width: 44rem;
+}

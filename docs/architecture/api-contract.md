@@ -75,7 +75,7 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Factory | `factories_list`, `_save`, `_validate`, `runs_start`, `_get`, `_stop`, `_continue` |
 | Control | `stats_query`, `audit_list`, `backups_list`, `_create`, `_restore` |
 | Protected window | `protected_open` (from the main window) |
-| **Protected window only** | `approvals_list`, `approvals_decide`, `provider_key_set`, `provider_key_delete`, `domains_save`, `project_providers_save`, `budgets_save` |
+| **Protected window only** | `approvals_list`, `approvals_decide`, `provider_keys_list`, `provider_key_set`, `provider_key_delete`, `domains_list`, `domains_save`, `project_providers_save`, `budgets_get`, `budgets_save` |
 
 Changing a provider's address asks for its key again. Deletions run in the background.
 

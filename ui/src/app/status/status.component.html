@@ -2,10 +2,7 @@
   <h1 class="h3 mb-4">vibeHarness</h1>
 
   @if (problem(); as problem) {
-    <div class="alert alert-danger" role="alert">
-      <p>{{ problem.explanation }}</p>
-      <code class="text-break">{{ problem.detail }}</code>
-    </div>
+    <app-problem [problem]="problem" />
   } @else if (status(); as status) {
     @if (status.audit_intact) {
       <p>Todo funciona.</p>
@@ -23,6 +20,18 @@
       <dt class="col-sm-4">Veces que se ha abierto</dt>
       <dd class="col-sm-8">{{ status.starts }}</dd>
     </dl>
+    <h2 class="h5 mt-4">Seguridad</h2>
+    <p>Se abre en una ventana aparte, a la que los modelos no llegan.</p>
+    @if (notOpened(); as problem) {
+      <app-problem [problem]="problem" />
+    }
+    <div class="d-flex flex-wrap gap-2">
+      @for (one of sections; track one.section) {
+        <button type="button" class="btn btn-outline-primary" (click)="open(one.section)">
+          {{ one.name }}
+        </button>
+      }
+    </div>
   } @else {
     <p role="status">Abriendo…</p>
   }

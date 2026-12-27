@@ -1,0 +1,65 @@
+<h1 class="h3">Claves de los proveedores</h1>
+<p>
+  Windows guarda cada clave. La app solo la envía a la dirección que pongas aquí, y nunca vuelve a
+  mostrarla.
+</p>
+
+@if (problem(); as problem) {
+  <app-problem [problem]="problem" />
+}
+@if (done()) {
+  <p class="alert alert-success" role="status">{{ done() }}</p>
+}
+
+@for (key of keys(); track key.provider) {
+  <form
+    class="border-top py-3"
+    autocomplete="off"
+    (submit)="save($event, key.provider, host.value, secret)"
+  >
+    <div class="d-flex justify-content-between align-items-baseline">
+      <h2 class="h5">{{ name(key.provider) }}</h2>
+      @switch (key.state) {
+        @case ('saved') {
+          <span class="text-success-emphasis">Clave guardada</span>
+        }
+        @case ('unreadable') {
+          <span class="text-danger-emphasis">La clave no se puede leer. Bórrala o pon otra.</span>
+        }
+        @default {
+          <span class="text-body-secondary">Sin clave</span>
+        }
+      }
+    </div>
+    <div class="mb-2">
+      <label class="form-label" [for]="'host-' + key.provider">Dirección</label>
+      <input
+        #host
+        class="form-control"
+        type="text"
+        spellcheck="false"
+        autocomplete="off"
+        [id]="'host-' + key.provider"
+        [value]="key.host"
+      />
+    </div>
+    <div class="mb-3">
+      <label class="form-label" [for]="'key-' + key.provider">Clave</label>
+      <input
+        #secret
+        class="form-control"
+        type="password"
+        autocomplete="off"
+        [id]="'key-' + key.provider"
+      />
+    </div>
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-primary">Guardar clave</button>
+      @if (key.state !== 'missing') {
+        <button type="button" class="btn btn-outline-danger" (click)="delete(key.provider)">
+          Borrar clave
+        </button>
+      }
+    </div>
+  </form>
+}

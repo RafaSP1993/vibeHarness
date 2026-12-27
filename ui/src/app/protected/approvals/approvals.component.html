@@ -1,0 +1,90 @@
+<h1 class="h5 text-body-secondary">Acciones por aprobar</h1>
+
+@if (refused(); as problem) {
+  <app-problem [problem]="problem" />
+}
+@if (unreadable(); as problem) {
+  <app-problem [problem]="problem" />
+}
+
+@for (approval of shown(); track approval.id) {
+  @if (pending()!.length > 1) {
+    <p class="mb-2">Petición 1 de {{ pending()!.length }}</p>
+  }
+  <h2 class="mb-4">
+    @switch (approval.effect) {
+      @case ('send_out') {
+        <span class="d-block fs-5 fw-normal">Enviar datos a</span>
+        <span class="destination text-break">{{ approval.host }}</span>
+      }
+      @case ('change_outside') {
+        <span class="destination">Cambiar algo fuera del espacio aislado</span>
+      }
+      @default {
+        <span class="destination">Trabajar en el espacio aislado</span>
+      }
+    }
+  </h2>
+
+  @if (approval.private) {
+    <p class="alert alert-warning" role="note">
+      La conversación contiene datos privados. Comprueba que el contenido no lleva nada que no
+      quieras compartir.
+    </p>
+  }
+
+  <dl class="row mb-2">
+    <dt class="col-4">Proyecto</dt>
+    <dd class="col-8 text-break"><app-reveal [text]="approval.project" /></dd>
+    <dt class="col-4">Herramienta</dt>
+    <dd class="col-8 text-break"><app-reveal [text]="approval.tool" /></dd>
+    <dt class="col-4">Caduca</dt>
+    <dd class="col-8">
+      @let expires = date(approval.expires_at);
+      <time [attr.datetime]="expires.iso">{{ expires.text }}</time>
+    </dd>
+  </dl>
+
+  <h3 class="h6">Contenido exacto</h3>
+  <pre class="content"><app-reveal [text]="approval.arguments" /></pre>
+
+  <!-- They go after the whole content, so that it has to be passed to reach them. -->
+  <div class="d-flex flex-wrap gap-2 mt-4">
+    <button
+      type="button"
+      class="btn btn-outline-dark"
+      [disabled]="locked()"
+      (click)="decide(approval, 'deny')"
+    >
+      No permitir
+    </button>
+    <button
+      type="button"
+      class="btn btn-primary"
+      [disabled]="locked()"
+      (click)="decide(approval, 'allow_once')"
+      (keydown.enter)="$event.preventDefault()"
+    >
+      Permitir una vez
+    </button>
+  </div>
+  @if (approval.host) {
+    <hr class="my-4" />
+    <p class="mb-2">
+      También puedes dejar que este proyecto envíe datos a {{ approval.host }} sin preguntar más.
+    </p>
+    <button
+      type="button"
+      class="btn btn-outline-primary text-break"
+      [disabled]="locked()"
+      (click)="decide(approval, 'allow_domain')"
+      (keydown.enter)="$event.preventDefault()"
+    >
+      Permitir siempre este sitio
+    </button>
+  }
+} @empty {
+  @if (pending()) {
+    <p>No hay nada por aprobar. Cuando un modelo quiera actuar fuera de la app, lo verás aquí.</p>
+  }
+}
