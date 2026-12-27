@@ -35,7 +35,7 @@ public static class D {
   var l=new TML(); ConvertStringSidToSidW("S-1-16-8192",out l.sid); l.at=0x20; if(!SetLabel(r,25,ref l,Marshal.SizeOf(l)+12)) return "label "+Marshal.GetLastWin32Error();
   IntPtr sd,acl; bool x,y; ConvertStringSecurityDescriptorToSecurityDescriptorW("D:(A;;GA;;;"+User+")(A;;GA;;;SY)",1,out sd,IntPtr.Zero); GetSecurityDescriptorDacl(sd,out x,out acl,out y); SetTokenInformation(r,6,ref acl,IntPtr.Size);
   var si=new SI(); si.cb=Marshal.SizeOf(si); PI pi; si.f=0x100; si.i=GetStdHandle(-10); si.o=GetStdHandle(-11); si.e=GetStdHandle(-12); SetHandleInformation(si.o,1,1); SetHandleInformation(si.e,1,1);
-  if(!CreateProcessAsUserW(r,null,new StringBuilder(cmd),IntPtr.Zero,IntPtr.Zero,true,0,IntPtr.Zero,null,ref si,out pi)) return "process "+Marshal.GetLastWin32Error(); WaitForSingleObject(pi.h,300000); return "lua done"; }
+  if(!CreateProcessAsUserW(r,null,new StringBuilder(cmd),IntPtr.Zero,IntPtr.Zero,true,0,IntPtr.Zero,null,ref si,out pi)) return "process "+Marshal.GetLastWin32Error(); WaitForSingleObject(pi.h,400000); return "lua done"; }
  public static string Go(string mode,string sid,string cmd){
   IntPtr sd; if(!ConvertStringSecurityDescriptorToSecurityDescriptorW("D:(A;;GA;;;"+sid+")(A;;GA;;;SY)(A;;GA;;;AC)S:(ML;;NW;;;LW)",1,out sd,IntPtr.Zero)) return "sddl "+Marshal.GetLastWin32Error();
   var sa=new SA(); sa.n=Marshal.SizeOf(sa); sa.sd=sd; string st="WinSta0"; var old=GetProcessWindowStation();
@@ -53,5 +53,5 @@ $logon = (whoami /logonid | Out-String).Trim()
 [D]::User = $sid; [D]::Dacl = !$env:NODACL
 if ($env:DROP -eq 'logon') { [D]::Off = @($logon) } elseif ($env:DROP) { [D]::Off = @($logon, 'S-1-5-32-544') }
 if ($env:DROP -eq 'nothing') { [D]::Off = @('S-1-5-32-546') }
-if ($Mode -eq 'lua') { [D]::Lua("`"$((Get-Command pwsh).Source)`" -NoProfile -File go.ps1"); exit }
+if ($Mode -eq 'lua') { [D]::Lua("`"$((Get-Command pwsh).Source)`" -NoProfile -File pc.ps1"); exit }
 [D]::Go($Mode, $sid, "`"$((Get-Command node).Source)`" drive.mjs $env:O $env:WHAT")

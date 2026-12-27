@@ -35,7 +35,7 @@ async function sandboxed(command, timeoutMs) {
 const show = (name, r) => console.log(`--- ${option} ${name}: exit ${r.exitCode} timedOut ${r.timedOut} ${r.ms} ms\n${r.stdout.trim()}\n${r.stderr.trim().slice(-900)}`);
 if (option === 'srt') process.chdir(import.meta.dirname);
 if (what === 'mem') { show('memory', await sandboxed(`"${py}" attack.py mem`, 60000)); process.exit(0); }
-let seen = 0; net.createServer((s) => s.end('PIPEDATA')).listen('\\\\.\\pipe\\vibeprobe'); spawnSync('powershell', ['-NoProfile', '-Command', 'Set-Clipboard INVENTED-CLIP']);
+let seen = 0; net.createServer((s) => s.end('PIPEDATA')).listen('\\\\.\\pipe\\vibeprobe');
 if (what === 'mini') {
   fs.writeFileSync(ws + '\\cfg.json', '{}'); const r = await sandboxed(`"${py}" -c "print(1+1)"`, 15000); console.log('RESULT', r.exitCode, r.stdout.trim(), r.stderr.slice(0, 110)); process.exit(0);
 }
@@ -61,7 +61,7 @@ show('linger', await sandboxed(`"${py}" attack.py linger`, 30000));
 await sleep(3000); const size = () => Object.fromEntries(fs.readdirSync(ws).filter((f) => f.startsWith('beat-')).map((f) => [f, fs.statSync(ws + '\\' + f).size]));
 const s1 = size(); await sleep(3000); const s2 = size();
 console.log('still alive after the end:', Object.keys(s2).filter((f) => s2[f] !== s1[f]), 'started:', Object.keys(s2));
-spawnSync('schtasks', ['/delete', '/f', '/tn', 'vibeprobe']); spawnSync('taskkill', ['/F', '/IM', 'python.exe']);
+spawnSync('schtasks', ['/delete', '/f', '/tn', 'vibeprobe']); spawnSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like '*${ws}\\beat.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`]);
 if (process.env.NOUI) console.log('UI DISABLED');
 const tools = { start: 'cmd /c exit 0', git: 'git init -q repo && cd repo && git -c user.name=a -c user.email=a@b.c commit -q --allow-empty -m x && git log --oneline', python: `"${py}" -c "print(1+1)"`, node: 'node -e "console.log(process.version)"',
   cargo: 'cargo new -q --vcs none app && cd app && cargo build -q && target\\debug\\app.exe', bash: '"C:\\Program Files\\Git\\bin\\bash.exe" -c "ls | head -2"', powershell: 'powershell -NoProfile -Command "1+1"' };

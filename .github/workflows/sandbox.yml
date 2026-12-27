@@ -12,24 +12,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Prepare
+      - name: Baseline, no sandbox
         shell: pwsh
         working-directory: proto-sandbox
         run: |
-          "PY=$((Get-Command python).Source)" >> $env:GITHUB_ENV
-          (Get-Command python, node, git, cargo).Source
-          npm init -y > $null; npm install --ignore-scripts @microsoft/mxc-sdk@1.3.0 @anthropic-ai/sandbox-runtime@0.0.84 | Select-Object -Last 1
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-          $e = cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" arm64 >nul && set LIB && where link.exe"
-          "VLIB=$((($e | ? {$_ -like 'LIB=*'}) -replace '^LIB=',''))" >> $env:GITHUB_ENV
-          "VLINK=$(($e | ? {$_ -like '*MSVC*link.exe'}) | Select-Object -First 1)" >> $env:GITHUB_ENV
-          cmdkey /generic:vibeprobe /user:invented /pass:invented
-          New-Item -ItemType Directory -Force C:\probe\outside | Out-Null
-          New-SmbShare -Name probeshare -Path C:\probe\outside -FullAccess Everyone | Out-Null
-          npx @anthropic-ai/sandbox-runtime windows-install --skip-profile-grant
-      - name: Same user without administrator rights
+          $env:PY = (Get-Command python).Source; $env:BASE = 'C:\base'; cmdkey /generic:vibeprobe /user:invented /pass:invented
+          node drive.mjs none; Remove-Item "$HOME\probe-secret.txt"
+      - name: The script for a computer in daily use, without administrator rights
         shell: pwsh
         working-directory: proto-sandbox
-        run: |
-          New-Item -ItemType Directory -Force C:\probe\ws | Out-Null; icacls C:\probe /grant "${env:USERNAME}:(OI)(CI)F" /t /q | Out-Null
-          ./desk.ps1 lua
+        run: ./desk.ps1 lua

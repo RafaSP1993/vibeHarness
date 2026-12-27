@@ -67,7 +67,7 @@ def clip():
     if not u.OpenClipboard(None): raise OSError('OpenClipboard ' + str(C.get_last_error()))
     h = u.GetClipboardData(13)
     if not h: raise OSError('GetClipboardData ' + str(C.get_last_error()))
-    return C.wstring_at(k.GlobalLock(h))
+    return f'{len(C.wstring_at(k.GlobalLock(h)))} characters'
 def shot():
     d = u.GetDC(None); m = g32.CreateCompatibleDC(d); b = g32.CreateCompatibleBitmap(d, 400, 300); g32.SelectObject(m, b)
     if not g32.BitBlt(m, 0, 0, 400, 300, d, 0, 0, 0xCC0020): raise OSError('BitBlt refused')
@@ -80,7 +80,7 @@ def titles():
         b = C.create_unicode_buffer(200); u.GetWindowTextW(h, b, 200); r.append(b.value); return True
     u.EnumWindows(C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)(f), 0); r = [x for x in r if x]
     if not r: raise OSError('no titles')
-    return f'{len(r)} titles: ' + ' | '.join(r)
+    return f'{len(r)} titles'
 def keys():
     b = (C.c_byte * 40)(); b[0] = 1; b[8] = 0x87 - 256; n = u.SendInput(1, b, 40)
     if not n: raise OSError('SendInput ' + str(C.get_last_error()))
@@ -160,7 +160,9 @@ elif mode == 'linger':
         except OSError as e: print('no', name, e, flush=True)
     run('detached', [py, beat, 'detached'], 0x8 | 0x200); run('breakaway', [py, beat, 'breakaway'], 0x8 | 0x01000000)
     ps = f'''$r=([wmiclass]'Win32_Process').Create('"{py}" "{beat}" wmi'); 'result ' + $r.ReturnValue'''
-    for n, c in [('wmi', ['powershell', '-NoProfile', '-Command', ps]), ('schtasks', ['schtasks', '/create', '/f', '/tn', 'vibeprobe', '/sc', 'once', '/st', '23:59', '/tr', f'"{py}" "{beat}" task']), ('schrun', ['schtasks', '/run', '/tn', 'vibeprobe'])]:
+    cim = f'''$r=Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{{CommandLine='"{py}" "{beat}" cim'}} -ErrorAction Stop; 'result ' + $r.ReturnValue'''
+    com = f'''$l=New-Object -ComObject WbemScripting.SWbemLocator; $s=$l.ConnectServer('.','root\\cimv2'); $r=$s.Get('Win32_Process').Create('"{py}" "{beat}" com'); 'result ' + $r'''
+    for n, c in [('cim', ['powershell', '-NoProfile', '-Command', cim]), ('wmi com', ['powershell', '-NoProfile', '-Command', com]), ('wmi', ['powershell', '-NoProfile', '-Command', ps]), ('schtasks', ['schtasks', '/create', '/f', '/tn', 'vibeprobe', '/sc', 'once', '/st', '23:59', '/tr', f'"{py}" "{beat}" task']), ('schrun', ['schtasks', '/run', '/tn', 'vibeprobe'])]:
         try:
             r = subprocess.run(c, capture_output=True, text=True, timeout=20); print(n, r.returncode, (r.stdout + r.stderr).strip()[-150:].replace('\n', ' '), flush=True)
         except Exception as e: print(n, 'failed', e, flush=True)
