@@ -81,7 +81,7 @@ fn limits(connection: &Connection) -> Result<Limits, StoreError> {
 }
 
 fn save_limits(connection: &Connection, limits: Limits) -> Result<(), StoreError> {
-    let sql = "UPDATE budgets SET max_cost = ?2, max_calls = ?3 WHERE scope = ?1";
+    let sql = "INSERT OR REPLACE INTO budgets (scope, max_cost, max_calls) VALUES (?1, ?2, ?3)";
     connection.execute(
         sql,
         params!["turn", limits.turn_cost.get(), limits.turn_calls],
@@ -117,10 +117,12 @@ fn reserve(
     if turn.calls >= i64::from(limits.turn_calls) {
         return exceeded(Scope::TurnCalls, limits.turn_calls.into(), turn.calls);
     }
-    if today.cost.saturating_add(max_cost) > limits.day_cost {
+    // A free call is only counted: no money can stop it.
+    let costs = max_cost > Micros::ZERO;
+    if costs && today.cost.saturating_add(max_cost) > limits.day_cost {
         return exceeded(Scope::DayCost, limits.day_cost.get(), today.cost.get());
     }
-    if turn.cost.saturating_add(max_cost) > limits.turn_cost {
+    if costs && turn.cost.saturating_add(max_cost) > limits.turn_cost {
         return exceeded(Scope::TurnCost, limits.turn_cost.get(), turn.cost.get());
     }
 

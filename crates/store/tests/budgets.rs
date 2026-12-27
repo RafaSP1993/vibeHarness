@@ -180,3 +180,38 @@ async fn new_limits_apply_at_once_and_are_audited() {
         .unwrap();
     assert_eq!(audited, "user limits_saved");
 }
+
+#[tokio::test]
+async fn free_calls_work_without_money_left() {
+    let (_dir, store) = new_store();
+    let turn = Id::new();
+    let reservation = store.reserve(turn, cents(1), NOW).await.unwrap();
+    store.settle(reservation, cents(600)).await.unwrap();
+    let _ = store.reserve(turn, Micros::ZERO, NOW).await.unwrap();
+}
+
+#[tokio::test]
+async fn saving_limits_repairs_missing_ones() {
+    let (_dir, store) = new_store();
+    let limits = store.limits().await.unwrap();
+    store
+        .write(|connection| Ok(connection.execute("DELETE FROM budgets", [])?))
+        .await
+        .unwrap();
+    // Without limits, nothing is spent.
+    let result = reserve(&store, Micros::ZERO, NOW).await;
+    assert!(matches!(result, Err(BudgetError::Store(_))));
+    store.save_limits(limits).await.unwrap();
+    assert_eq!(store.limits().await.unwrap(), limits);
+}
+
+#[tokio::test]
+async fn settling_a_lost_reservation_fails() {
+    let (_dir, store) = new_store();
+    let reservation = reserve(&store, cents(1), NOW).await.unwrap();
+    store
+        .write(|connection| Ok(connection.execute("DELETE FROM spending", [])?))
+        .await
+        .unwrap();
+    assert!(store.settle(reservation, cents(1)).await.is_err());
+}
