@@ -39,7 +39,7 @@
 Cargo.toml                 workspace, shared versions and lints
 rust-toolchain.toml        exact Rust version, same in CI
 deny.toml                  licenses, sources, known vulnerabilities
-CLAUDE.md                  working rules for agents, under 60 lines
+CLAUDE.md                  working rules for agents, under 90 lines
 crates/store/src/
   lib.rs                   public interface
   open.rs                  open, settings, migrations, checks
