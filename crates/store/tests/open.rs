@@ -57,6 +57,21 @@ fn rejects_newer_schema() {
 }
 
 #[test]
+fn reports_newer_schema_it_cannot_read() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("app.db");
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE t (x); PRAGMA user_version = 999; PRAGMA writable_schema = ON;
+             UPDATE sqlite_schema SET sql = 'CREATE TABLE t (x) FUTURE_OPTION';",
+        )
+        .unwrap();
+    let error = Store::open(&path).unwrap_err();
+    assert!(matches!(error, StoreError::SchemaTooNew { found: 999, .. }));
+}
+
+#[test]
 fn reports_damaged_file() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("app.db");
@@ -135,6 +150,31 @@ fn recovers_confirmed_data_after_a_crash() {
     drop(Store::open(&crashed).unwrap());
 
     assert_eq!(saved(&crashed), "v");
+}
+
+#[test]
+fn keeps_the_wal_when_the_main_file_is_lost() {
+    for lost in ["empty", "missing"] {
+        let dir = tempdir().unwrap();
+        let (live, crashed) = (dir.path().join("live.db"), dir.path().join("crashed.db"));
+        let wal = dir.path().join("crashed.db-wal");
+        drop(Store::open(&live).unwrap());
+        let connection = Connection::open(&live).unwrap();
+        connection
+            .execute("INSERT INTO app_info VALUES ('k', 'v')", [])
+            .unwrap();
+        copy_as_after_crash(&live, &crashed);
+        match lost {
+            "empty" => fs::write(&crashed, "").unwrap(),
+            _ => fs::remove_file(&crashed).unwrap(),
+        }
+        let before = fs::read(&wal).unwrap();
+
+        let error = Store::open(&crashed).unwrap_err();
+
+        assert!(matches!(error, StoreError::Corrupt { path: p } if p == crashed));
+        assert_eq!(fs::read(&wal).unwrap(), before, "{lost}");
+    }
 }
 
 #[test]

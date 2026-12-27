@@ -113,7 +113,7 @@ Migration 001 creates `app_info(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRIC
 - [ ] **Step 4:** Run the tests. Expected: 7 passed.
 - [ ] **Step 5:** Commit: `feat(store): open and migrate the database safely`.
 
-**Changes made while building:** migrations run in a small loop of our own, because `rusqlite_migration` 2.9 does not support rusqlite 0.44. `Panicked` and `Closed` arrive with task 3, which is the first to use them. Four tests were added: damaged schema, a folder in place of the file, recovery after a crash, and an interrupted first start.
+**Changes made while building:** migrations run in a small loop of our own, because `rusqlite_migration` 2.9 does not support rusqlite 0.44. `Panicked` and `Closed` arrive with task 3, which is the first to use them. Tests were also added for a damaged schema, a newer schema that this version cannot read, a folder in place of the file, a lost main file with a remaining WAL, a disk without WAL support, recovery after a crash, and an interrupted first start.
 
 ### Task 3: One writer, many readers
 

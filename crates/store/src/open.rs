@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fs, io};
 
@@ -7,6 +7,7 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, TransactionBehavior};
 use crate::StoreError;
 
 /// `user_version` holds the number of migrations applied. Never edit a released one.
+/// Rebuilding a table with foreign keys on deletes its child rows: turn them off first.
 const MIGRATIONS: &[&str] = &[include_str!("migrations/001_init.sql")];
 
 /// Opens the writing connection: checks the file, applies the settings and migrates.
@@ -14,23 +15,60 @@ pub(crate) fn open_writer(path: &Path) -> Result<Connection, StoreError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|source| io_error(path, source))?;
     }
-    if path.try_exists().map_err(|source| io_error(path, source))? {
+    if file_size(path)? > 0 {
         check_existing(path)?;
+    } else if file_size(&wal_path(path))? > 0 {
+        // SQLite would delete the WAL, and with it the only copy of the data.
+        return Err(StoreError::Corrupt { path: path.into() });
     }
-    prepare(path).map_err(|error| explain(path, error))
+    let connection = prepare(path).map_err(|error| explain(path, error))?;
+    let journal: String = connection
+        .pragma_query_value(None, "journal_mode", |row| row.get(0))
+        .map_err(|error| explain(path, error))?;
+    if journal != "wal" {
+        let source = io::Error::other("write-ahead logging is not available here");
+        return Err(io_error(path, source));
+    }
+    Ok(connection)
+}
+
+/// Size of a file, or 0 if it does not exist.
+fn file_size(path: &Path) -> Result<u64, StoreError> {
+    match fs::metadata(path) {
+        // A folder is passed on, so that SQLite reports it.
+        Ok(metadata) if metadata.is_dir() => Ok(1),
+        Ok(metadata) => Ok(metadata.len()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(0),
+        Err(error) => Err(io_error(path, error)),
+    }
+}
+
+fn wal_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push("-wal");
+    name.into()
 }
 
 /// Rejects a newer or damaged file before anything can change it.
 fn check_existing(path: &Path) -> Result<(), StoreError> {
-    let version = match read_version(path, OpenFlags::SQLITE_OPEN_READ_ONLY) {
+    match check_with(path, OpenFlags::SQLITE_OPEN_READ_ONLY) {
         // An interrupted transaction in a rollback journal needs a writer to undo it.
-        Err(error) if error.sqlite_error_code() == Some(ErrorCode::ReadOnly) => {
-            read_version(path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        Err(StoreError::Sqlite(error))
+            if error.sqlite_error_code() == Some(ErrorCode::ReadOnly) =>
+        {
+            check_with(path, OpenFlags::SQLITE_OPEN_READ_WRITE)
         }
         result => result,
     }
-    .map_err(|error| explain(path, error))?;
+}
 
+fn check_with(path: &Path, flags: OpenFlags) -> Result<(), StoreError> {
+    let failed = |error| explain(path, error);
+    let connection = Connection::open_with_flags(path, flags).map_err(failed)?;
+    // The version goes first: an old app may not understand a newer schema.
+    let version: i64 = connection
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(failed)?;
     let found = usize::try_from(version).map_err(|_| StoreError::Corrupt { path: path.into() })?;
     if found > MIGRATIONS.len() {
         return Err(StoreError::SchemaTooNew {
@@ -38,18 +76,13 @@ fn check_existing(path: &Path) -> Result<(), StoreError> {
             supported: MIGRATIONS.len(),
         });
     }
-    Ok(())
-}
-
-fn read_version(path: &Path, flags: OpenFlags) -> rusqlite::Result<i64> {
-    let connection = Connection::open_with_flags(path, flags)?;
     // Reading the schema detects a damaged file.
-    connection.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))?;
-    connection.pragma_query_value(None, "user_version", |row| row.get(0))
+    connection
+        .query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))
+        .map_err(failed)
 }
 
 fn prepare(path: &Path) -> rusqlite::Result<Connection> {
-    // Without SQLITE_OPEN_URI, a path is never read as a URL with options.
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE;
     let mut connection = Connection::open_with_flags(path, flags)?;
     connection.busy_timeout(Duration::from_millis(5000))?;
@@ -114,5 +147,12 @@ mod tests {
         assert_eq!(number("foreign_keys"), 1);
         assert_eq!(number("secure_delete"), 1);
         assert_eq!(number("busy_timeout"), 5000);
+    }
+
+    #[test]
+    fn requires_write_ahead_logging() {
+        // An in-memory database cannot use WAL.
+        let error = open_writer(Path::new(":memory:")).unwrap_err();
+        assert!(matches!(error, StoreError::Io { .. }));
     }
 }
