@@ -1,0 +1,31 @@
+[package]
+name = "vibeharness"
+description = "Desktop app to work with several AI models"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+serde = { version = "1", features = ["derive"] }
+store.workspace = true
+tauri = "2.13"
+tauri-plugin-single-instance = "2.5"
+tokio = { workspace = true, features = ["time"] }
+ts-rs = "12"
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dev-dependencies]
+serde_json = "1"
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[features]
+# Set by the Tauri command line for released versions.
+custom-protocol = ["tauri/custom-protocol"]
+
+[lints]
+workspace = true

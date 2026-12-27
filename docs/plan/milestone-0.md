@@ -179,11 +179,13 @@ pub struct AppError { pub code: String, pub message: String, pub retryable: bool
 - [ ] **Step 7:** Add to CI: job `ui` (`npm ci`, lint, `ng test` with 80% `coverageThresholds`, `npm audit --audit-level=high`) and a check that generated types have no pending changes (`git diff --exit-code ui/src/app/generated`).
 - [ ] **Step 8:** Commit: `feat(app): show application status in a Tauri window`.
 
+**Changes made while building:** the interface texts are in Spanish, the user's language. New windows and downloads are blocked too, and `freezePrototype` is on. `cargo deny` only checks the crates used on Windows. `cargo audit` no longer fails on unmaintained crates, because it also counts Linux-only ones; `cargo deny` still does it for Windows.
+
 ### Task 5: Installer and check on the real computer
 
 **Files:** Modify `app/tauri.conf.json`, `ci.yml`; create `docs/install.md`.
 
-- [ ] **Step 1:** Configure the NSIS installer with `installMode: currentUser`.
+- [ ] **Step 1:** Configure the NSIS installer with `installMode: currentUser`. If the app cannot start at all, show a native message instead of ending silently.
 - [ ] **Step 2:** Add a manual CI job that builds the installer, keeps it 7 days and publishes its SHA-256.
 - [ ] **Step 3:** In CI: install silently, start the app, check that the process lives for 10 seconds and the database exists, start it again and check there is still one process, uninstall and check that the user's data is kept.
 - [ ] **Step 4: With the user, on their computer:** install, open, close, open twice, uninstall. Record in `docs/install.md` any Windows warning, and whether Smart App Control is on.

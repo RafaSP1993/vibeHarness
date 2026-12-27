@@ -9,11 +9,19 @@ Personal desktop app to work with several AI models. In development: see the [ro
 3. [Node.js 24](https://nodejs.org/), for the UI.
 4. `cargo install cargo-llvm-cov cargo-deny --locked`
 
+## Run
+
+```sh
+npm --prefix ui ci
+cd app && ../ui/node_modules/.bin/tauri dev
+```
+
 ## Check
 
 ```sh
 cargo clippy --workspace --all-targets -- -D warnings
-cargo llvm-cov --workspace --fail-under-lines 80
+cargo llvm-cov --workspace --fail-under-lines 80   # also updates ui/src/app/generated
+cd ui && npm run lint && npm test -- --watch=false
 ```
 
 Commit rules: [commit-policy.md](docs/commit-policy.md).

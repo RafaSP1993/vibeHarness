@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["app", "crates/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -19,3 +19,4 @@ rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
 thiserror = "2"
 tempfile = "3"
 tokio = "1"
+store = { path = "crates/store" }

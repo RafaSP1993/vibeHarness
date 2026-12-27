@@ -1,13 +1,20 @@
+[graph]
+# The only system the app is built for.
+targets = ["x86_64-pc-windows-msvc"]
+
 [advisories]
 yanked = "deny"
+unmaintained = "all"
+unsound = "all"
 
 [licenses]
-allow = ["MIT", "Apache-2.0", "Unicode-3.0", "Zlib"]
+allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "MPL-2.0", "Unicode-3.0", "Zlib"]
 unused-allowed-license = "allow"
 private = { ignore = true }
 
 [bans]
 wildcards = "deny"
+allow-wildcard-paths = true
 multiple-versions = "warn"
 
 [sources]
