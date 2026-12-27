@@ -93,13 +93,13 @@ docs/security/coverage.md   each threat with its tests or its milestone
 
 ### Task 0: Keep dependencies current
 
-**Files:** Modify `Cargo.lock`, `ui/package-lock.json`, `.github/workflows/{ci.yml,installer.yml}`, `README.md`. Create `ui/scripts/check-deprecated.mjs`.
+**Files:** Modify `ui/package.json`, `.github/workflows/{ci.yml,installer.yml}`, `README.md`. Create `ui/.npmrc`, `ui/scripts/check-deprecated.mjs` and its test.
 
-- [ ] **Step 1:** Run `cargo update` and move Node from 24 to 26, the version with active support until October 2027.
-- [ ] **Step 2: Failing test** of the script with two invented lockfiles: one with a deprecated package → code 1 and its name; one without → code 0.
-- [ ] **Step 3:** Write the script. It reads `deprecated` in the lockfile and has one exception with its reason, `dts-resolver`; an exception that is no longer needed also fails. Add it to the job `ui`.
-- [ ] **Step 4:** Run CI every Monday too, so that a new advisory appears even without changes.
-- [ ] **Step 5:** CI passes. Commit `build: update dependencies and check old ones`.
+- [x] **Step 1:** Move Node from 24 to 26, the version with active support until October 2027. New versions of libraries wait 7 days, except security fixes, because a stolen account is usually noticed in that time. The Rust updates found in the review came out on 2026-12-27, so they wait.
+- [x] **Step 2: Failing test** of the script with an invented lockfile and registry: a deprecated package is named, and without one there are no problems.
+- [x] **Step 3:** Write the script. It asks npm about each package in the lockfile, because the lockfile does not learn about later changes. It has one exception with its reason, `dts-resolver`; an exception that is no longer needed also fails. Add it to the job `ui`.
+- [x] **Step 4:** Run CI every Monday too, so that a new advisory appears even without changes.
+- [x] **Step 5:** CI passes. Commit `build: move to Node 26 and check deprecated packages`.
 
 ### Task 1: Labels and permission rules
 

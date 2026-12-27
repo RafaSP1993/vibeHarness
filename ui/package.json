@@ -5,7 +5,8 @@
     "start": "ng serve",
     "build": "ng build",
     "test": "ng test",
-    "lint": "ng lint && prettier --check ."
+    "lint": "ng lint && prettier --check .",
+    "check:deprecated": "node --test scripts/ && node scripts/check-deprecated.mjs"
   },
   "private": true,
   "dependencies": {
