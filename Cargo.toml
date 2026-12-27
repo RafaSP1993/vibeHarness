@@ -16,3 +16,5 @@ all = { level = "deny", priority = -1 }
 
 [workspace.dependencies]
 rusqlite = { version = "0.44", features = ["bundled"] }
+thiserror = "2"
+tempfile = "3"
