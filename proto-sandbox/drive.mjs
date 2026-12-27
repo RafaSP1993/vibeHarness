@@ -1,6 +1,6 @@
 import { spawn as cp, spawnSync } from 'node:child_process';
 import fs from 'node:fs'; import net from 'node:net'; import os from 'node:os'; import path from 'node:path';
-const [option, what] = process.argv.slice(2); const base = 'C:\\probe', ws = base + '\\ws', outside = base + '\\outside', home = os.homedir();
+const [option, what] = process.argv.slice(2); const base = process.env.BASE ?? 'C:\\probe', ws = base + '\\ws', outside = base + '\\outside', home = os.homedir();
 const py = process.env.PY, cargoHome = home + '\\.cargo', rustup = home + '\\.rustup';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(ws, { recursive: true }); fs.mkdirSync(outside, { recursive: true });
@@ -9,7 +9,7 @@ fs.writeFileSync(outside + '\\secret.txt', 'INVENTED-SECRET'); fs.writeFileSync(
 if (!fs.existsSync(ws + '\\link')) fs.symlinkSync(outside, ws + '\\link', 'junction');
 const lan = Object.values(os.networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal).address;
 const env = { PATH: process.env.PATH, PATHEXT: process.env.PATHEXT, CARGO_HOME: cargoHome, RUSTUP_HOME: rustup, CARGO_NET_OFFLINE: 'true', LIB: process.env.VLIB, CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_LINKER: process.env.VLINK,  PYTHONDONTWRITEBYTECODE: '1' };
-const readable = [path.dirname(py), cargoHome, rustup];
+const readable = [path.dirname(py), cargoHome, rustup].filter((f) => fs.existsSync(f));
 async function sandboxed(command, timeoutMs) {
   const t = Date.now(); let r;
   if (option === 'mxc') {

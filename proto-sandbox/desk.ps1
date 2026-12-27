@@ -45,4 +45,4 @@ $logon = (whoami /logonid | Out-String).Trim()
 "set logon $logon"
 [D]::User = $sid
 if ($env:DROP -eq 'logon') { [D]::Off = @($logon) } elseif ($env:DROP) { [D]::Off = @($logon, 'S-1-5-32-544') }
-[D]::Go($Mode, $sid, "`"$((Get-Command node).Source)`" drive.mjs $env:O screen")
+[D]::Go($Mode, $sid, "`"$((Get-Command node).Source)`" drive.mjs $env:O $env:WHAT")
