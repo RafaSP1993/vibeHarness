@@ -19,11 +19,15 @@ public static class D {
  [DllImport("advapi32",SetLastError=true)] static extern bool CreateRestrictedToken(IntPtr t,uint f,int n,SAA[] d,int pn,IntPtr p,int rn,IntPtr r,out IntPtr o);
  [DllImport("advapi32",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool ConvertStringSidToSidW(string s,out IntPtr p);
  [DllImport("advapi32",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CreateProcessAsUserW(IntPtr tok,string a,StringBuilder c,IntPtr p,IntPtr t,bool inh,int f,IntPtr e,string d,ref SI s,out PI pi);
+ [DllImport("advapi32",SetLastError=true)] static extern bool SetTokenInformation(IntPtr t,int c,ref IntPtr v,int n);
+ [DllImport("advapi32",SetLastError=true)] static extern bool GetSecurityDescriptorDacl(IntPtr sd,out bool p,out IntPtr acl,out bool d);
+ public static string User;
  public static string[] Off=new string[0];
  static bool Launch(string cmd,ref SI si,out PI pi){
   if(Off.Length==0) return CreateProcessW(null,new StringBuilder(cmd),IntPtr.Zero,IntPtr.Zero,true,0,IntPtr.Zero,null,ref si,out pi);
   pi=new PI(); IntPtr t,r; OpenProcessToken(GetCurrentProcess(),0xF01FF,out t); var l=new SAA[Off.Length]; for(int i=0;i<l.Length;i++) ConvertStringSidToSidW(Off[i],out l[i].sid);
   if(!CreateRestrictedToken(t,0,l.Length,l,0,IntPtr.Zero,0,IntPtr.Zero,out r)) return false;
+  IntPtr sd,acl; bool x,y; ConvertStringSecurityDescriptorToSecurityDescriptorW("D:(A;;GA;;;"+User+")(A;;GA;;;SY)",1,out sd,IntPtr.Zero); GetSecurityDescriptorDacl(sd,out x,out acl,out y); if(!SetTokenInformation(r,6,ref acl,IntPtr.Size)) return false;
   return CreateProcessAsUserW(r,null,new StringBuilder(cmd),IntPtr.Zero,IntPtr.Zero,true,0,IntPtr.Zero,null,ref si,out pi); }
  public static string Go(string mode,string sid,string cmd){
   IntPtr sd; if(!ConvertStringSecurityDescriptorToSecurityDescriptorW("D:(A;;GA;;;"+sid+")(A;;GA;;;SY)(A;;GA;;;AC)S:(ML;;NW;;;LW)",1,out sd,IntPtr.Zero)) return "sddl "+Marshal.GetLastWin32Error();
@@ -39,5 +43,6 @@ public static class D {
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $logon = (whoami /logonid | Out-String).Trim()
 "set logon $logon"
-if ($env:DROP) { [D]::Off = @($logon, 'S-1-5-32-544') }
+[D]::User = $sid
+if ($env:DROP -eq 'logon') { [D]::Off = @($logon) } elseif ($env:DROP) { [D]::Off = @($logon, 'S-1-5-32-544') }
 [D]::Go($Mode, $sid, "`"$((Get-Command node).Source)`" drive.mjs $env:O screen")
