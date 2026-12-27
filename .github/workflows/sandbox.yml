@@ -28,6 +28,4 @@ jobs:
           New-SmbShare -Name probeshare -Path C:\probe\outside -FullAccess Everyone | Out-Null
           npx @anthropic-ai/sandbox-runtime windows-install --skip-profile-grant
       - { name: No sandbox, shell: pwsh, working-directory: proto-sandbox, run: node drive.mjs none screen }
-      - { name: MXC, if: always(), shell: pwsh, working-directory: proto-sandbox, run: node drive.mjs mxc screen }
-      - { name: MXC own desktop, if: always(), shell: pwsh, working-directory: proto-sandbox, env: { O: mxc }, run: pwsh -NoProfile -File desk.ps1 desktop }
-      - { name: MXC own station, if: always(), shell: pwsh, working-directory: proto-sandbox, env: { O: mxc }, run: pwsh -NoProfile -File desk.ps1 winsta }
+      - { name: MXC own desktop and deny, if: always(), shell: pwsh, working-directory: proto-sandbox, env: { O: mxc, DENY: '1' }, run: pwsh -NoProfile -File desk.ps1 desktop }

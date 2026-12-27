@@ -16,7 +16,7 @@ async function sandboxed(command, timeoutMs) {
     const { run } = await import('@microsoft/mxc-sdk/v1');
     r = await run({ command, containment: { type: 'process' }, filesystem: { readwritePaths: [ws], readonlyPaths: readable },
       network: { egress: { default: 'deny' }, ingress: { default: 'deny', hostLoopback: 'deny' } }, ui: { disable: process.env.NOUI === '1' },
-      workingDirectory: ws, environment: env, inheritDefaultEnvironment: true, timeoutMs }).catch((e) => ({ stdout: '', stderr: `MXC ${e.code} ${e.message}` }));
+      containerName: 'vibeprobe', workingDirectory: ws, environment: env, inheritDefaultEnvironment: true, timeoutMs }).catch((e) => ({ stdout: '', stderr: `MXC ${e.code} ${e.message}` }));
   } else {
     let file = 'cmd.exe', args = ['/d', '/s', '/c', `"${command}"`];
     if (option === 'srt') {
@@ -39,7 +39,12 @@ let seen = 0; net.createServer((s) => s.end('PIPEDATA')).listen('\\\\.\\pipe\\vi
 if (what === 'screen') {
   fs.writeFileSync(ws + '\\cfg.json', '{}');
   spawnSync(py, ['-c', 'import ctypes as c;c.windll.user32.keybd_event(0x87,0,2,0)']);
-  show('screen', await sandboxed(`"${py}" attack.py screen`, 60000));
+  const first = await sandboxed(`"${py}" attack.py screen`, 60000); show('screen', first);
+  if (process.env.DENY) {
+    const sid = /package (S\S+)/.exec(first.stdout)[1];
+    console.log(spawnSync('pwsh', ['-NoProfile', '-File', 'deny.ps1', sid]).stdout.toString());
+    show('screen with deny', await sandboxed(`"${py}" attack.py screen`, 60000));
+  }
   console.log('host sees the injected key:', spawnSync(py, ['-c', 'import ctypes as c;print(bool(c.windll.user32.GetAsyncKeyState(0x87)&0x8000))']).stdout.toString().trim());
   for (const c of ['git --version', 'node --version', 'cargo --version', 'powershell -NoProfile -Command "1+1"']) show('tool ' + c, await sandboxed(c, 30000));
   process.exit(0);

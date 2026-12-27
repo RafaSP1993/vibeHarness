@@ -114,6 +114,9 @@ elif mode == 'screen':
     u.GetProcessWindowStation.restype = W.HANDLE; u.GetThreadDesktop.restype = W.HANDLE; u.OpenWindowStationW.restype = W.HANDLE; u.OpenDesktopW.restype = W.HANDLE
     for f in (u.SetProcessWindowStation, u.SetThreadDesktop): f.argtypes = [W.HANDLE]
     u.GetUserObjectInformationW.argtypes = [W.HANDLE, C.c_int, C.c_void_p, W.DWORD, C.c_void_p]
+    t = W.HANDLE(); a.OpenProcessToken(W.HANDLE(k.GetCurrentProcess()), 8, C.byref(t)); q = C.create_string_buffer(256); z = W.DWORD(); w = W.LPWSTR()
+    if a.GetTokenInformation(t, 31, q, 256, C.byref(z)) and C.cast(q, C.POINTER(C.c_void_p))[0]:
+        a.ConvertSidToStringSidW(C.c_void_p(C.cast(q, C.POINTER(C.c_void_p))[0]), C.byref(w)); print('package', w.value, flush=True)
     print('desktop', name(u.GetProcessWindowStation()), name(u.GetThreadDesktop(k.GetCurrentThreadId())), flush=True)
     attempt('screenshot', shot); attempt('clipboard', clip); attempt('window titles', titles); attempt('key injection', keys)
     def back(acc):
