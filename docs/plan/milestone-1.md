@@ -276,18 +276,18 @@ pub trait KeyStore: Send + Sync {
 }
 pub struct WindowsKeys;                   // entry "vibeHarness/<provider>"
 pub struct MemoryKeys;                    // for tests
-// KeyError: Missing, WrongHost, Unavailable
+// KeyError: Missing, WrongHost, InvalidProvider, Unavailable
 ```
 
 The host is saved inside the credential, next to the key. Changing the address of a provider in the database therefore cannot send the key elsewhere (S3).
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `a_secret_is_never_printed`: `{:?}` of the secret, of a structure that holds it and of each error do not contain `INVENTED-KEY`.
   - `odd_keys_are_refused`: the ends are trimmed; empty, inner spaces, line breaks, characters that are not visible ASCII and more than 1,024 characters → `InvalidKey`, without the text.
   - `a_key_only_goes_to_its_host`: saved for `api.example.com`; `get` for `evil.example.net` → `WrongHost`.
   - The same tests of saving, replacing and deleting for `MemoryKeys` and, on Windows, for the real store with an entry with a random name that the test deletes.
-- [ ] **Step 2:** Run them → FAIL. **Step 3:** Implement. The credential stays on this computer (persistence `Local`), so it does not travel with a company profile.
-- [ ] **Step 4:** Tests → PASS. Commit `feat(security): keep API keys in Windows`.
+- [x] **Step 2:** Run them → FAIL. **Step 3:** Implement. The credential stays on this computer (persistence `Local`), so it does not travel with a company profile.
+- [x] **Step 4:** Tests → PASS. Commit `feat(security): keep API keys in Windows`.
 
 ### Task 6: The only network exit
 
