@@ -1,6 +1,8 @@
 //! Local storage: SQLite with one writer and many readers.
 
+mod approvals;
 pub mod audit;
+mod domains;
 mod error;
 mod open;
 mod queue;
@@ -12,8 +14,12 @@ use std::sync::Arc;
 
 use rusqlite::Connection;
 
+pub use approvals::{Approval, ApprovalError, Choice};
 pub use error::StoreError;
 use queue::Queue;
+
+/// A time in UTC milliseconds.
+pub type Millis = i64;
 
 /// The application database. Clones share the same connections.
 #[derive(Clone, Debug)]

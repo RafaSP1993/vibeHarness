@@ -212,7 +212,7 @@ impl Store {
 
 **Times:** a request waits up to 24 hours, so the user can be away. Once approved, it must be used within 60 seconds.
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `an_approval_works_once`: request, allow, consume → `Ok`; consume again → `NotPending`.
   - `two_uses_at_the_same_time_give_one_success`: 20 tasks consume the same approval → exactly one `Ok`.
   - `a_changed_action_is_refused`: consume with one more space in `arguments` → `ActionChanged`, and the approval is no longer valid.
@@ -221,9 +221,9 @@ impl Store {
   - `denied_stays_denied`: consume → `NotPending`.
   - `allow_domain_saves_only_that_host`: the host appears in `allowed_hosts` of that project and not of another; with `ChangeOutside` → `DomainNotApplicable`.
   - `every_step_is_in_the_audit_log`: request, decision and use leave three entries with actor and hash, and `arguments` in none.
-- [ ] **Step 2:** Run them → FAIL.
-- [ ] **Step 3: Implement.** `consume` is one conditional `UPDATE` on the single writer. When an approval ends, its `arguments` are erased and the hash stays.
-- [ ] **Step 4:** Tests → PASS. Commit `feat(store): add approvals that work once`.
+- [x] **Step 2:** Run them → FAIL.
+- [x] **Step 3: Implement.** `consume` is one conditional `UPDATE` on the single writer. When an approval ends, its `arguments` are erased and the hash stays.
+- [x] **Step 4:** Tests → PASS. Commit `feat(store): add approvals that work once`.
 
 ### Task 4: Spending limits
 
