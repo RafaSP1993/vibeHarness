@@ -1,0 +1,171 @@
+//! Spending limits. The highest cost of a call is reserved before it, so that a loop or
+//! several calls at once cannot pass them.
+
+use domain::{Id, Micros};
+use rusqlite::{Connection, Row, params};
+
+use crate::audit::{self, Actor, Entry};
+use crate::{Millis, Store, StoreError};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub turn_cost: Micros,
+    pub turn_calls: u32,
+    pub day_cost: Micros,
+}
+
+/// The limit that refused a call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    TurnCalls,
+    TurnCost,
+    DayCost,
+}
+
+/// Money set aside for one call. Without `settle` it counts in full, also after a crash.
+#[derive(Debug)]
+#[must_use]
+pub struct Reservation {
+    id: Id,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum BudgetError {
+    /// `limit` and `used` are calls, or millionths of a US dollar.
+    #[error("the spending limit was reached: {scope:?}, {used} of {limit} used")]
+    Exceeded { scope: Scope, limit: i64, used: i64 },
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
+impl Store {
+    pub async fn limits(&self) -> Result<Limits, StoreError> {
+        self.read(limits).await
+    }
+
+    pub async fn save_limits(&self, limits: Limits) -> Result<(), StoreError> {
+        self.write(move |connection| save_limits(connection, limits))
+            .await
+    }
+
+    /// Call it before a request to a model, with the highest cost it can have.
+    pub async fn reserve(
+        &self,
+        turn_id: Id,
+        max_cost: Micros,
+        now: Millis,
+    ) -> Result<Reservation, BudgetError> {
+        self.write(move |connection| reserve(connection, turn_id, max_cost, now))
+            .await?
+    }
+
+    /// Replaces the reserved cost with the real one.
+    pub async fn settle(&self, reservation: Reservation, cost: Micros) -> Result<(), StoreError> {
+        self.write(move |connection| settle(connection, reservation.id, cost))
+            .await
+    }
+}
+
+fn limits(connection: &Connection) -> Result<Limits, StoreError> {
+    let sql = "SELECT turn.max_cost, turn.max_calls, day.max_cost
+               FROM budgets AS turn, budgets AS day
+               WHERE turn.scope = 'turn' AND day.scope = 'day'";
+    let limits = connection.query_row(sql, [], |row| {
+        Ok(Limits {
+            turn_cost: read_cost(row, 0)?,
+            turn_calls: row.get(1)?,
+            day_cost: read_cost(row, 2)?,
+        })
+    })?;
+    Ok(limits)
+}
+
+fn save_limits(connection: &Connection, limits: Limits) -> Result<(), StoreError> {
+    let sql = "UPDATE budgets SET max_cost = ?2, max_calls = ?3 WHERE scope = ?1";
+    connection.execute(
+        sql,
+        params!["turn", limits.turn_cost.get(), limits.turn_calls],
+    )?;
+    connection.execute(sql, params!["day", limits.day_cost.get(), None::<u32>])?;
+    let entry = Entry {
+        actor: Actor::User,
+        action: "limits_saved",
+        object_id: None,
+        args_hash: None,
+    };
+    audit::append(connection, &entry)
+}
+
+/// The check and the insertion share a transaction, so two calls cannot use the same money.
+fn reserve(
+    connection: &Connection,
+    turn_id: Id,
+    max_cost: Micros,
+    now: Millis,
+) -> Result<Result<Reservation, BudgetError>, StoreError> {
+    let limits = limits(connection)?;
+    let turn_id = turn_id.to_string();
+    let day: String = connection.query_row(
+        "SELECT date(?1, 'unixepoch', 'localtime')",
+        [now.div_euclid(1000)],
+        |row| row.get(0),
+    )?;
+    let turn = used(connection, "turn_id", &turn_id)?;
+    let today = used(connection, "day", &day)?;
+
+    let exceeded = |scope, limit, used| Ok(Err(BudgetError::Exceeded { scope, limit, used }));
+    if turn.calls >= i64::from(limits.turn_calls) {
+        return exceeded(Scope::TurnCalls, limits.turn_calls.into(), turn.calls);
+    }
+    if today.cost.saturating_add(max_cost) > limits.day_cost {
+        return exceeded(Scope::DayCost, limits.day_cost.get(), today.cost.get());
+    }
+    if turn.cost.saturating_add(max_cost) > limits.turn_cost {
+        return exceeded(Scope::TurnCost, limits.turn_cost.get(), turn.cost.get());
+    }
+
+    let id = Id::new();
+    connection.execute(
+        "INSERT INTO spending (id, turn_id, day, state, cost, created_at)
+         VALUES (?1, ?2, ?3, 'reserved', ?4, ?5)",
+        params![id.to_string(), turn_id, day, max_cost.get(), now],
+    )?;
+    Ok(Ok(Reservation { id }))
+}
+
+fn settle(connection: &Connection, id: Id, cost: Micros) -> Result<(), StoreError> {
+    let changed = connection.execute(
+        "UPDATE spending SET state = 'settled', cost = ?2 WHERE id = ?1 AND state = 'reserved'",
+        params![id.to_string(), cost.get()],
+    )?;
+    if changed != 1 {
+        return Err(rusqlite::Error::StatementChangedRows(changed).into());
+    }
+    Ok(())
+}
+
+struct Used {
+    calls: i64,
+    cost: Micros,
+}
+
+/// Adds up here, because `sum` in SQLite fails when it overflows.
+fn used(connection: &Connection, column: &'static str, value: &str) -> Result<Used, StoreError> {
+    let sql = format!("SELECT cost FROM spending WHERE {column} = ?1");
+    let mut statement = connection.prepare_cached(&sql)?;
+    let mut rows = statement.query([value])?;
+    let mut used = Used {
+        calls: 0,
+        cost: Micros::ZERO,
+    };
+    while let Some(row) = rows.next()? {
+        used.calls += 1;
+        used.cost = used.cost.saturating_add(read_cost(row, 0)?);
+    }
+    Ok(used)
+}
+
+fn read_cost(row: &Row, index: usize) -> rusqlite::Result<Micros> {
+    let value = row.get(index)?;
+    Micros::new(value).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(index, value))
+}
