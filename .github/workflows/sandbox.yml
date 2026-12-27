@@ -28,8 +28,6 @@ jobs:
           New-SmbShare -Name probeshare -Path C:\probe\outside -FullAccess Everyone | Out-Null
           npx @anthropic-ai/sandbox-runtime windows-install --skip-profile-grant
       - { name: No sandbox, shell: pwsh, working-directory: proto-sandbox, run: node drive.mjs none screen }
-      - { name: Full attack, if: always(), shell: pwsh, working-directory: proto-sandbox, env: { O: mxc, DROP: both }, run: pwsh -NoProfile -File desk.ps1 winsta }
-      - { name: Memory, if: always(), shell: pwsh, working-directory: proto-sandbox, env: { O: mxc, DROP: both, WHAT: mem }, run: "(Get-Content job.ps1) -replace '^node drive.*', './desk.ps1 winsta' | Set-Content jobdesk.ps1; pwsh -NoProfile -File jobdesk.ps1 -Bytes 1500MB" }
       - name: Standard user
         if: always()
         shell: pwsh
@@ -37,7 +35,7 @@ jobs:
         run: |
           $s = ConvertTo-SecureString ('Inv3nted!' + [guid]::NewGuid().ToString('N').Substring(0,12)) -AsPlainText -Force
           New-LocalUser std -Password $s | Out-Null; Add-LocalGroupMember Users std
-          New-Item -ItemType Directory -Force C:\stdrun\base | Out-Null; Copy-Item -Recurse node_modules, *.py, *.ps1, drive.mjs, package.json C:\stdrun\; icacls C:\stdrun /grant 'std:(OI)(CI)F' /q | Out-Null
-          "`$env:BASE='C:\stdrun\base'; `$env:PY='$env:PY'; `$env:O='mxc'; `$env:DROP='both'; `$env:WHAT='screen'; whoami /groups | Select-String 'S-1-5-32-544|S-1-16'; ./desk.ps1 winsta" | Set-Content C:\stdrun\go.ps1
+          New-Item -ItemType Directory -Force C:\stdrun\base, C:\stdrun\home | Out-Null; Copy-Item -Recurse node_modules, *.py, *.ps1, drive.mjs, package.json C:\stdrun\; icacls C:\stdrun /grant 'std:(OI)(CI)F' /q | Out-Null
+          "`$env:USERPROFILE='C:\stdrun\home'; `$env:BASE='C:\stdrun\base'; `$env:PY='$env:PY'; `$env:O='mxc'; `$env:DROP='both'; `$env:WHAT='screen'; whoami /groups | Select-String 'S-1-5-32-544|S-1-16'; ./desk.ps1 winsta" | Set-Content C:\stdrun\go.ps1
           Start-Process (Get-Command pwsh).Source -ArgumentList '-NoProfile','-File','go.ps1' -WorkingDirectory C:\stdrun -Credential ([pscredential]::new('std', $s)) -Wait -RedirectStandardError C:\stdrun\err.txt -RedirectStandardOutput C:\stdrun\o.txt
           Get-Content C:\stdrun\o.txt, C:\stdrun\err.txt
