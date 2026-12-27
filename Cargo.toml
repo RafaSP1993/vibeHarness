@@ -19,4 +19,7 @@ rusqlite = { version = "0.44", features = ["bundled", "hooks"] }
 thiserror = "2"
 tempfile = "3"
 tokio = "1"
+sha2 = "0.11"
+url = "2"
+uuid = "1"
 store = { path = "crates/store" }
