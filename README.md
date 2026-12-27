@@ -1,3 +1,19 @@
 # vibeHarness
 
-Personal desktop app to work with several AI models. In development.
+Personal desktop app to work with several AI models. In development: see the [roadmap](docs/plan/roadmap.md).
+
+## Setup on Windows
+
+1. [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with "Desktop development with C++".
+2. [Rust](https://rustup.rs/) with the MSVC toolchain. The version is read from `rust-toolchain.toml`.
+3. [Node.js 24](https://nodejs.org/), for the UI.
+4. `cargo install cargo-llvm-cov cargo-deny --locked`
+
+## Check
+
+```sh
+cargo clippy --workspace --all-targets -- -D warnings
+cargo llvm-cov --workspace --fail-under-lines 80
+```
+
+Working rules are in [CLAUDE.md](CLAUDE.md).
