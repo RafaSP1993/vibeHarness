@@ -129,6 +129,8 @@ A new epoch starts when:
 | Minimum prefix | 512–4,096 tokens by model | 1,024 tokens on GPT-5.6 and later | 2,048–4,096 tokens by model |
 | Adapter work | Place breakpoints after layers 3, 5 and 6 | Keep the prefix byte-identical | Keep large shared content first |
 
+Mistral caches by itself, in blocks of 64 tokens, and needs no markers ([ADR-0003](../decisions/0003-mistral-api.md)).
+
 These values change often, so they live in the model registry, not in code. OpenAI-compatible servers, including Ollama, declare their own capabilities; assume no caching until tested.
 
 ## 9. Security

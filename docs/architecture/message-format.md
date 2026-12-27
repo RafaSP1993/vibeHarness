@@ -26,7 +26,7 @@
 
 Cells without a number are our working knowledge. Contract tests must confirm them.
 
-**API choice per provider:** Anthropic Messages; OpenAI Responses with `store: false`; Chat Completions for other compatible servers. For Gemini, Google recommends the Interactions API for new development [6], so we plan to use it with `store=false`. A prototype must first check two things: that stateless tool use works, and its caching, because Google documents implicit caching there through stored interactions [10]. `generateContent` remains supported and is the fallback.
+**API choice per provider:** Anthropic Messages; OpenAI Responses with `store: false`; Chat Completions for Mistral ([ADR-0003](../decisions/0003-mistral-api.md)) and for other compatible servers. For Gemini, Google recommends the Interactions API for new development [6], so we plan to use it with `store=false`. A prototype must first check two things: that stateless tool use works, and its caching, because Google documents implicit caching there through stored interactions [10]. `generateContent` remains supported and is the fallback.
 
 ## 3. Structure
 
