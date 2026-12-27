@@ -22,4 +22,5 @@ tokio = "1"
 sha2 = "0.11"
 url = "2"
 uuid = "1"
+domain = { path = "crates/domain" }
 store = { path = "crates/store" }

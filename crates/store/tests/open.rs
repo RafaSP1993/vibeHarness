@@ -60,7 +60,7 @@ fn rejects_newer_schema() {
         error,
         StoreError::SchemaTooNew {
             found: 999,
-            supported: 1
+            supported: 2
         }
     ));
     assert_eq!(fs::read(&path).unwrap(), before);
@@ -204,4 +204,34 @@ fn recovers_from_an_interrupted_first_start() {
     assert!(dir.path().join("crashed.db-journal").exists());
 
     open_and_close(&crashed).unwrap();
+}
+
+#[test]
+fn a_milestone_0_database_is_migrated() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("app.db");
+    let old = Connection::open(&path).unwrap();
+    old.execute_batch(include_str!("../src/migrations/001_init.sql"))
+        .unwrap();
+    old.pragma_update(None, "user_version", 1).unwrap();
+    drop(old);
+    save(&path, "v");
+
+    open_and_close(&path).unwrap();
+
+    assert_eq!(saved(&path), "v");
+    let connection = Connection::open(&path).unwrap();
+    let text = |sql: &str| -> String { connection.query_row(sql, [], |row| row.get(0)).unwrap() };
+    assert_eq!(text("SELECT name FROM projects"), "Personal");
+    assert!(
+        text("SELECT id FROM projects")
+            .parse::<domain::Id>()
+            .is_ok()
+    );
+    let tables =
+        "SELECT group_concat(name, ' ' ORDER BY name) FROM sqlite_schema WHERE type = 'table'";
+    assert_eq!(
+        text(tables),
+        "allowed_domains app_info approvals audit_log budgets projects spending tool_permissions"
+    );
 }

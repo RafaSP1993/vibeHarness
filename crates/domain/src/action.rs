@@ -1,9 +1,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use sha2::{Digest, Sha256};
-
-use crate::{Host, Id};
+use crate::{Host, Id, hash_fields};
 
 /// What a tool does outside the sandbox. The tool declares it in code, never the model.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,13 +44,7 @@ impl Action {
             effect.as_bytes(),
             host.as_bytes(),
         ];
-        let mut hasher = Sha256::new();
-        for field in fields {
-            // The length keeps neighboring fields apart.
-            hasher.update((field.len() as u64).to_be_bytes());
-            hasher.update(field);
-        }
-        ActionHash(hasher.finalize().into())
+        ActionHash(hash_fields(&fields))
     }
 }
 
@@ -84,6 +76,12 @@ impl FromStr for ActionHash {
             *byte = digit(pair[0])? << 4 | digit(pair[1])?;
         }
         Ok(Self(hash))
+    }
+}
+
+impl ActionHash {
+    pub fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
     }
 }
 

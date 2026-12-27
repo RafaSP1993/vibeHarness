@@ -1,5 +1,6 @@
 //! Local storage: SQLite with one writer and many readers.
 
+pub mod audit;
 mod error;
 mod open;
 mod queue;

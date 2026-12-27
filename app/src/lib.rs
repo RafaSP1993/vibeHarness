@@ -1,5 +1,6 @@
 //! The desktop app: windows, commands and their permissions.
 
+mod log;
 mod navigation;
 #[cfg(windows)]
 mod single_instance;
@@ -61,14 +62,21 @@ pub fn run() {
         if let RunEvent::Exit = event
             && let Some(database) = app.try_state::<Database>()
         {
-            let _ = block_on(async { tokio::time::timeout(CLOSE_LIMIT, database.close()).await });
+            let closed =
+                block_on(async { tokio::time::timeout(CLOSE_LIMIT, database.close()).await });
+            match closed {
+                Ok(()) => log::write(log::Level::Info, "app_ended", &[]),
+                Err(_) => log::write(log::Level::Error, "database_close_too_slow", &[]),
+            }
         }
     });
 }
 
 fn set_up(app: &App) -> tauri::Result<()> {
-    let path = app.path().app_local_data_dir()?.join("vibeharness.db");
-    app.manage(block_on(Database::open(&path)));
+    let folder = app.path().app_local_data_dir()?;
+    log::start(&folder.join("logs"));
+    log::write(log::Level::Info, "app_started", &[]);
+    app.manage(block_on(Database::open(&folder.join("vibeharness.db"))));
 
     // Nothing but the app is ever loaded: no other pages, windows or downloads.
     for window in &app.config().app.windows {
