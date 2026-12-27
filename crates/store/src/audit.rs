@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use domain::{ActionHash, hash_fields};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::StoreError;
+use crate::{Millis, StoreError};
 
 const FIRST_PREV_HASH: [u8; 32] = [0; 32];
 
@@ -150,7 +150,7 @@ impl Actor {
 }
 
 /// UTC milliseconds.
-fn now() -> i64 {
+pub(crate) fn now() -> Millis {
     let since_1970 = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
