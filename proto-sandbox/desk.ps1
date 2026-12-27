@@ -37,7 +37,7 @@ public static class D {
 }
 '@
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$logon = (whoami /groups | Select-String 'S-1-5-5-\d+-\d+').Matches.Value
+$logon = (whoami /logonid | Out-String).Trim()
 "set logon $logon"
 if ($env:DROP) { [D]::Off = @($logon, 'S-1-5-32-544') }
 [D]::Go($Mode, $sid, "`"$((Get-Command node).Source)`" drive.mjs $env:O screen")
