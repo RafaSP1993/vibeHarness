@@ -117,6 +117,8 @@ elif mode == 'screen':
     t = W.HANDLE(); a.OpenProcessToken(W.HANDLE(k.GetCurrentProcess()), 8, C.byref(t)); q = C.create_string_buffer(256); z = W.DWORD(); w = W.LPWSTR()
     if a.GetTokenInformation(t, 31, q, 256, C.byref(z)) and C.cast(q, C.POINTER(C.c_void_p))[0]:
         a.ConvertSidToStringSidW(C.c_void_p(C.cast(q, C.POINTER(C.c_void_p))[0]), C.byref(w)); print('package', w.value, flush=True)
+    q = C.create_string_buffer(8192)
+    if a.GetTokenInformation(t, 30, q, 8192, C.byref(z)): print('set capabilities', C.cast(q, C.POINTER(W.DWORD))[0], flush=True)
     print('desktop', name(u.GetProcessWindowStation()), name(u.GetThreadDesktop(k.GetCurrentThreadId())), flush=True)
     attempt('screenshot', shot); attempt('clipboard', clip); attempt('window titles', titles); attempt('key injection', keys)
     def back(acc):
