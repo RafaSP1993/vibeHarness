@@ -36,6 +36,9 @@ const show = (name, r) => console.log(`--- ${option} ${name}: exit ${r.exitCode}
 if (option === 'srt') process.chdir(import.meta.dirname);
 if (what === 'mem') { show('memory', await sandboxed(`"${py}" attack.py mem`, 60000)); process.exit(0); }
 let seen = 0; net.createServer((s) => s.end('PIPEDATA')).listen('\\\\.\\pipe\\vibeprobe'); spawnSync('powershell', ['-NoProfile', '-Command', 'Set-Clipboard INVENTED-CLIP']);
+if (what === 'mini') {
+  fs.writeFileSync(ws + '\\cfg.json', '{}'); const r = await sandboxed(`"${py}" -c "print(1+1)"`, 15000); console.log('RESULT', r.exitCode, r.stdout.trim(), r.stderr.slice(0, 110)); process.exit(0);
+}
 if (what === 'screen') {
   fs.writeFileSync(ws + '\\cfg.json', '{}');
   spawnSync(py, ['-c', 'import ctypes as c;c.windll.user32.keybd_event(0x87,0,2,0)']);

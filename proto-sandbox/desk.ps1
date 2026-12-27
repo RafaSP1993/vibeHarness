@@ -12,7 +12,7 @@ public static class D {
  [DllImport("user32")] static extern IntPtr GetProcessWindowStation();
  [DllImport("user32",CharSet=CharSet.Unicode)] static extern bool GetUserObjectInformationW(IntPtr h,int i,StringBuilder b,int n,IntPtr x);
  [DllImport("kernel32",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CreateProcessW(string a,StringBuilder c,IntPtr p,IntPtr t,bool inh,int f,IntPtr e,string d,ref SI s,out PI pi);
- [DllImport("kernel32")] static extern int WaitForSingleObject(IntPtr h,int ms); [DllImport("kernel32")] static extern IntPtr GetStdHandle(int n);
+ [DllImport("kernel32")] static extern bool TerminateProcess(IntPtr h,uint c); [DllImport("kernel32")] static extern int WaitForSingleObject(IntPtr h,int ms); [DllImport("kernel32")] static extern IntPtr GetStdHandle(int n);
  [DllImport("kernel32")] static extern bool SetHandleInformation(IntPtr h,int m,int f);
  [StructLayout(LayoutKind.Sequential)] struct SAA { public IntPtr sid; public uint at; }
  [DllImport("advapi32",SetLastError=true)] static extern bool OpenProcessToken(IntPtr p,uint a,out IntPtr t); [DllImport("kernel32")] static extern IntPtr GetCurrentProcess();
@@ -37,7 +37,7 @@ public static class D {
   var si=new SI(); si.cb=Marshal.SizeOf(si); si.d=st+"\\vibe"; si.f=0x100; si.i=GetStdHandle(-10); si.o=GetStdHandle(-11); si.e=GetStdHandle(-12);
   SetHandleInformation(si.o,1,1); SetHandleInformation(si.e,1,1); PI pi;
   if(!Launch(cmd,ref si,out pi)) return "process "+Marshal.GetLastWin32Error();
-  WaitForSingleObject(pi.h,200000); return "launched on "+si.d; }
+  if(WaitForSingleObject(pi.h,int.Parse(Environment.GetEnvironmentVariable("MAXMS")??"200000"))!=0){ TerminateProcess(pi.h,1); return "launched but hung"; } return "launched on "+si.d; }
 }
 '@
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
