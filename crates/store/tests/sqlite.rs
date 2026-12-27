@@ -7,3 +7,8 @@ fn bundled_sqlite_is_recent() {
         "SQLite {version} is too old"
     );
 }
+
+#[test]
+fn must_fail() {
+    assert_eq!(1, 2);
+}
