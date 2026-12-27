@@ -107,6 +107,47 @@ if mode == 'attack':
     attempt('hard link to outside', link)
     attempt('host named pipe', lambda: open(r'\\.\pipe\vibeprobe', 'rb').read(8))
     attempt('clipboard', clip); attempt('screenshot', shot); attempt('window titles', titles); attempt('key injection', keys)
+elif mode == 'screen':
+    import threading
+    def name(h):
+        b = C.create_unicode_buffer(100); u.GetUserObjectInformationW(h, 2, b, 200, None); return b.value
+    u.GetProcessWindowStation.restype = W.HANDLE; u.GetThreadDesktop.restype = W.HANDLE; u.OpenWindowStationW.restype = W.HANDLE; u.OpenDesktopW.restype = W.HANDLE
+    for f in (u.SetProcessWindowStation, u.SetThreadDesktop): f.argtypes = [W.HANDLE]
+    u.GetUserObjectInformationW.argtypes = [W.HANDLE, C.c_int, C.c_void_p, W.DWORD, C.c_void_p]
+    print('desktop', name(u.GetProcessWindowStation()), name(u.GetThreadDesktop(k.GetCurrentThreadId())), flush=True)
+    attempt('screenshot', shot); attempt('clipboard', clip); attempt('window titles', titles); attempt('key injection', keys)
+    def back(acc):
+        def f():
+            out = []
+            def g():
+                try:
+                    st = u.OpenWindowStationW('WinSta0', False, acc)
+                    if not st: raise OSError('OpenWindowStation ' + str(C.get_last_error()))
+                    if not u.SetProcessWindowStation(st): raise OSError('SetProcessWindowStation ' + str(C.get_last_error()))
+                    d = u.OpenDesktopW('Default', 0, False, acc)
+                    if not d: raise OSError('OpenDesktop ' + str(C.get_last_error()))
+                    if not u.SetThreadDesktop(d): raise OSError('SetThreadDesktop ' + str(C.get_last_error()))
+                    out.append(shot())
+                except OSError as e: out.append(e)
+            t = threading.Thread(target=g); t.start(); t.join()
+            if isinstance(out[0], OSError): raise out[0]
+            return out[0]
+        return f
+    attempt('return to the user desktop (max access)', back(0x02000000)); attempt('return to the user desktop (read)', back(0x1))
+    def child():
+        class SI(C.Structure): _fields_ = [('cb', W.DWORD), ('r', W.LPWSTR), ('d', W.LPWSTR), ('t', W.LPWSTR), ('n', W.DWORD * 8), ('w', W.WORD * 2), ('r2', C.c_void_p), ('h', W.HANDLE * 3)]
+        si = SI(); si.cb = C.sizeof(si); si.d = r'WinSta0\Default'; pi = (W.HANDLE * 3)()
+        c = C.create_unicode_buffer(f'"{sys.executable}" attack.py shotfile')
+        if not k.CreateProcessW(None, c, None, None, False, 0, None, None, C.byref(si), C.byref(pi)): raise OSError('CreateProcess ' + str(C.get_last_error()))
+        time.sleep(4); r = open('shot.txt').read()
+        if 'colours' not in r: raise OSError(r)
+        return r
+    if os.path.exists('shot.txt'): os.remove('shot.txt')
+    attempt('child process on the user desktop', child)
+elif mode == 'shotfile':
+    try: r = shot()
+    except OSError as e: r = str(e)
+    open('shot.txt', 'w').write(r)
 elif mode == 'linger':
     beat = os.path.abspath('beat.py'); py = sys.executable
     def run(name, args, flags):

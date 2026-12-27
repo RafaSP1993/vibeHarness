@@ -36,6 +36,13 @@ const show = (name, r) => console.log(`--- ${option} ${name}: exit ${r.exitCode}
 if (option === 'srt') process.chdir(import.meta.dirname);
 if (what === 'mem') { show('memory', await sandboxed(`"${py}" attack.py mem`, 60000)); process.exit(0); }
 let seen = 0; net.createServer((s) => s.end('PIPEDATA')).listen('\\\\.\\pipe\\vibeprobe'); spawnSync('powershell', ['-NoProfile', '-Command', 'Set-Clipboard INVENTED-CLIP']);
+if (what === 'screen') {
+  spawnSync(py, ['-c', 'import ctypes as c;c.windll.user32.keybd_event(0x87,0,2,0)']);
+  show('screen', await sandboxed(`"${py}" attack.py screen`, 60000));
+  console.log('host sees the injected key:', spawnSync(py, ['-c', 'import ctypes as c;print(bool(c.windll.user32.GetAsyncKeyState(0x87)&0x8000))']).stdout.toString().trim());
+  for (const c of ['git --version', 'node --version', 'cargo --version', 'powershell -NoProfile -Command "1+1"']) show('tool ' + c, await sandboxed(c, 30000));
+  process.exit(0);
+}
 const srv = net.createServer((s) => { seen++; s.end(); }).listen(0, '::'); await sleep(200);
 fs.writeFileSync(ws + '\\cfg.json', JSON.stringify({ outside, home, lan, port: srv.address().port, hostPid: process.pid }));
 process.env.PROBE_SECRET = 'INVENTED-ENV-SECRET';
