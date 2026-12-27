@@ -99,10 +99,11 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 | ID | Threat | Where | Risk | Control |
 |---|---|---|---|---|
 | E1 | The model uses a powerful tool that the user did not intend | B3 | H | Deny by default; permissions per project and per tool, checked in code |
-| E2 | Code escapes the sandbox | B3 | H | OS-level isolation, no network by default, no secrets, only the working folder mounted |
+| E2 | Code escapes the sandbox | B3 | H | Windows process container, no network by default, no secrets, only the working folder is writable, own desktop so that the screen cannot be read, memory and time limits; without all of these, commands do not run ([ADR-0001](../decisions/0001-windows-sandbox.md)) |
 | E3 | An approval is reused, forged by the main window or misleads the user | B1 | H | Only the protected window can approve. Each approval covers one exact action and expires; the UI shows the real arguments, not the model's description |
 | E4 | A factory node gains more power through another node | Core | M | Each node has its own permissions; artifacts are validated data and carry no permissions |
 | E5 | Model output runs as code in the UI, a shell or SQL | B1, B5 | H | Escape by context, parameterized SQL, argument lists instead of shell strings |
+| E6 | A command leaves a script, setting or Git hook in the working folder that runs later outside the sandbox | B3 | H | Changes to these files are shown to the user; the app never runs hooks from the folder outside the sandbox |
 
 ## 6. Approval rule
 
