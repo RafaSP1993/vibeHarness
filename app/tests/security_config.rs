@@ -45,3 +45,19 @@ fn main_window_can_only_read_the_status() {
         assert_eq!(main.get(wider), None, "{wider}");
     }
 }
+
+#[test]
+fn no_other_file_can_change_the_settings() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+    // Tauri merges files such as `tauri.windows.conf.json` over the main one.
+    let mut files: Vec<_> = fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.to_lowercase().starts_with("tauri"))
+        .collect();
+    files.sort();
+    assert_eq!(files, ["tauri.conf.json"]);
+
+    let manifest = fs::read_to_string(folder.join("Cargo.toml")).unwrap();
+    assert!(!manifest.contains("devtools"));
+}

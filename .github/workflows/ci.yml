@@ -29,12 +29,15 @@ jobs:
           tool: cargo-llvm-cov@0.9.4
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Delete the generated types, so that old ones do not stay
+        shell: bash
+        run: rm ui/src/app/generated/*.ts
       - run: cargo llvm-cov --workspace --locked --fail-under-lines 80
       - name: Check that the generated types are committed
         shell: bash
         run: |
           git add --intent-to-add ui/src/app/generated
-          git diff --exit-code ui/src/app/generated
+          git diff --exit-code -- ui/src/app/generated
 
   ui:
     runs-on: ubuntu-latest
