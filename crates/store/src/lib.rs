@@ -59,9 +59,12 @@ impl Store {
     }
 
     /// Finishes the pending jobs and closes the database. Call it before the app ends.
+    /// It waits for every running `write` and `read`, so drop those you no longer poll.
     pub async fn close(&self) {
-        self.readers.close().await;
-        self.writer.close().await;
+        self.readers.stop();
+        self.writer.stop();
+        self.readers.ended().await;
+        self.writer.ended().await;
     }
 }
 

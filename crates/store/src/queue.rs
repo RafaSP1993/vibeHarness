@@ -35,12 +35,16 @@ impl<J> Queue<J> {
         sender.send(job).await.map_err(|_| StoreError::Closed)
     }
 
-    /// Accepts no more jobs and waits until the workers finish the pending ones.
-    pub(crate) async fn close(&self) {
+    /// Accepts no more jobs. The workers finish the pending ones.
+    pub(crate) fn stop(&self) {
         self.jobs
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();
+    }
+
+    /// Waits until the workers have ended.
+    pub(crate) async fn ended(&self) {
         let mut ended = self.ended.clone();
         while ended.changed().await.is_ok() {}
     }

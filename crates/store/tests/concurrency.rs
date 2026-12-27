@@ -1,6 +1,7 @@
 use std::path::PathBuf;
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use rusqlite::Connection;
 use store::{Store, StoreError};
@@ -99,6 +100,25 @@ async fn lost_transaction_is_reported_to_every_job_in_it() {
 }
 
 #[tokio::test]
+async fn job_that_ignores_a_lost_transaction_saves_nothing() {
+    let (_dir, _, store) = new_store();
+    let write = store
+        .write(|c| {
+            insert(c, "before")?;
+            // Undoes the whole transaction, as SQLite does on some disk errors.
+            let sql = "INSERT OR ROLLBACK INTO app_info VALUES ('before', 'v')";
+            assert!(c.execute(sql, []).is_err());
+            let _ = insert(c, "after");
+            Ok(())
+        })
+        .await;
+    assert!(write.is_err());
+    assert!(store.read(list).await.unwrap().is_empty());
+    store.write(|c| insert(c, "next")).await.unwrap();
+    assert_eq!(store.read(list).await.unwrap(), ["next"]);
+}
+
+#[tokio::test]
 async fn panicking_job_does_not_stop_the_store() {
     let (_dir, _, store) = new_store();
     let write = store
@@ -124,9 +144,8 @@ async fn panicking_job_does_not_stop_the_store() {
 async fn readers_do_not_wait_for_a_slow_writer() {
     let (_dir, _, store) = new_store();
     let release = hold_writer(&store).await;
-    let start = Instant::now();
-    store.read(list).await.unwrap();
-    assert!(start.elapsed() < Duration::from_millis(100));
+    let read = tokio::time::timeout(Duration::from_secs(5), store.read(list));
+    read.await.expect("the read waited for the writer").unwrap();
     release.send(()).unwrap();
 }
 
@@ -165,11 +184,17 @@ async fn close_finishes_pending_writes() {
     let (_dir, path, store) = new_store();
     let release = hold_writer(&store).await;
     let mut writes = JoinSet::new();
+    let started = Arc::new(AtomicUsize::new(0));
     for n in 0..100 {
-        let store = store.clone();
-        writes.spawn(async move { store.write(move |c| insert(c, &n.to_string())).await });
+        let (store, started) = (store.clone(), started.clone());
+        writes.spawn(async move {
+            started.fetch_add(1, Ordering::Relaxed);
+            store.write(move |c| insert(c, &n.to_string())).await
+        });
     }
-    yield_now().await;
+    while started.load(Ordering::Relaxed) < 100 {
+        yield_now().await;
+    }
     release.send(()).unwrap();
     store.close().await;
 

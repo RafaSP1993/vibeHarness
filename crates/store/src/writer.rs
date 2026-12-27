@@ -1,4 +1,6 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{io, thread};
 
 use rusqlite::{Connection, ffi};
@@ -17,11 +19,12 @@ type Reply = Box<dyn FnOnce(rusqlite::Result<()>) + Send>;
 
 pub(crate) fn start(connection: Connection) -> io::Result<Queue<Job>> {
     let (queue, mut jobs, alive) = Queue::new();
+    let writer = Writer::new(connection).map_err(io::Error::other)?;
     thread::Builder::new()
         .name("store-writer".into())
         .spawn(move || {
-            run(&connection, &mut jobs);
-            drop(connection);
+            writer.run(&mut jobs);
+            drop(writer);
             drop(alive);
         })?;
     Ok(queue)
@@ -46,50 +49,70 @@ where
     (job, receiver)
 }
 
-fn run(connection: &Connection, jobs: &mut mpsc::Receiver<Job>) {
-    let mut batch = Vec::with_capacity(BATCH);
-    while jobs.blocking_recv_many(&mut batch, BATCH) > 0 {
-        let mut pending = batch.drain(..);
-        while pending.len() > 0 {
-            commit_together(connection, &mut pending);
-        }
-    }
+struct Writer {
+    connection: Connection,
+    may_commit: Arc<AtomicBool>,
 }
 
-/// Runs jobs in one transaction. Stops early if the transaction is lost.
-fn commit_together(connection: &Connection, jobs: &mut dyn Iterator<Item = Job>) {
-    let mut replies: Vec<Reply> = Vec::with_capacity(BATCH);
-    let result = match connection.execute_batch("BEGIN IMMEDIATE") {
-        Ok(()) => {
-            for job in jobs {
-                replies.push(job(Ok(connection)));
-                if connection.is_autocommit() {
-                    break;
-                }
+impl Writer {
+    fn new(mut connection: Connection) -> rusqlite::Result<Self> {
+        let may_commit = Arc::new(AtomicBool::new(false));
+        // If SQLite undoes the transaction inside a job, the rest of the job must not save itself.
+        let allowed = may_commit.clone();
+        connection.commit_hook(Some(move || !allowed.load(Ordering::Relaxed)))?;
+        Ok(Self {
+            connection,
+            may_commit,
+        })
+    }
+
+    fn run(&self, jobs: &mut mpsc::Receiver<Job>) {
+        let mut batch = Vec::with_capacity(BATCH);
+        while jobs.blocking_recv_many(&mut batch, BATCH) > 0 {
+            let mut pending = batch.drain(..);
+            while pending.len() > 0 {
+                self.commit_together(&mut pending);
             }
-            commit(connection)
         }
-        Err(error) => {
-            replies.extend(jobs.map(|job| job(Err(copy(&error)))));
-            Err(error)
-        }
-    };
-    for reply in replies {
-        reply(result.as_ref().copied().map_err(copy));
     }
-}
 
-fn commit(connection: &Connection) -> rusqlite::Result<()> {
-    if connection.is_autocommit() {
-        // SQLite undid the whole transaction, for example because the disk is full.
-        let code = ffi::Error::new(ffi::SQLITE_ABORT_ROLLBACK);
-        return Err(rusqlite::Error::SqliteFailure(code, None));
+    /// Runs jobs in one transaction. Stops early if the transaction is lost.
+    fn commit_together(&self, jobs: &mut dyn Iterator<Item = Job>) {
+        let mut replies: Vec<Reply> = Vec::with_capacity(BATCH);
+        let result = match self.connection.execute_batch("BEGIN IMMEDIATE") {
+            Ok(()) => {
+                for job in jobs {
+                    replies.push(job(Ok(&self.connection)));
+                    if self.connection.is_autocommit() {
+                        break;
+                    }
+                }
+                self.commit()
+            }
+            Err(error) => {
+                replies.extend(jobs.map(|job| job(Err(copy(&error)))));
+                Err(error)
+            }
+        };
+        for reply in replies {
+            reply(result.as_ref().copied().map_err(copy));
+        }
     }
-    let result = connection.execute_batch("COMMIT");
-    if result.is_err() {
-        roll_back(connection);
+
+    fn commit(&self) -> rusqlite::Result<()> {
+        if self.connection.is_autocommit() {
+            // SQLite undid the whole transaction, for example because the disk is full.
+            let code = ffi::Error::new(ffi::SQLITE_ABORT_ROLLBACK);
+            return Err(rusqlite::Error::SqliteFailure(code, None));
+        }
+        self.may_commit.store(true, Ordering::Relaxed);
+        let result = self.connection.execute_batch("COMMIT");
+        self.may_commit.store(false, Ordering::Relaxed);
+        if result.is_err() {
+            roll_back(&self.connection);
+        }
+        result
     }
-    result
 }
 
 fn in_savepoint<T>(

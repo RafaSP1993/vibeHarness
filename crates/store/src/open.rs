@@ -8,6 +8,7 @@ use crate::StoreError;
 
 /// `user_version` holds the number of migrations applied. Never edit a released one.
 /// Rebuilding a table with foreign keys on deletes its child rows: turn them off first.
+/// Do not use deferred foreign keys: one bad job would undo the others in its commit.
 const MIGRATIONS: &[&str] = &[include_str!("migrations/001_init.sql")];
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
