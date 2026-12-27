@@ -200,7 +200,7 @@ pub fn write(level: Level, event: &'static str, fields: &[(&'static str, Value)]
 ```rust
 pub enum Choice { AllowOnce, AllowDomain, Deny }
 impl Store {
-  pub async fn request_approval(&self, action: Action, now: Millis) -> Result<Approval, StoreError>;
+  pub async fn request_approval(&self, action: Action, labels: Labels, now: Millis) -> Result<Approval, StoreError>;
   pub async fn pending_approvals(&self, now: Millis) -> Result<Vec<Approval>, StoreError>;
   pub async fn decide_approval(&self, id: Id, hash: ActionHash, choice: Choice, now: Millis) -> Result<(), ApprovalError>;
   pub async fn consume_approval(&self, id: Id, action: &Action, now: Millis) -> Result<(), ApprovalError>;

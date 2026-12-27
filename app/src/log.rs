@@ -104,7 +104,8 @@ impl Log {
         if size > 0 && size + line.len() as u64 > self.limit {
             // Windows does not rename an open file.
             drop(file);
-            self.rotate()?;
+            // If it fails, the current file keeps growing and the old ones stay.
+            let _ = self.rotate();
             file = self.open()?;
         }
         file.write_all(line.as_bytes())
@@ -119,13 +120,16 @@ impl Log {
 
     /// Moves each file to the next number. The oldest one is lost.
     fn rotate(&self) -> io::Result<()> {
-        for number in (0..FILES - 1).rev() {
+        // The current file goes first: if another program blocks it, the others do not move.
+        let moving = self.folder.join("app.0.log");
+        fs::rename(self.path(0), &moving)?;
+        for number in (1..FILES - 1).rev() {
             match fs::rename(self.path(number), self.path(number + 1)) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
                 _ => {}
             }
         }
-        Ok(())
+        fs::rename(moving, self.path(1))
     }
 
     fn path(&self, number: usize) -> PathBuf {
@@ -183,6 +187,27 @@ mod tests {
         .collect();
         let expected: String = (150..200).map(|number| format!("{number:099}\n")).collect();
         assert_eq!(kept, expected);
+    }
+
+    #[test]
+    fn a_blocked_rotation_loses_nothing() {
+        let dir = tempdir().unwrap();
+        let mut log = Log::new(dir.path().into(), 10);
+        for line in ["first....\n", "second...\n"] {
+            log.append(line).unwrap();
+        }
+        // A folder with files in the way blocks the first step, as an open file does on Windows.
+        fs::create_dir_all(dir.path().join("app.0.log/blocked")).unwrap();
+        for line in ["third....\n", "fourth...\n", "fifth....\n"] {
+            log.append(line).unwrap();
+        }
+
+        let read = |name| fs::read_to_string(dir.path().join(name)).unwrap();
+        assert_eq!(read("app.1.log"), "first....\n");
+        assert_eq!(
+            read("app.log"),
+            "second...\nthird....\nfourth...\nfifth....\n"
+        );
     }
 
     // One test, because the log is shared by the whole process.

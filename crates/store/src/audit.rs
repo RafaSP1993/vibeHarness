@@ -41,16 +41,16 @@ pub enum Integrity {
 /// Adds an entry. Call it in the same `Store::write` as the change it records.
 pub fn append(connection: &Connection, entry: &Entry) -> Result<(), StoreError> {
     let last = "SELECT seq, hash FROM audit_log ORDER BY seq DESC LIMIT 1";
-    let (last_seq, prev_hash) = connection
+    let (last_seq, prev_hash): (i64, Vec<u8>) = connection
         .query_row(last, [], |row| Ok((row.get(0)?, row.get(1)?)))
         .optional()?
         .unwrap_or((0, FIRST_PREV_HASH.to_vec()));
     let row = Row {
-        seq: last_seq + 1,
+        seq: last_seq.saturating_add(1),
         time: now(),
         actor: entry.actor.as_str().into(),
         action: entry.action.into(),
-        object_id: entry.object_id.clone(),
+        object_id: entry.object_id.clone().map(String::into_bytes),
         args_hash: entry.args_hash.map(|hash| hash.as_bytes().to_vec()),
         prev_hash,
     };
@@ -61,9 +61,9 @@ pub fn append(connection: &Connection, entry: &Entry) -> Result<(), StoreError> 
         params![
             row.seq,
             row.time,
-            row.actor,
-            row.action,
-            row.object_id,
+            entry.actor.as_str(),
+            entry.action,
+            entry.object_id,
             row.args_hash,
             row.prev_hash,
             row.hash(),
@@ -82,12 +82,19 @@ pub fn verify(connection: &Connection) -> Result<Integrity, StoreError> {
     let mut entries = 0;
     let mut last_hash = FIRST_PREV_HASH.to_vec();
     while let Some(columns) = rows.next()? {
+        // As bytes, because a changed text may not be valid UTF-8.
+        let bytes =
+            |index| -> rusqlite::Result<Vec<u8>> { Ok(columns.get_ref(index)?.as_bytes()?.into()) };
         let row = Row {
             seq: columns.get(0)?,
             time: columns.get(1)?,
-            actor: columns.get(2)?,
-            action: columns.get(3)?,
-            object_id: columns.get(4)?,
+            actor: bytes(2)?,
+            action: bytes(3)?,
+            object_id: columns
+                .get_ref(4)?
+                .as_bytes_or_null()
+                .map_err(rusqlite::Error::from)?
+                .map(Into::into),
             args_hash: columns.get(5)?,
             prev_hash: columns.get(6)?,
         };
@@ -105,9 +112,9 @@ pub fn verify(connection: &Connection) -> Result<Integrity, StoreError> {
 struct Row {
     seq: i64,
     time: i64,
-    actor: String,
-    action: String,
-    object_id: Option<String>,
+    actor: Vec<u8>,
+    action: Vec<u8>,
+    object_id: Option<Vec<u8>>,
     args_hash: Option<Vec<u8>>,
     prev_hash: Vec<u8>,
 }
@@ -123,10 +130,10 @@ impl Row {
             &self.prev_hash,
             &self.seq.to_be_bytes(),
             &self.time.to_be_bytes(),
-            self.actor.as_bytes(),
-            self.action.as_bytes(),
+            &self.actor,
+            &self.action,
             &present,
-            self.object_id.as_deref().unwrap_or_default().as_bytes(),
+            self.object_id.as_deref().unwrap_or_default(),
             self.args_hash.as_deref().unwrap_or_default(),
         ])
     }
