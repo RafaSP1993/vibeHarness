@@ -14,7 +14,7 @@
 
 ## Global Constraints
 
-- Code, comments, tests and docs in English. Documentation concise.
+- Code, comments, tests and docs in English. Code comments brief.
 - Coverage at least 80% of lines in Rust and in the UI; CI fails below it.
 - Target: Windows x64. Installer for the current user, no administrator rights.
 - SQLite 3.51.3 or later, bundled. `journal_mode=WAL`, `synchronous=FULL`, `foreign_keys=ON`, `secure_delete=ON`, `busy_timeout=5000`. Tables are `STRICT`.

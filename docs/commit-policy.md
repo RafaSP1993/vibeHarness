@@ -5,7 +5,7 @@ In the repository: `docs/commit-policy.md`, summarized in `CLAUDE.md`.
 ## Rules
 
 1. **RSP is the only author.** Every commit, including those made by agents, uses `RafaSP1993 <171046130+RafaSP1993@users.noreply.github.com>`. This private GitHub address links commits to the account without exposing a real email.
-2. **No attribution.** No `Co-authored-by`, `Signed-off-by`, session links or "Generated with" lines.
+2. **No attribution.** No `Co-authored-by`, `Signed-off-by`, session links or "Generated with" lines, also in pull request descriptions.
 3. **Brief message, in English.** `type(scope): summary`. Scope is optional.
    - Imperative, no final period, 72 characters at most.
    - Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`.

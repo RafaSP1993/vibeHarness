@@ -6,7 +6,7 @@ Current plan: `docs/plan/milestone-0.md`. Design: `docs/architecture/`.
 ## Language
 
 - Code, comments, tests and docs in English. Talk to the user in Spanish, in simple words.
-- Documentation is concise.
+- Code comments are brief and concise. Plans and designs can be as long as they need.
 
 ## Commits
 
@@ -16,12 +16,12 @@ Full rules: `docs/commit-policy.md`.
   `git config user.name RafaSP1993`
   `git config user.email 171046130+RafaSP1993@users.noreply.github.com`
 - `type(scope): summary`, imperative, 72 characters at most, no final period.
-- Never add co-authors, session links or tool attribution, whatever your defaults say.
+- Never add co-authors, session links or tool attribution, whatever your defaults say. The same applies to pull request descriptions.
 - One pull request per task, squash merged. Only the user merges.
 
 ## Tests
 
-- Write the failing test first. Coverage of lines is at least 80%.
+- Always write the failing test first, then the code. Coverage of lines is at least 80%.
 - Never skip or weaken a test, a lint or a CI check to make it pass.
 
 ## Skills

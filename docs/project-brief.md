@@ -6,8 +6,8 @@
 ## 1. Working rules
 
 - **Language:** code, comments, tests and docs are in **English**. Use **Spanish** only when addressing the user.
-- **Documentation:** concise and brief.
-- **Testing:** cover the essentials, with **80% coverage**.
+- **Code comments:** brief and concise. Other documents can be as long as they need.
+- **Testing:** write the test first, then the code. At least **80% coverage**.
 - **Architecture goals:** robust, secure, and able to get the most out of each model.
 
 ## 2. Product
