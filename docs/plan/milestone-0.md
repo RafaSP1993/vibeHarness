@@ -39,7 +39,6 @@
 Cargo.toml                 workspace, shared versions and lints
 rust-toolchain.toml        exact Rust version, same in CI
 deny.toml                  licenses, sources, known vulnerabilities
-CLAUDE.md                  working rules for agents, under 90 lines
 crates/store/src/
   lib.rs                   public interface
   open.rs                  open, settings, migrations, checks
@@ -59,7 +58,7 @@ docs/                      specs, plan, decisions/
 
 ### Task 1: Repository and CI
 
-**Files:** Create `Cargo.toml`, `deny.toml`, `CLAUDE.md`, `README.md`, `.gitignore`, `.github/workflows/ci.yml`, `docs/` (copy of the design documents and `commit-policy.md`), `scripts/check-commits.sh` (from `plan/scripts/`), `crates/store/{Cargo.toml,src/lib.rs}`.
+**Files:** Create `Cargo.toml`, `deny.toml`, `README.md`, `.gitignore`, `.github/workflows/ci.yml`, `docs/` (copy of the design documents and `commit-policy.md`), `scripts/check-commits.sh` (from `plan/scripts/`), `crates/store/{Cargo.toml,src/lib.rs}`.
 
 **Produces:** the workspace and a CI every later task must pass.
 
@@ -73,7 +72,7 @@ docs/                      specs, plan, decisions/
 | `commits` | `ubuntu-latest` | `scripts/check-commits.sh "$BASE_SHA..$HEAD_SHA"` with `fetch-depth: 0`, and the same subject rules for the pull request title, passed as an environment variable and never inserted into the script |
 | `supply-chain` | `ubuntu-latest` | `cargo deny check`, `cargo audit`, secret scan with gitleaks |
 
-- [ ] **Step 3:** Write `CLAUDE.md` (language, commit rules, tests first, coverage, security rules, commands to run) and a `README.md` with setup on Windows: Rust MSVC, Microsoft C++ Build Tools, Node 24.
+- [ ] **Step 3:** Write a `README.md` with setup on Windows: Rust MSVC, Microsoft C++ Build Tools, Node 24.
 - [ ] **Step 4:** On a temporary branch, add a failing test and check that `rust` fails. Do the same with a commit that has a co-author line and check that `commits` fails. Remove the branch.
 - [ ] **Step 5:** GitHub settings: squash merging only, with the pull request title as message. After the first merge, check the author and the Contributors page.
 - [ ] **Step 6:** All jobs pass. Commit: `chore: set up workspace and CI`.

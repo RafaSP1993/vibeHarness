@@ -16,4 +16,4 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo llvm-cov --workspace --fail-under-lines 80
 ```
 
-Working rules are in [CLAUDE.md](CLAUDE.md).
+Commit rules: [commit-policy.md](docs/commit-policy.md).

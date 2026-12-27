@@ -1,6 +1,6 @@
 # Commit policy
 
-In the repository: `docs/commit-policy.md`, summarized in `CLAUDE.md`.
+Applies to every commit and pull request.
 
 ## Rules
 
