@@ -246,16 +246,16 @@ impl Store {
 
 **Starting limits:** 1 USD and 25 calls per turn, 5 USD per day. The user can change them. Limits per node and run arrive with the factory (milestone 9).
 
-- [ ] **Step 1: Failing tests:**
-  - `a_loop_is_stopped`: reserve and settle calls at zero cost → number 26 of a turn fails with `Exceeded { scope: Turn, .. }`.
+- [x] **Step 1: Failing tests:**
+  - `a_loop_is_stopped`: reserve and settle calls at zero cost → number 26 of a turn fails with `Exceeded { scope: TurnCalls, .. }`.
   - `calls_at_the_same_time_cannot_pass_the_limit`: 50 tasks reserve 1 USD each in different turns, with 5 USD per day → exactly 5 succeed.
   - `a_smaller_real_cost_frees_the_rest`: reserve 1 USD, settle 0.10 USD → 4.90 USD left.
   - `a_larger_real_cost_counts_in_full`.
   - `a_reservation_survives_a_crash`: reserve, open the database again → it still counts at its highest cost.
   - `the_day_is_the_local_one`: spending of another local day does not count.
   - `sums_cannot_overflow`: `Micros::MAX` is refused, without panic.
-- [ ] **Step 2:** Run them → FAIL. **Step 3:** Implement: the check and the insertion go in one `Store::write`; changes of limits go to the audit log.
-- [ ] **Step 4:** Tests → PASS. Commit `feat(store): add spending limits`.
+- [x] **Step 2:** Run them → FAIL. **Step 3:** Implement: the check and the insertion go in one `Store::write`; changes of limits go to the audit log.
+- [x] **Step 4:** Tests → PASS. Commit `feat(store): add spending limits`.
 
 ### Task 5: API keys
 

@@ -2,6 +2,7 @@
 
 mod approvals;
 pub mod audit;
+mod budgets;
 mod domains;
 mod error;
 mod open;
@@ -15,6 +16,7 @@ use std::sync::Arc;
 use rusqlite::Connection;
 
 pub use approvals::{Approval, ApprovalError, Choice};
+pub use budgets::{BudgetError, Limits, Reservation, Scope};
 pub use error::StoreError;
 use queue::Queue;
 

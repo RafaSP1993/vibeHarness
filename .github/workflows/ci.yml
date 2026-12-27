@@ -21,6 +21,8 @@ jobs:
   rust:
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      TZ: EST5EDT # Not UTC, to test what depends on the local day.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
