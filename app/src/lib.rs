@@ -6,11 +6,16 @@ mod single_instance;
 mod status;
 
 use std::error::Error;
+#[cfg(windows)]
+use std::sync::Arc;
 use std::time::Duration;
 
 use tauri::async_runtime::block_on;
 use tauri::webview::NewWindowResponse;
 use tauri::{App, Manager, RunEvent, WebviewWindowBuilder};
+
+#[cfg(windows)]
+use tokio::sync::Notify;
 
 use status::Database;
 
@@ -29,6 +34,10 @@ pub fn run() {
             Err(error) => stop(&error),
         }
     };
+    #[cfg(windows)]
+    let closing = Arc::new(Notify::new());
+    #[cfg(windows)]
+    let listener_closing = closing.clone();
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![status::app_status])
         .setup(move |app| {
@@ -36,13 +45,19 @@ pub fn run() {
             #[cfg(windows)]
             {
                 let app = app.handle().clone();
-                tauri::async_runtime::spawn(first.listen(move || show_main_window(&app)));
+                tauri::async_runtime::spawn(
+                    first.listen(listener_closing, move || show_main_window(&app)),
+                );
             }
             Ok(())
         })
         .build(context)
         .unwrap_or_else(|error| stop(&error));
-    app.run(|app, event| {
+    app.run(move |app, event| {
+        #[cfg(windows)]
+        if let RunEvent::Exit = event {
+            closing.notify_one();
+        }
         if let RunEvent::Exit = event
             && let Some(database) = app.try_state::<Database>()
         {

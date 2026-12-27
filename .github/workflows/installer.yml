@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - .github/workflows/installer.yml
+      - app/src/lib.rs
+      - app/src/single_instance.rs
       - app/tauri.conf.json
       - scripts/test-installer.ps1
 
