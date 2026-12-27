@@ -6,6 +6,12 @@ use std::time::Duration;
 use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeServer, ServerOptions};
 use tokio::time::sleep;
 
+/// Time that a new copy waits for a busy one: two seconds in total.
+const ATTEMPTS: u32 = 20;
+const PAUSE: Duration = Duration::from_millis(100);
+
+// Windows error codes.
+const NOT_FOUND: i32 = 2;
 const ACCESS_DENIED: i32 = 5;
 const PIPE_BUSY: i32 = 231;
 const CLOSED_BY_CLIENT: i32 = 232;
@@ -21,20 +27,50 @@ pub(crate) fn pipe_name(identifier: &str) -> String {
 
 /// Returns `None` when another copy runs, after asking it to show its window.
 pub(crate) async fn claim(name: &str) -> io::Result<Option<Listener>> {
-    todo!("{name}")
+    for _ in 0..ATTEMPTS {
+        let server = ServerOptions::new()
+            .first_pipe_instance(true)
+            .max_instances(1)
+            .access_outbound(false)
+            .create(name);
+        match server {
+            Ok(server) => return Ok(Some(Listener(server))),
+            Err(error) if is(&error, &[ACCESS_DENIED, PIPE_BUSY]) => {}
+            Err(error) => return Err(error),
+        }
+        match ClientOptions::new().read(false).open(name) {
+            Ok(_) => return Ok(None),
+            // The other copy is with another request, or has just ended.
+            Err(error) if is(&error, &[PIPE_BUSY, NOT_FOUND]) => sleep(PAUSE).await,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(None)
 }
 
 impl Listener {
     /// Calls `show` each time another copy starts.
     pub(crate) async fn listen(self, show: impl Fn()) {
-        show();
+        loop {
+            match self.0.connect().await {
+                Ok(()) => show(),
+                Err(error) if is(&error, &[CLOSED_BY_CLIENT]) => show(),
+                Err(_) => sleep(PAUSE).await,
+            }
+            // Leaves the pipe free for the next copy. It fails if the client has already left.
+            let _ = self.0.disconnect();
+        }
     }
+}
+
+fn is(error: &io::Error, codes: &[i32]) -> bool {
+    error
+        .raw_os_error()
+        .is_some_and(|code| codes.contains(&code))
 }
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use tokio::sync::mpsc::unbounded_channel;
     use tokio::time::timeout;
 
