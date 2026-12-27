@@ -9,6 +9,7 @@ describe('CoreService', () => {
   it.each<[string, object, (core: CoreService) => Promise<unknown>]>([
     ['app_status', {}, (core) => core.appStatus()],
     ['protected_open', { section: 'keys' }, (core) => core.openProtected('keys')],
+    ['link_open', { url: 'https://example.com/' }, (core) => core.openLink('https://example.com/')],
     ['approvals_list', {}, (core) => core.approvals()],
     [
       'approvals_decide',

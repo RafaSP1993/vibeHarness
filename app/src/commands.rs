@@ -2,6 +2,7 @@
 pub(crate) const COMMANDS: &[&str] = &[
     "app_status",
     "protected_open",
+    "link_open",
     "approvals_list",
     "approvals_decide",
     "provider_keys_list",

@@ -4,6 +4,7 @@
 mod commands;
 #[cfg(any(feature = "demo", test))]
 mod demo;
+mod links;
 mod log;
 mod navigation;
 mod protected;
@@ -26,6 +27,7 @@ use tauri::{App, AppHandle, Builder, Context, Manager, RunEvent, Runtime};
 #[cfg(windows)]
 use tokio::sync::Notify;
 
+use links::Asking;
 use protected::Keys;
 use status::Database;
 use windows::Profiles;
@@ -90,6 +92,7 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder.invoke_handler(tauri::generate_handler![
         status::app_status,
         windows::protected_open,
+        links::link_open,
         protected::approvals_list,
         protected::approvals_decide,
         protected::provider_keys_list,
@@ -121,6 +124,7 @@ fn set_up(app: &App) -> tauri::Result<()> {
 fn prepare<R: Runtime>(app: &AppHandle<R>, folder: &Path) -> tauri::Result<()> {
     app.manage(block_on(Database::open(&folder.join("vibeharness.db"))));
     app.manage(Keys::new());
+    app.manage(Asking::default());
     app.manage(Profiles::new(folder.join("protected")));
     windows::open_main(app)
 }

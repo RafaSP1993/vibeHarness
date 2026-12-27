@@ -18,6 +18,8 @@ tokio = { workspace = true, features = ["time"] }
 ts-rs = "12"
 
 [target.'cfg(windows)'.dependencies]
+# Opens links. With this feature it calls Windows directly, without a command line.
+open = { version = "5.4", features = ["shellexecute-on-windows"] }
 # Shows an error when there is no window to show it in.
 rfd = { version = "0.18", default-features = false }
 tokio = { workspace = true, features = ["macros", "net", "sync"] }

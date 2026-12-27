@@ -1,0 +1,100 @@
+@for (piece of pieces(); track $index) {
+  @switch (piece.kind) {
+    @case ('text') {
+      <span [textContent]="piece.text"></span>
+    }
+    @case ('code') {
+      <code class="text-break" [textContent]="piece.text"></code>
+    }
+    @case ('codeblock') {
+      <pre
+        class="p-3 bg-body-tertiary"
+      ><code class="text-body" [textContent]="piece.text"></code></pre>
+    }
+    @case ('break') {
+      <br />
+    }
+    @case ('rule') {
+      <hr />
+    }
+    @case ('plain') {
+      <app-pieces [pieces]="piece.pieces" (opened)="opened.emit($event)" />
+    }
+    @case ('paragraph') {
+      <p><app-pieces [pieces]="piece.pieces" (opened)="opened.emit($event)" /></p>
+    }
+    @case ('strong') {
+      <strong><app-pieces [pieces]="piece.pieces" (opened)="opened.emit($event)" /></strong>
+    }
+    @case ('em') {
+      <em><app-pieces [pieces]="piece.pieces" (opened)="opened.emit($event)" /></em>
+    }
+    @case ('del') {
+      <del><app-pieces [pieces]="piece.pieces" (opened)="opened.emit($event)" /></del>
+    }
+    @case ('quote') {
+      <blockquote class="border-start border-3 ps-3">
+        <app-pieces [pieces]="piece.pieces" (opened)="opened.emit($event)" />
+      </blockquote>
+    }
+    @case ('heading') {
+      <div
+        role="heading"
+        class="fw-bold mb-2"
+        [class.fs-4]="piece.level === 3"
+        [class.fs-5]="piece.level === 4"
+        [attr.aria-level]="piece.level"
+      >
+        <app-pieces [pieces]="piece.pieces" (opened)="opened.emit($event)" />
+      </div>
+    }
+    @case ('link') {
+      <!-- `bdi` keeps the direction of the text away from the host. -->
+      <button
+        type="button"
+        class="btn btn-link d-inline p-0 align-baseline text-start text-break"
+        (click)="opened.emit(piece.url)"
+      >
+        <bdi><app-pieces [pieces]="piece.pieces" (opened)="opened.emit($event)" /></bdi
+        ><span [textContent]="' (' + piece.host + ')'"></span>
+      </button>
+    }
+    @case ('list') {
+      @if (piece.start === null) {
+        <ul>
+          @for (item of piece.items; track $index) {
+            <li><app-pieces [pieces]="item" (opened)="opened.emit($event)" /></li>
+          }
+        </ul>
+      } @else {
+        <ol [start]="piece.start">
+          @for (item of piece.items; track $index) {
+            <li><app-pieces [pieces]="item" (opened)="opened.emit($event)" /></li>
+          }
+        </ol>
+      }
+    }
+    @case ('table') {
+      <div class="table-responsive">
+        <table class="table table-sm w-auto">
+          <thead>
+            <tr>
+              @for (cell of piece.header; track $index) {
+                <th><app-pieces [pieces]="cell" (opened)="opened.emit($event)" /></th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of piece.rows; track $index) {
+              <tr>
+                @for (cell of row; track $index) {
+                  <td><app-pieces [pieces]="cell" (opened)="opened.emit($event)" /></td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+}
