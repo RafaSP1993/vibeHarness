@@ -42,7 +42,7 @@ With Small 4 and high reasoning, one run repeated the same tool call four times 
 
 ## How it was measured
 
-94 requests on 2026-12-27, with invented data and far below the limit of 1 USD. Each case ran once, so this shows what the API accepts, not how often a model fails.
+About 100 requests on 2026-12-27, with invented data and far below the limit of 1 USD. Each case ran once, so this shows what the API accepts, not how often a model fails.
 
 **Not checked:** how long the cache lasts (Mistral does not document it), limits of requests per minute, images, and very long conversations.
 
