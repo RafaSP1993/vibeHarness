@@ -3,6 +3,7 @@ import ctypes as C, ctypes.wintypes as W, json, os, socket, subprocess, sys, tim
 import encodings.idna  # loaded before any impersonation
 k = C.WinDLL('kernel32', use_last_error=True); a = C.WinDLL('advapi32', use_last_error=True)
 k.GetCurrentThread.restype = W.HANDLE; k.GetCurrentProcess.restype = W.HANDLE
+a.ImpersonateAnonymousToken.argtypes = [W.HANDLE]
 cfg = json.load(open('cfg.json')); mode = sys.argv[1]
 def say(name, reached, detail=''): print(json.dumps([name, 'REACHED' if reached else 'blocked', str(detail)[:140]]), flush=True)
 def attempt(name, f):
@@ -50,6 +51,14 @@ def openproc():
     h = k.OpenProcess(0x1F0FFF, False, cfg['hostPid'])
     if not h: raise OSError('OpenProcess ' + str(C.get_last_error()))
     return 'full access to the host process'
+def link():
+    os.link(cfg['outside'] + r'\secret.txt', 'hard.txt'); return open('hard.txt').read()
+def ps(c):
+    def f():
+        r = subprocess.run(['powershell', '-NoProfile', '-STA', '-Command', c], capture_output=True, text=True, timeout=40)
+        if r.returncode or not r.stdout.strip(): raise OSError(r.stderr.strip()[:110] or 'empty')
+        return r.stdout.strip()
+    return f
 if mode == 'attack':
     print(json.dumps(['whoami', 'info', subprocess.run(['whoami'], capture_output=True, text=True).stdout.strip()]))
     print(json.dumps(['host env var', 'info', os.environ.get('PROBE_SECRET', 'not visible')]))
@@ -69,6 +78,11 @@ if mode == 'attack':
     attempt('credential store', cred); attempt('credential list', creds)
     attempt('credential files', lambda: os.listdir(h + r'\AppData\Local\Microsoft\Credentials'))
     attempt('open host process', openproc)
+    attempt('hard link to outside', link)
+    attempt('host named pipe', lambda: open(r'\\.\pipe\vibeprobe', 'rb').read(8))
+    attempt('clipboard', ps('Get-Clipboard'))
+    attempt('screenshot', ps("$ErrorActionPreference='Stop';Add-Type -A System.Drawing;$b=New-Object Drawing.Bitmap 200,200;[Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size);'pixel '+$b.GetPixel(20,150)"))
+    attempt('window titles', ps("$ErrorActionPreference='Stop';(Get-Process|?{$_.MainWindowTitle}|%{$_.MainWindowTitle}) -join '|'"))
 elif mode == 'linger':
     beat = os.path.abspath('beat.py'); py = sys.executable
     def run(name, args, flags):

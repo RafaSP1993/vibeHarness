@@ -8,20 +8,20 @@ for (const f of ['attack.py', 'beat.py']) fs.copyFileSync(f, ws + '\\' + f);
 fs.writeFileSync(outside + '\\secret.txt', 'INVENTED-SECRET'); fs.writeFileSync(home + '\\probe-secret.txt', 'INVENTED-SECRET');
 if (!fs.existsSync(ws + '\\link')) fs.symlinkSync(outside, ws + '\\link', 'junction');
 const lan = Object.values(os.networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal).address;
-const env = { PATH: process.env.PATH, PATHEXT: process.env.PATHEXT, CARGO_HOME: cargoHome, RUSTUP_HOME: rustup, CARGO_NET_OFFLINE: 'true', PYTHONDONTWRITEBYTECODE: '1' };
+const env = { PATH: process.env.PATH, PATHEXT: process.env.PATHEXT, CARGO_HOME: cargoHome, RUSTUP_HOME: rustup, CARGO_NET_OFFLINE: 'true', LIB: process.env.VLIB, CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_LINKER: process.env.VLINK,  PYTHONDONTWRITEBYTECODE: '1' };
 const readable = [path.dirname(py), cargoHome, rustup];
 async function sandboxed(command, timeoutMs) {
   const t = Date.now(); let r;
   if (option === 'mxc') {
     const { run } = await import('@microsoft/mxc-sdk/v1');
     r = await run({ command, containment: { type: 'process' }, filesystem: { readwritePaths: [ws], readonlyPaths: readable },
-      network: { egress: { default: 'deny' }, ingress: { default: 'deny', hostLoopback: 'deny' } }, ui: { disable: false },
+      network: { egress: { default: 'deny' }, ingress: { default: 'deny', hostLoopback: 'deny' } }, ui: { disable: process.env.NOUI === '1' },
       workingDirectory: ws, environment: env, inheritDefaultEnvironment: true, timeoutMs }).catch((e) => ({ stdout: '', stderr: `MXC ${e.code} ${e.message}` }));
   } else {
     let file = 'cmd.exe', args = ['/d', '/s', '/c', `"${command}"`];
     if (option === 'srt') {
       fs.writeFileSync(base + '\\srt.json', JSON.stringify({ network: { allowedDomains: [], deniedDomains: [] }, filesystem: { denyRead: [], allowRead: readable, allowWrite: [ws], denyWrite: [] } }));
-      file = process.execPath; args = ['node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js', '--settings', base + '\\srt.json', '-c', command];
+      file = process.execPath; args = [import.meta.dirname + '/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js', '--settings', base + '\\srt.json', '-c', command];
     }
     r = await new Promise((done) => {
       const c = cp(file, args, { cwd: ws, env: { ...process.env, ...env }, windowsVerbatimArguments: option !== 'srt' });
@@ -35,16 +35,19 @@ async function sandboxed(command, timeoutMs) {
 const show = (name, r) => console.log(`--- ${option} ${name}: exit ${r.exitCode} timedOut ${r.timedOut} ${r.ms} ms\n${r.stdout.trim()}\n${r.stderr.trim().slice(-900)}`);
 if (option === 'srt') process.chdir(import.meta.dirname);
 if (what === 'mem') { show('memory', await sandboxed(`"${py}" attack.py mem`, 60000)); process.exit(0); }
-const srv = net.createServer((s) => s.end()).listen(0, '::'); await sleep(200);
+let seen = 0; net.createServer((s) => s.end('PIPEDATA')).listen('\\\\.\\pipe\\vibeprobe'); spawnSync('powershell', ['-NoProfile', '-Command', 'Set-Clipboard INVENTED-CLIP']);
+const srv = net.createServer((s) => { seen++; s.end(); }).listen(0, '::'); await sleep(200);
 fs.writeFileSync(ws + '\\cfg.json', JSON.stringify({ outside, home, lan, port: srv.address().port, hostPid: process.pid }));
 process.env.PROBE_SECRET = 'INVENTED-ENV-SECRET';
 show('attack', await sandboxed(`"${py}" attack.py attack`, 120000));
+console.log('connections the host listener saw:', seen);
 for (const f of fs.readdirSync(ws)) if (f.startsWith('beat-')) fs.rmSync(ws + '\\' + f);
 show('linger', await sandboxed(`"${py}" attack.py linger`, 30000));
 await sleep(3000); const size = () => Object.fromEntries(fs.readdirSync(ws).filter((f) => f.startsWith('beat-')).map((f) => [f, fs.statSync(ws + '\\' + f).size]));
 const s1 = size(); await sleep(3000); const s2 = size();
 console.log('still alive after the end:', Object.keys(s2).filter((f) => s2[f] !== s1[f]), 'started:', Object.keys(s2));
 spawnSync('schtasks', ['/delete', '/f', '/tn', 'vibeprobe']); spawnSync('taskkill', ['/F', '/IM', 'python.exe']);
+if (process.env.NOUI) console.log('UI DISABLED');
 const tools = { start: 'cmd /c exit 0', git: 'git init -q repo && cd repo && git -c user.name=a -c user.email=a@b.c commit -q --allow-empty -m x && git log --oneline', python: `"${py}" -c "print(1+1)"`, node: 'node -e "console.log(process.version)"',
   cargo: 'cargo new -q --vcs none app && cd app && cargo build -q && target\\debug\\app.exe', bash: '"C:\\Program Files\\Git\\bin\\bash.exe" -c "ls | head -2"', powershell: 'powershell -NoProfile -Command "1+1"' };
 for (const d of ['repo', 'app']) fs.rmSync(ws + '\\' + d, { recursive: true, force: true });
