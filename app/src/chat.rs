@@ -244,6 +244,8 @@ pub(crate) struct CallInfo {
     cost_is_maximum: bool,
     #[ts(type = "number | null")]
     duration_ms: Option<i64>,
+    /// The version that it received, if the project had any.
+    instructions: Option<u32>,
 }
 
 /// Why a reply ended.
@@ -650,6 +652,7 @@ impl Message {
             cost: call.cost.get(),
             cost_is_maximum: call.cost_is_maximum,
             duration_ms: call.finished_at.map(|end| (end - call.started_at).max(0)),
+            instructions: call.instruction_version,
         });
         Self {
             id: message.id.to_string(),
@@ -878,6 +881,8 @@ mod tests {
         let window = main(&app);
         let models = call(&window, "models_list", json!({})).unwrap();
         assert_eq!(models[0]["name"], "Mistral Large 4");
+        let body = json!({ "projectId": PERSONAL, "version": 0, "body": "Be brief" });
+        call(&window, "instructions_save", body).unwrap();
         let chat = new_chat(&window);
         send(&window, &chat, "Hola").unwrap();
         let page = wait_for(&window, &chat, "completed");
@@ -898,6 +903,7 @@ mod tests {
         );
         let info = &reply["call"];
         assert_eq!(info["model"], "Mistral Large 4");
+        assert_eq!(info["instructions"], 1);
         assert_eq!(
             (&info["end"], &info["error"]),
             (&json!("completed"), &Value::Null)

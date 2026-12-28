@@ -34,3 +34,27 @@
   font-size: 0.8125rem;
   font-weight: 400;
 }
+
+.row-of {
+  display: flex;
+  align-items: center;
+
+  .conversation {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--bs-secondary-color);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+mark {
+  padding: 0;
+}

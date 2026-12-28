@@ -1,0 +1,100 @@
+<main>
+  <header>
+    <h1 class="h5 mb-0 text-truncate" dir="auto">Instrucciones de {{ project().name }}</h1>
+    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="closed.emit()">
+      Cerrar
+    </button>
+  </header>
+  <div class="body">
+    <label for="instructions" class="mb-2">
+      Instrucciones para el modelo en todas las conversaciones de este proyecto. Se usan desde el
+      siguiente mensaje.
+    </label>
+    <textarea
+      #box
+      id="instructions"
+      class="form-control"
+      rows="12"
+      dir="auto"
+      aria-describedby="count"
+      [disabled]="saved() === null"
+      [value]="text()"
+      (input)="write(box.value)"
+    ></textarea>
+    <div class="d-flex justify-content-between align-items-center mt-2">
+      <span id="count" class="small" [class.text-danger]="over()">{{ count() }}</span>
+      <button
+        type="button"
+        class="btn btn-primary"
+        [disabled]="!changed() || over() || saving() || other() !== null"
+        (click)="save()"
+      >
+        Guardar
+      </button>
+    </div>
+    <p class="small mb-0" role="status">{{ done() ? 'Guardadas.' : '' }}</p>
+    @if (problem(); as problem) {
+      <app-problem [problem]="problem" />
+    }
+
+    @if (other(); as other) {
+      <section class="other alert alert-warning mt-3" aria-label="Cambios de otro sitio">
+        <p>
+          Las instrucciones han cambiado en otro sitio mientras escribías. Este es el otro texto:
+        </p>
+        <pre dir="auto" tabindex="0" [textContent]="other.body"></pre>
+        <button type="button" class="btn btn-sm btn-primary me-2" (click)="keepMine()">
+          Guardar el mío
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="takeOther(other)">
+          Quedarme con el otro
+        </button>
+      </section>
+    }
+
+    <button
+      type="button"
+      class="btn btn-link px-0 mt-3"
+      [attr.aria-expanded]="history() !== null"
+      (click)="toggleHistory()"
+    >
+      Versiones anteriores
+    </button>
+    @if (history(); as history) {
+      <ul class="list-unstyled">
+        @for (one of history; track one.version) {
+          <li>
+            <button
+              type="button"
+              class="btn btn-sm btn-link px-0"
+              [attr.aria-expanded]="chosen() === one"
+              (click)="chosen.set(chosen() === one ? null : one)"
+            >
+              Versión {{ one.version }}, {{ when(one) }}
+            </button>
+            @if (chosen() === one) {
+              <p class="small text-body-secondary mb-1">
+                Lo que cambió desde entonces hasta ahora:
+              </p>
+              <!-- prettier-ignore -->
+              <pre class="lines" dir="auto" tabindex="0">@for (line of lines(); track $index) {@switch (line.kind) {@case ('added') {<ins>+ {{ line.text }}</ins>}@case ('removed') {<del>− {{ line.text }}</del>}@default {<span>&nbsp; {{ line.text }}</span>}}}</pre>
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-primary mb-3"
+                [disabled]="changed() || saving()"
+                (click)="save(one.body)"
+              >
+                Recuperar esta versión
+              </button>
+              @if (changed()) {
+                <span class="small ms-2">Antes guarda lo que has escrito.</span>
+              }
+            }
+          </li>
+        } @empty {
+          <li class="text-body-secondary">Todavía no hay versiones anteriores.</li>
+        }
+      </ul>
+    }
+  </div>
+</main>

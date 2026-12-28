@@ -1,25 +1,86 @@
-<button type="button" class="btn btn-primary w-100 mb-3" (click)="chosen.emit(null)">
-  Nueva conversación
-</button>
 <nav aria-label="Conversaciones">
-  <ul class="list-unstyled mb-0">
-    @for (one of conversations(); track one.id) {
-      <li>
-        <button
-          type="button"
-          class="conversation"
-          [attr.aria-current]="one.id === selected() ? 'true' : null"
-          (click)="chosen.emit(one.id)"
-        >
-          <span class="title" dir="auto" [textContent]="one.title || 'Sin mensajes'"></span>
-          @if (one.running) {
-            <span class="running">Respondiendo</span>
+  @if (found(); as found) {
+    <p class="small text-body-secondary mb-1" role="status">
+      {{
+        found.length === 0
+          ? 'No hay conversaciones con esas palabras.'
+          : found.length === 1
+            ? '1 conversación'
+            : found.length + ' conversaciones'
+      }}
+    </p>
+    <ul class="list-unstyled mb-0">
+      @for (one of found; track one.conversation.id) {
+        <li>
+          <button
+            type="button"
+            class="conversation"
+            [attr.aria-current]="one.conversation.id === selected() ? 'true' : null"
+            (click)="chosen.emit(one.conversation)"
+          >
+            <span class="title" dir="auto" [textContent]="one.conversation.title"></span>
+            @if (one.excerpt; as excerpt) {
+              <!-- In one line, or there would be spaces between the pieces. -->
+              <!-- prettier-ignore -->
+              <span class="excerpt" dir="auto">@for (piece of excerpt; track $index) {@if (piece.marked) {<mark [textContent]="piece.text"></mark>} @else {<span [textContent]="piece.text"></span>}}</span>
+            }
+          </button>
+        </li>
+      }
+    </ul>
+  } @else {
+    <ul class="list-unstyled mb-0">
+      @for (one of conversations(); track one.id) {
+        <li>
+          @if (renaming() === one.id) {
+            <app-name-editor
+              class="d-block p-2"
+              [value]="one.title"
+              [save]="save(one.id)"
+              (closed)="closeRenaming(one.id)"
+            />
+          } @else {
+            <div class="row-of">
+              <button
+                type="button"
+                class="conversation"
+                [attr.aria-current]="one.id === selected() ? 'true' : null"
+                (click)="chosen.emit(one)"
+              >
+                <span class="title" dir="auto" [textContent]="one.title || 'Sin mensajes'"></span>
+                @if (one.running) {
+                  <span class="running">Respondiendo</span>
+                }
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm options"
+                [id]="'options-' + one.id"
+                [attr.aria-label]="'Opciones de ' + (one.title || 'Sin mensajes')"
+                [attr.aria-expanded]="options() === one.id"
+                (click)="toggle(one.id)"
+              >
+                ⋯
+              </button>
+            </div>
+            @if (options() === one.id) {
+              <button type="button" class="btn btn-sm btn-link" (click)="renaming.set(one.id)">
+                Cambiar nombre
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-link text-danger-emphasis"
+                (click)="deleted.emit(one)"
+              >
+                Borrar
+              </button>
+            }
           }
-        </button>
-      </li>
+        </li>
+      }
+    </ul>
+    @if (more()) {
+      <button type="button" class="btn btn-link btn-sm" (click)="moreAsked.emit()">Ver más</button>
     }
-  </ul>
-  @if (more()) {
-    <button type="button" class="btn btn-link btn-sm" (click)="moreAsked.emit()">Ver más</button>
   }
 </nav>
