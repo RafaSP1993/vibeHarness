@@ -4,6 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+use tauri::Manager;
 use tauri::{Runtime, WebviewWindow};
 
 use crate::status::AppError;
@@ -18,6 +20,9 @@ const READ: Duration = Duration::from_secs(1);
 pub(crate) struct Asking {
     busy: AtomicBool,
     last_no: Mutex<Option<Instant>>,
+    /// The answer in the tests.
+    #[cfg(test)]
+    pub(crate) says_no: AtomicBool,
 }
 
 pub(crate) struct Turn<'a>(&'a Asking);
@@ -110,13 +115,18 @@ fn show<R: Runtime>(window: &WebviewWindow<R>, question: &Question) -> bool {
 
 /// Outside Windows and in the tests, the answer is "yes".
 #[cfg(any(not(windows), test))]
-fn show<R: Runtime>(_: &WebviewWindow<R>, question: &Question) -> bool {
+fn show<R: Runtime>(window: &WebviewWindow<R>, question: &Question) -> bool {
     debug_assert!(
         [&question.title, &question.text]
             .iter()
             .all(|text| !text.is_empty())
     );
     debug_assert_ne!(question.no, question.yes);
+    #[cfg(test)]
+    if window.state::<Asking>().says_no.load(Ordering::Acquire) {
+        return false;
+    }
+    let _ = window;
     std::thread::sleep(READ);
     true
 }

@@ -51,6 +51,8 @@ export class ChatComponent {
 
   protected readonly models = signal<ModelChoice[]>([]);
   protected readonly model = signal('');
+  /** Empty until it is read. */
+  protected readonly project = signal('');
   protected readonly conversations = signal<Conversation[]>([]);
   protected readonly more = signal<string | null>(null);
   protected readonly spending = signal<TodaySpending | null>(null);
@@ -120,8 +122,8 @@ export class ChatComponent {
     this.atEnd = true;
     this.refused.set(null);
     // If they could not be read at the start.
-    if (!this.models().length) await this.refresh();
-    return this.open.send(text, this.model());
+    if (!this.models().length || !this.project()) await this.refresh();
+    return this.open.send(text, this.project(), this.model());
   };
 
   protected choose(id: string | null): void {
@@ -159,7 +161,7 @@ export class ChatComponent {
 
   protected async showMore(): Promise<void> {
     await this.attempt(this.refused, async () => {
-      const page = await this.core.conversations(this.more());
+      const page = await this.core.conversations(this.project(), this.more());
       this.conversations.update((all) => join(all, page.items));
       this.more.set(page.next_cursor);
     });
@@ -183,8 +185,9 @@ export class ChatComponent {
       this.again = false;
       await this.attempt(this.unread, async () => {
         if (!this.models().length) await this.loadModels();
+        if (!this.project()) this.project.set((await this.core.projects())[0].id);
         const [page, spending] = await Promise.all([
-          this.core.conversations(),
+          this.core.conversations(this.project()),
           this.core.spendingToday(),
         ]);
         const known = this.conversations();

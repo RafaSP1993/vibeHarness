@@ -18,6 +18,8 @@
     "allow-backups-folder-pick",
     "allow-backups-restore",
     "allow-backup-key-show",
-    "allow-backup-key-saved"
+    "allow-backup-key-saved",
+    "allow-retention-get",
+    "allow-retention-save"
   ]
 }

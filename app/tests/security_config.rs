@@ -58,7 +58,21 @@ fn each_window_has_exactly_its_commands() {
                 "allow-spending-today",
                 "allow-updates-open",
                 "allow-updates-watch",
-                "allow-updates-read"
+                "allow-updates-read",
+                "allow-projects-list",
+                "allow-projects-create",
+                "allow-projects-update",
+                "allow-projects-delete",
+                "allow-instructions-get",
+                "allow-instructions-save",
+                "allow-instructions-history",
+                "allow-instances-update",
+                "allow-instances-delete",
+                "allow-instances-search",
+                "allow-queue-list",
+                "allow-queue-edit",
+                "allow-queue-remove",
+                "allow-queue-send-now"
             ]),
         ),
         (
@@ -79,7 +93,9 @@ fn each_window_has_exactly_its_commands() {
                 "allow-backups-folder-pick",
                 "allow-backups-restore",
                 "allow-backup-key-show",
-                "allow-backup-key-saved"
+                "allow-backup-key-saved",
+                "allow-retention-get",
+                "allow-retention-save"
             ]),
         ),
     ];

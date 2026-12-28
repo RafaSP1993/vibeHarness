@@ -6,7 +6,7 @@ use domain::{Action, Effect, Host, Micros};
 use security::{KeyError, KeyStore, Secret};
 use serde::{Deserialize, Serialize};
 use store::audit::{self, Actor, Entry};
-use store::{Approval, ApprovalError, Choice, Limits, Project};
+use store::{Approval, ApprovalError, Choice, Limits, Project, Retention};
 use tauri::State;
 use ts_rs::TS;
 
@@ -295,6 +295,30 @@ pub(crate) async fn budgets_get(database: State<'_, Database>) -> Result<Spendin
     })
 }
 
+/// The days that the conversations are kept without use. `None` is for ever.
+#[tauri::command]
+pub(crate) async fn retention_get(database: State<'_, Database>) -> Result<Option<u16>, AppError> {
+    let retention = database.store()?.retention().await;
+    match retention.map_err(|error| database.failed(&error))? {
+        Retention::Forever => Ok(None),
+        Retention::Days(days) => Ok(Some(days)),
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn retention_save(
+    database: State<'_, Database>,
+    days: Option<u16>,
+) -> Result<(), AppError> {
+    let retention = match days {
+        None => Retention::Forever,
+        Some(days) if Retention::DAYS.contains(&days) => Retention::Days(days),
+        Some(_) => return Err(AppError::invalid("days")),
+    };
+    let saved = database.store()?.save_retention(retention).await;
+    saved.map_err(|error| database.failed(&error))
+}
+
 #[tauri::command]
 pub(crate) async fn budgets_save(
     database: State<'_, Database>,
@@ -412,6 +436,23 @@ mod tests {
             "expires_at": approval.expires_at,
         }]);
         assert_eq!(call(&window, "approvals_list", json!({})), Ok(expected));
+    }
+
+    #[test]
+    fn the_retention_is_one_of_the_offered() {
+        let (app, _dir) = app();
+        let window = open(&app);
+        let get = || call(&window, "retention_get", json!({})).unwrap();
+        assert_eq!(get(), Value::Null);
+        for days in [json!(30), json!(365), Value::Null] {
+            call(&window, "retention_save", json!({ "days": days })).unwrap();
+            assert_eq!(get(), days);
+        }
+        for days in [0, 1, 366] {
+            let answer = call(&window, "retention_save", json!({ "days": days }));
+            assert_eq!(code(answer), "validation_failed");
+        }
+        assert_eq!(get(), Value::Null);
     }
 
     #[test]

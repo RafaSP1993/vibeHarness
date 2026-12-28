@@ -7,19 +7,55 @@ describe('CoreService', () => {
   afterEach(() => clearMocks());
 
   const limits = { turn_cost: 1, turn_calls: 2, day_cost: 3 };
+  const quote = { message_id: '3', start: 0, end: 4 };
   it.each<[string, object, (core: CoreService) => Promise<unknown>]>([
     ['app_status', {}, (core) => core.appStatus()],
     ['protected_open', { section: 'keys' }, (core) => core.openProtected('keys')],
     ['link_open', { url: 'https://example.com/' }, (core) => core.openLink('https://example.com/')],
     ['models_list', {}, (core) => core.models()],
-    ['instances_list', { cursor: 'c' }, (core) => core.conversations('c')],
-    ['instances_create', { id: '1', modelId: 'm' }, (core) => core.createConversation('1', 'm')],
+    ['projects_list', {}, (core) => core.projects()],
+    ['projects_create', { id: 'p', name: 'A' }, (core) => core.createProject('p', 'A')],
+    [
+      'projects_update',
+      { id: 'p', version: 1, name: 'B' },
+      (core) => core.renameProject('p', 1, 'B'),
+    ],
+    ['projects_delete', { id: 'p' }, (core) => core.deleteProject('p')],
+    ['instructions_get', { projectId: 'p' }, (core) => core.instructions('p')],
+    [
+      'instructions_save',
+      { projectId: 'p', version: 0, body: 'x' },
+      (core) => core.saveInstructions('p', 0, 'x'),
+    ],
+    ['instructions_history', { projectId: 'p' }, (core) => core.instructionsHistory('p')],
+    ['instances_list', { projectId: 'p', cursor: 'c' }, (core) => core.conversations('p', 'c')],
+    [
+      'instances_create',
+      { id: '1', projectId: 'p', modelId: 'm' },
+      (core) => core.createConversation('1', 'p', 'm'),
+    ],
+    [
+      'instances_update',
+      { id: '1', version: 1, title: 'A' },
+      (core) => core.renameConversation('1', 1, 'A'),
+    ],
+    ['instances_delete', { id: '1' }, (core) => core.deleteConversation('1')],
+    ['instances_search', { projectId: 'p', words: 'a b' }, (core) => core.search('p', 'a b')],
     ['messages_list', { instanceId: '1', cursor: null }, (core) => core.messages('1')],
     [
       'messages_send',
-      { id: '2', instanceId: '1', text: 'Hola' },
+      { id: '2', instanceId: '1', text: 'Hola', quotes: [], modelId: null },
       (core) => core.sendMessage('2', '1', 'Hola'),
     ],
+    [
+      'messages_send',
+      { id: '2', instanceId: '1', text: 'Hola', quotes: [quote], modelId: 'm' },
+      (core) => core.sendMessage('2', '1', 'Hola', [quote], 'm'),
+    ],
+    ['queue_list', { instanceId: '1' }, (core) => core.waiting('1')],
+    ['queue_edit', { id: '2', version: 1, text: 'x' }, (core) => core.editWaiting('2', 1, 'x')],
+    ['queue_remove', { id: '2' }, (core) => core.removeWaiting('2')],
+    ['queue_send_now', { id: '2' }, (core) => core.sendNow('2')],
     ['turns_stop', { turnId: '3' }, (core) => core.stopTurn('3')],
     ['turns_retry', { turnId: '3' }, (core) => core.retryTurn('3')],
     ['spending_today', {}, (core) => core.spendingToday()],
@@ -42,6 +78,8 @@ describe('CoreService', () => {
     ['domains_save', { projectId: '1', hosts: ['a'] }, (core) => core.saveDomains('1', ['a'])],
     ['budgets_get', {}, (core) => core.budgets()],
     ['budgets_save', { limits }, (core) => core.saveBudgets(limits)],
+    ['retention_get', {}, (core) => core.retention()],
+    ['retention_save', { days: 30 }, (core) => core.saveRetention(30)],
     ['privacy_panel_open', {}, (core) => core.openPrivacyPanel()],
   ])('calls %s', async (command, input, call) => {
     const received = vi.fn();

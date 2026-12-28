@@ -1,4 +1,5 @@
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use domain::{Action, Charged, Effect, Id, Labels, Micros, Part, PartBody, Usage};
 use rusqlite::Connection;
@@ -266,21 +267,25 @@ async fn a_big_project_does_not_stop_the_others() {
     });
     filled.await.unwrap();
     store.mark_project(project).await.unwrap();
+    let deleted = Arc::new(AtomicUsize::new(0));
     let deleting = {
-        let store = store.clone();
-        tokio::spawn(async move { delete_all(&store).await })
+        let (store, deleted) = (store.clone(), deleted.clone());
+        tokio::spawn(async move {
+            while store.delete_next_marked().await.unwrap() {
+                deleted.fetch_add(1, Ordering::Relaxed);
+            }
+        })
     };
-    let mut slowest = Duration::ZERO;
-    let mut writes = 0;
+    // Not in seconds: a slow disk also stops for seconds the writes that wait for nothing.
+    let mut most = 0;
     while !deleting.is_finished() {
-        let start = Instant::now();
+        let before = deleted.load(Ordering::Relaxed);
         chat(&store, personal()).await;
-        slowest = slowest.max(start.elapsed());
-        writes += 1;
+        most = most.max(deleted.load(Ordering::Relaxed) - before);
     }
     deleting.await.unwrap();
-    println!("slowest of {writes} writes: {slowest:?}");
-    assert!(slowest < Duration::from_secs(1), "{slowest:?}");
+    assert_eq!(deleted.load(Ordering::Relaxed), 501);
+    assert!(most <= 3, "a write waited for {most} conversations");
     assert_eq!(number(&store, "SELECT count(*) FROM projects").await, 1);
 }
 
