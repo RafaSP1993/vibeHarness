@@ -410,12 +410,12 @@ The approval shows, from the core and as plain text: the tool, all its arguments
 
 **Files:** Create `scripts/{attack-app,webview}.mjs`, `docs/security/coverage.md`, `crates/security/tests/coverage.rs`. Modify `scripts/test-installer.ps1`, `.github/workflows/installer.yml`, `docs/architecture/{threat-model.md,api-contract.md,database-schema.md}`.
 
-- [ ] **Step 1: Attacks in the real window.** `scripts/attack-app.mjs` runs inside the main window of the installed app, through the browser's test port, as injected code would. (Changed on 2026-12-28: the plan had the attacks inside the app, but this way CI attacks the same file that is installed, and no attack code goes in it.) It tries: every protected command; `fetch`, image, form and WebSocket to an external address; `window.open` and navigation; a service worker; reaching the protected window through `localStorage` and `BroadcastChannel`; reading a key. It ends with code 0 only if all of them fail. Before that, run it once with the protections removed, to prove that each attack works; write the result in the pull request.
+- [x] **Step 1: Attacks in the real window.** `scripts/attack-app.mjs` runs inside the main window of the installed app, through the browser's test port, as injected code would. (Changed on 2026-12-28: the plan had the attacks inside the app, but this way CI attacks the same file that is installed, and no attack code goes in it.) It tries: every protected command; `fetch`, image, form and WebSocket to an external address; `window.open` and navigation; a service worker; reaching the protected window through `localStorage` and `BroadcastChannel`; reading a key. It ends with code 0 only if all of them fail. Before that, run it once with the protections removed, to prove that each attack works; write the result in the pull request.
 - [x] **Step 2:** The installer job of CI runs it.
 - [x] **Step 3: Coverage of threats.** `coverage.md` has one row for each threat, with the names of its tests or the milestone that covers it. The test `every_threat_is_covered` reads the threat model and that file, and fails if a threat is missing or a test does not exist.
 - [x] **Step 4:** Review the threat model with what we learned, and update the UI contract and the tables that changed.
-- [ ] **Step 5:** One fresh review of the whole milestone, looking for ways in. Fix what is serious.
-- [ ] **Step 6:** Commit `test(security): attack the app in CI`.
+- [x] **Step 5:** One fresh review of the whole milestone, looking for ways in. Fix what is serious.
+- [x] **Step 6:** Commit `test(security): attack the app in CI`.
 
 ---
 
@@ -429,10 +429,10 @@ S4, T5 and T6 were covered in milestone 0. The warning when the disk is not encr
 
 ## Done when
 
-- [ ] Every threat has a test or a milestone assigned, and CI checks it.
-- [ ] All the attacks of the kit fail against the app, and they work without the protections.
-- [ ] The main window cannot approve its own actions, or read or change a key.
-- [ ] CI passes with 80% of lines or more, without exceptions for libraries.
+- [x] Every threat has a test or a milestone assigned, and CI checks it.
+- [x] All the attacks of the kit fail against the app, and they work without the protections.
+- [x] The main window cannot approve its own actions, or read or change a key.
+- [x] CI passes with 80% of lines or more, without exceptions for libraries.
 - [ ] Demo to the user: approve and deny a simulated action, save and delete an invented key, change a limit. The user approves before milestone 2.
 
 **Order:** 0 first. Then 1 → 2 → 3 → 4 on one side, and 5 → 6 → 7 on the other, which only need task 1. Then 8 → 9 → 10 → 11.

@@ -1,7 +1,8 @@
 // Attacks the installed app from the main window, as code injected there would do.
-// Usage: node attack-app.mjs <data folder of the app> <browser>, with the protected window open.
+// Usage: node attack-app.mjs <folder of the main browser> <data folder of the app> <other browser>,
+// with the protected window open.
 // It ends without errors only if every attack fails in the app and works in a page without
-// protections, opened in that browser. An attack that never works would prove nothing.
+// protections, opened in the other browser. An attack that never works would prove nothing.
 import { spawn } from 'node:child_process';
 import { createSocket } from 'node:dgram';
 import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { join } from 'node:path';
 
 import { connect, invoke, until } from './webview.mjs';
 
-const [data, browser] = process.argv.slice(2);
+const [mainProfile, data, browser] = process.argv.slice(2);
 const protections = join(import.meta.dirname, '../app/capabilities/protected.json');
 
 /** Attacks that send something out. They work if a connection arrives, whatever the page says. */
@@ -204,7 +205,7 @@ async function attackCommands(page) {
 }
 
 async function attackApp() {
-  const main = await connect(data);
+  const main = await connect(mainProfile);
   const [profile] = await until('the protected window', () => {
     const found = readdirSync(join(data, 'protected'));
     return found.length === 1 && found;

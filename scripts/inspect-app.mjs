@@ -1,19 +1,19 @@
 // Checks both windows of the installed app from the inside, through the browser's test port.
-// Usage: node inspect-app.mjs <data folder of the app>
+// Usage: node inspect-app.mjs <folder of the main browser> <data folder of the app>
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { connect, invoke, until } from './webview.mjs';
 
-const data = process.argv[2];
+const [browser, data] = process.argv.slice(2);
 
 const htmlFromText = `(() => {
   try { document.createElement('div').innerHTML = '<b>x</b>'; return 'accepted'; }
   catch (error) { return error.name; }
 })()`;
 
-const main = await connect(data);
+const main = await connect(browser);
 await until('the start screen', () =>
   main.evaluate(`document.body.innerText.includes('Todo funciona')`),
 );
