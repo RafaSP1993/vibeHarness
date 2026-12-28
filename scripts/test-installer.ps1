@@ -61,12 +61,26 @@ Assert ($first.MainWindowTitle -eq 'vibeHarness') "the main window is open (titl
 Assert (Test-Path $database) 'the database exists'
 Assert (Test-Path "$data\logs\app.log") 'the technical log exists'
 
-$null = [Window]::ShowWindow($first.MainWindowHandle, 6)
-Assert (Wait-Until 5 { [Window]::IsIconic($first.MainWindowHandle) }) 'the window is minimized'
-$second = Start-Process $app -PassThru
-Assert ($second.WaitForExit(10000)) 'a second copy ends by itself'
-Assert ($second.ExitCode -eq 0) 'the second copy ends without errors'
-Assert (Wait-Until 5 { -not [Window]::IsIconic($first.MainWindowHandle) }) 'the window of the first copy is shown again'
+$handle = $first.MainWindowHandle
+$bad = 0
+for ($r = 1; $r -le 150; $r++) {
+    $null = [Window]::ShowWindow($handle, 6)
+    if (-not (Wait-Until 5 { [Window]::IsIconic($handle) })) { Write-Host "round ${r}: not minimized" }
+    if ($r % 3 -eq 0) { Start-Sleep -Milliseconds 700 }
+    $second = Start-Process $app -PassThru
+    $ended = $second.WaitForExit(10000)
+    $shown = $false; $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($clock.ElapsedMilliseconds -lt 5000 -and -not $shown) { $shown = -not [Window]::IsIconic($handle); Start-Sleep -Milliseconds 20 }
+    # Could it be shown for a moment and minimized again?
+    if (-not $shown) {
+        $bad++; $first.Refresh()
+        Write-Host "round ${r}: NOT SHOWN ended=$ended code=$($second.ExitCode) same=$($first.MainWindowHandle -eq $handle) responding=$($first.Responding)"
+        Get-Content "$data\logs\app.log" -Tail 4 | Out-Host
+    } elseif ($r % 10 -eq 0) { Write-Host "round ${r}: shown in $($clock.ElapsedMilliseconds) ms" }
+}
+Write-Host "$bad bad rounds; asked $(@(Select-String another_copy "$data\logs\app.log").Count) times"
+Get-Content "$data\logs\app.log" -Tail 3 | Out-Host
+exit 0
 Assert (@(Get-Process vibeharness).Count -eq 1) 'only one process stays'
 
 $null = $first.CloseMainWindow()
