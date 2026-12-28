@@ -78,6 +78,11 @@ Assert (Test-Path "$data\logs\app.log") 'the technical log exists'
 $opened = { Select-String 'window_opened' "$data\logs\app.log" -Quiet }
 Assert (Wait-Until 60 $opened) 'the app finishes opening'
 
+$copies = { @(Get-ChildItem "$data\backups\*-daily.vhb" -ErrorAction Ignore) }
+Assert (Wait-Until 30 { (& $copies).Count -eq 1 }) 'the copy of the day is made'
+$magic = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((& $copies)[0].FullName), 0, 8)
+Assert ($magic -eq 'VHBACKUP') 'the copy is encrypted'
+
 $null = [Window]::ShowWindow($first.MainWindowHandle, 6)
 Assert (Wait-Until 5 { [Window]::IsIconic($first.MainWindowHandle) }) 'the window is minimized'
 $second = Start-Process $app -PassThru

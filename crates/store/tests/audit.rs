@@ -19,7 +19,7 @@ fn entry(action: &'static str) -> Entry {
         actor: Actor::User,
         action,
         object_id: Some("object".into()),
-        args_hash: Some(hash),
+        args_hash: Some(*hash.as_bytes()),
     }
 }
 

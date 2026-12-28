@@ -73,7 +73,13 @@ fn each_window_has_exactly_its_commands() {
                 "allow-domains-save",
                 "allow-budgets-get",
                 "allow-budgets-save",
-                "allow-privacy-panel-open"
+                "allow-privacy-panel-open",
+                "allow-backups-get",
+                "allow-backups-create",
+                "allow-backups-folder-pick",
+                "allow-backups-restore",
+                "allow-backup-key-show",
+                "allow-backup-key-saved"
             ]),
         ),
     ];

@@ -1,0 +1,364 @@
+//! Encrypted copies of the database: when, where, and how to return to one.
+
+pub(crate) mod commands;
+mod names;
+mod swap;
+#[cfg(test)]
+mod tests;
+
+use std::fs::{self, File};
+use std::io::{self, BufReader, BufWriter};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use backup::{BackupError, Key};
+use security::{KeyError, KeyStore};
+use serde::{Deserialize, Serialize};
+use store::audit::{self, Actor, Entry};
+use store::{Millis, Store, StoreError};
+use tauri::async_runtime::block_on;
+
+pub(crate) use names::{Copy, Kind};
+pub(crate) use swap::{DATABASE, confirm, finish, undo};
+
+use crate::log::{self, Level, Value};
+use crate::status::AppError;
+
+const SETTINGS: &str = "backups.json";
+const STAGING: &str = "copy.part";
+const CHECKING: &str = "check.part";
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Problem {
+    #[error("the folder of the copies is not there")]
+    FolderMissing,
+    #[error("the folder of the copies cannot be used")]
+    FolderNotWritable,
+    #[error("there is no copy with this name")]
+    NotFound,
+    #[error("the copy needs its recovery key")]
+    NeedsRecovery,
+    #[error(transparent)]
+    Copy(#[from] BackupError),
+    #[error(transparent)]
+    Database(#[from] StoreError),
+    #[error(transparent)]
+    Key(#[from] KeyError),
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+impl Problem {
+    pub(crate) fn code(&self) -> &'static str {
+        match self {
+            Self::FolderMissing => "backup_folder_missing",
+            Self::FolderNotWritable => "backup_folder_not_writable",
+            Self::NotFound => "backup_not_found",
+            Self::NeedsRecovery | Self::Copy(BackupError::WrongKey) => "backup_needs_recovery",
+            Self::Copy(BackupError::BadRecovery) => "backup_bad_recovery",
+            Self::Copy(BackupError::NewerFormat)
+            | Self::Database(StoreError::SchemaTooNew { .. }) => "backup_too_new",
+            Self::Copy(BackupError::Damaged) | Self::Database(StoreError::Corrupt { .. }) => {
+                "backup_damaged"
+            }
+            Self::Key(_) => "key_store_unavailable",
+            _ => "backup_failed",
+        }
+    }
+}
+
+impl From<Problem> for AppError {
+    fn from(problem: Problem) -> Self {
+        // The text could have a path. The code is enough.
+        Self::refused(problem.code(), &problem.code())
+    }
+}
+
+/// Outside the database: a restore must not change them, and they are needed before it opens.
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct Settings {
+    folder: Option<PathBuf>,
+    recovery_saved: bool,
+}
+
+/// Every call works with files and can take long: not for an async thread.
+pub(crate) struct Backups {
+    data: PathBuf,
+    keys: Arc<dyn KeyStore>,
+    settings: Mutex<Settings>,
+    /// One copy or restore at a time.
+    working: Mutex<()>,
+    problem: Mutex<Option<&'static str>>,
+}
+
+impl Backups {
+    pub(crate) fn new(data: &Path, keys: Arc<dyn KeyStore>) -> Self {
+        let settings = fs::read(data.join(SETTINGS)).ok();
+        let settings = settings.and_then(|text| serde_json::from_slice(&text).ok());
+        for left in [STAGING, CHECKING] {
+            let _ = swap::delete(&data.join(left));
+        }
+        Self {
+            data: data.into(),
+            keys,
+            settings: Mutex::new(settings.unwrap_or_default()),
+            working: Mutex::new(()),
+            problem: Mutex::new(None),
+        }
+    }
+
+    pub(crate) fn folder(&self) -> PathBuf {
+        let chosen = lock(&self.settings).folder.clone();
+        chosen.unwrap_or_else(|| self.own_folder())
+    }
+
+    /// Used until the user picks another one, and always before a big change.
+    fn own_folder(&self) -> PathBuf {
+        self.data.join("backups")
+    }
+
+    pub(crate) fn set_folder(&self, folder: PathBuf) -> Result<(), Problem> {
+        let test = folder.join(format!("{}.part", names::name(Kind::Manual, 0)));
+        fs::write(&test, "").map_err(|_| Problem::FolderNotWritable)?;
+        swap::delete(&test)?;
+        self.change(|settings| settings.folder = Some(folder))
+    }
+
+    /// If the user said that the recovery key is in a safe place.
+    pub(crate) fn recovery_saved(&self) -> bool {
+        lock(&self.settings).recovery_saved
+    }
+
+    pub(crate) fn set_recovery_saved(&self) -> Result<(), Problem> {
+        self.change(|settings| settings.recovery_saved = true)
+    }
+
+    fn change(&self, change: impl FnOnce(&mut Settings)) -> Result<(), Problem> {
+        let mut settings = lock(&self.settings);
+        let mut new = settings.clone();
+        change(&mut new);
+        let text = serde_json::to_vec(&new).map_err(io::Error::other)?;
+        let staged = self.data.join(format!("{SETTINGS}.part"));
+        fs::write(&staged, text)?;
+        fs::rename(staged, self.data.join(SETTINGS))?;
+        *settings = new;
+        Ok(())
+    }
+
+    /// Why the last copy failed, if it did.
+    pub(crate) fn problem(&self) -> Option<&'static str> {
+        *lock(&self.problem)
+    }
+
+    /// The newest one first.
+    pub(crate) fn list(&self) -> Vec<Copy> {
+        let mut copies: Vec<_> = self.files().into_iter().map(|(copy, _)| copy).collect();
+        copies.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| b.name.cmp(&a.name)));
+        copies
+    }
+
+    fn files(&self) -> Vec<(Copy, PathBuf)> {
+        let mut folders = vec![self.folder()];
+        if folders[0] != self.own_folder() {
+            folders.push(self.own_folder());
+        }
+        let files = folders.iter().flat_map(fs::read_dir).flatten().flatten();
+        files
+            .filter_map(|file| {
+                let size = file.metadata().ok().filter(fs::Metadata::is_file)?.len();
+                let copy = names::parse(file.file_name().to_str()?, size)?;
+                Some((copy, file.path()))
+            })
+            .collect()
+    }
+
+    /// Makes the copy of the day if it is missing, and then deletes the old ones.
+    pub(crate) fn daily(&self, store: &Store, now: Millis) {
+        if names::is_due(&self.list(), now) {
+            // The problem is kept for the screen, and it tries again in an hour.
+            let _ = self.make(Kind::Daily, store, now);
+        }
+    }
+
+    pub(crate) fn make(&self, kind: Kind, store: &Store, now: Millis) -> Result<Copy, Problem> {
+        self.copy(kind, now, |to| block_on(store.snapshot(to)))
+    }
+
+    /// Before an update changes a database that is not open yet.
+    pub(crate) fn before_update(&self, now: Millis) -> Result<(), Problem> {
+        let database = self.data.join(DATABASE);
+        self.copy(Kind::BeforeUpdate, now, |to| {
+            store::snapshot_of(&database, to)
+        })
+        .map(drop)
+    }
+
+    fn copy(
+        &self,
+        kind: Kind,
+        now: Millis,
+        snapshot: impl FnOnce(&Path) -> Result<(), StoreError>,
+    ) -> Result<Copy, Problem> {
+        let _working = lock(&self.working);
+        let made = self.try_copy(kind, now, snapshot);
+        for left in [STAGING, CHECKING] {
+            let _ = swap::delete(&self.data.join(left));
+        }
+        let code = made.as_ref().err().map(Problem::code);
+        *lock(&self.problem) = code;
+        match (&made, code) {
+            (_, Some(code)) => log::write(
+                Level::Error,
+                "backup_failed",
+                &[("code", Value::Code(code))],
+            ),
+            (Ok(copy), None) => {
+                let size = i64::try_from(copy.size).unwrap_or(i64::MAX);
+                log::write(Level::Info, "backup_made", &[("size", Value::Number(size))]);
+                self.delete_old(now);
+            }
+            _ => {}
+        }
+        made
+    }
+
+    fn try_copy(
+        &self,
+        kind: Kind,
+        now: Millis,
+        snapshot: impl FnOnce(&Path) -> Result<(), StoreError>,
+    ) -> Result<Copy, Problem> {
+        let own = self.own_folder();
+        let folder = match kind {
+            Kind::Daily | Kind::Manual => self.folder(),
+            Kind::BeforeUpdate | Kind::BeforeRestore => own.clone(),
+        };
+        if folder == own {
+            fs::create_dir_all(&own)?;
+        } else if !folder.is_dir() {
+            // It could be a disk that is not connected.
+            return Err(Problem::FolderMissing);
+        }
+        let key = self.key()?;
+        let staged = self.data.join(STAGING);
+        snapshot(&staged)?;
+
+        let name = names::name(kind, now);
+        let part = folder.join(format!("{name}.part"));
+        let made = seal(&key, &staged, &part).and_then(|()| {
+            // Only what can be opened again is a copy.
+            open_and_check(&key, &part, &self.data.join(CHECKING))?;
+            fs::rename(&part, folder.join(&name))?;
+            Ok(fs::metadata(folder.join(&name))?.len())
+        });
+        if made.is_err() {
+            let _ = swap::delete(&part);
+        }
+        names::parse(&name, made?).ok_or(Problem::NotFound)
+    }
+
+    fn delete_old(&self, now: Millis) {
+        let files = self.files();
+        let copies: Vec<_> = files.iter().map(|(copy, _)| copy.clone()).collect();
+        let old = names::to_delete(&copies, now);
+        for (copy, path) in files {
+            if old.contains(&copy.name) {
+                let _ = swap::delete(&path);
+            }
+        }
+    }
+
+    /// The key of the copies. The first copy creates it.
+    fn key(&self) -> Result<Key, Problem> {
+        if let Some(key) = self.saved_key()? {
+            return Ok(key);
+        }
+        let key = Key::new()?;
+        security::save_backup_key(&*self.keys, &key.to_recovery())?;
+        // A new key is not the one that the user kept.
+        self.change(|settings| settings.recovery_saved = false)?;
+        Ok(key)
+    }
+
+    /// An unreadable key is an error, never a reason to create another one.
+    fn saved_key(&self) -> Result<Option<Key>, Problem> {
+        match security::backup_key(&*self.keys)? {
+            Some(text) => Ok(Some(Key::from_recovery(&text)?)),
+            None => Ok(None),
+        }
+    }
+
+    /// For the user to keep it in a safe place.
+    pub(crate) fn recovery(&self) -> Result<String, Problem> {
+        let _working = lock(&self.working);
+        Ok(self.key()?.to_recovery().to_string())
+    }
+
+    /// Leaves everything ready, and the next start changes the database.
+    pub(crate) fn restore(
+        &self,
+        name: &str,
+        recovery: Option<&str>,
+        store: &Store,
+        now: Millis,
+    ) -> Result<(), Problem> {
+        let files = self.files();
+        let mut files = files.iter();
+        let (_, path) = files
+            .find(|(copy, _)| copy.name == name)
+            .ok_or(Problem::NotFound)?;
+        let key = match recovery {
+            Some(text) => Key::from_recovery(text)?,
+            None => self.saved_key()?.ok_or(Problem::NeedsRecovery)?,
+        };
+        let restored = self.data.join("restore.part");
+        let ready = open_and_check(&key, path, &restored).and_then(|()| {
+            let last = block_on(store.read(audit::last_hash))?;
+            self.make(Kind::BeforeRestore, store, now)?;
+            block_on(update(&restored, last))?;
+            Ok(swap::prepare(&self.data, &restored)?)
+        });
+        if ready.is_err() {
+            let _ = swap::delete(&restored);
+        }
+        ready
+    }
+}
+
+/// Opens the restored database once, so that the next start finds it ready and up to date.
+async fn update(restored: &Path, last: [u8; 32]) -> Result<(), StoreError> {
+    let store = Store::open(restored)?;
+    let entry = Entry {
+        actor: Actor::User,
+        action: "backup_restored",
+        object_id: None,
+        // Joins this log with the one that it replaces.
+        args_hash: Some(last),
+    };
+    let saved = store
+        .write(move |connection| audit::append(connection, &entry))
+        .await;
+    store.close().await;
+    saved
+}
+
+fn seal(key: &Key, from: &Path, to: &Path) -> Result<(), Problem> {
+    let mut from = BufReader::new(File::open(from)?);
+    let mut to = BufWriter::new(File::create(to)?);
+    backup::seal(key, &mut from, &mut to)?;
+    let to = to.into_inner().map_err(io::IntoInnerError::into_error)?;
+    Ok(to.sync_all()?)
+}
+
+fn open_and_check(key: &Key, from: &Path, to: &Path) -> Result<(), Problem> {
+    let mut from = BufReader::new(File::open(from)?);
+    let mut file = BufWriter::new(File::create(to)?);
+    backup::open(key, &mut from, &mut file)?;
+    drop(file.into_inner().map_err(io::IntoInnerError::into_error)?);
+    Ok(store::check_copy(to)?)
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}

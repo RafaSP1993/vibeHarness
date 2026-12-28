@@ -57,7 +57,7 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Edits | Send the version being edited. If it is old, error `version_conflict` with the current one |
 | Limits | Maximum size per argument and per file |
 
-**Main error codes:** `validation_failed`, `not_found`, `version_conflict`, `not_allowed`, `model_does_not_accept_file`, `provider_not_allowed`, `provider_key_missing`, `context_too_large`, `message_too_large`, `turn_running`, `turn_not_retryable`, `app_closing`, `budget_exceeded`, `approval_expired`, `approval_not_found`, `approval_not_pending`, `approval_changed`, `domain_not_applicable`, `key_store_unavailable`, `link_not_opened`, `link_busy`, `queue_full`.
+**Main error codes:** `validation_failed`, `not_found`, `version_conflict`, `not_allowed`, `model_does_not_accept_file`, `provider_not_allowed`, `provider_key_missing`, `context_too_large`, `message_too_large`, `turn_running`, `turn_not_retryable`, `app_closing`, `budget_exceeded`, `approval_expired`, `approval_not_found`, `approval_not_pending`, `approval_changed`, `domain_not_applicable`, `key_store_unavailable`, `link_not_opened`, `question_busy`, `backup_folder_missing`, `backup_folder_not_writable`, `backup_not_found`, `backup_needs_recovery`, `backup_bad_recovery`, `backup_too_new`, `backup_damaged`, `backup_failed`, `backup_before_update_failed`, `restore_not_finished`, `queue_full`.
 
 ## 4. Commands
 
@@ -73,12 +73,12 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Files | `files_pick` |
 | Models | `providers_list`, `_save`, `_test`, `models_list` |
 | Factory | `factories_list`, `_save`, `_validate`, `runs_start`, `_get`, `_stop`, `_continue` |
-| Control | `stats_query`, `audit_list`, `backups_list`, `_create`, `_restore` |
+| Control | `stats_query`, `audit_list` |
 | Protected window | `protected_open` (from the main window) |
 | Spending | `spending_today` |
 | Live updates | `updates_open`, `updates_watch`, `updates_read` |
 | Links | `link_open` (the core shows the whole address and asks) |
-| **Protected window only** | `approvals_list`, `approvals_decide`, `provider_keys_list`, `provider_key_set`, `provider_key_delete`, `domains_list`, `domains_save`, `project_providers_save`, `budgets_get`, `budgets_save`, `privacy_panel_open` (only Mistral's fixed address, with the same question) |
+| **Protected window only** | `approvals_list`, `approvals_decide`, `provider_keys_list`, `provider_key_set`, `provider_key_delete`, `domains_list`, `domains_save`, `project_providers_save`, `budgets_get`, `budgets_save`, `backups_get`, `backups_create`, `backups_folder_pick` (system dialog), `backups_restore` (the core asks, and the app starts again), `backup_key_show`, `backup_key_saved`, `privacy_panel_open` (only Mistral's fixed address, with the same question) |
 
 Changing a provider's address asks for its key again. Deletions run in the background.
 

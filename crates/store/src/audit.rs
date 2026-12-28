@@ -3,7 +3,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use domain::{ActionHash, hash_fields};
+use domain::hash_fields;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{Millis, StoreError};
@@ -24,7 +24,7 @@ pub struct Entry {
     pub actor: Actor,
     pub action: &'static str,
     pub object_id: Option<String>,
-    pub args_hash: Option<ActionHash>,
+    pub args_hash: Option<[u8; 32]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,7 +51,7 @@ pub fn append(connection: &Connection, entry: &Entry) -> Result<(), StoreError> 
         actor: entry.actor.as_str().into(),
         action: entry.action.into(),
         object_id: entry.object_id.clone().map(String::into_bytes),
-        args_hash: entry.args_hash.map(|hash| hash.as_bytes().to_vec()),
+        args_hash: entry.args_hash.map(Into::into),
         prev_hash,
     };
     connection.execute(
@@ -70,6 +70,15 @@ pub fn append(connection: &Connection, entry: &Entry) -> Result<(), StoreError> 
         ],
     )?;
     Ok(())
+}
+
+/// The hash of the last entry, which covers all the earlier ones.
+pub fn last_hash(connection: &Connection) -> Result<[u8; 32], StoreError> {
+    let last = "SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1";
+    let hash = connection
+        .query_row(last, [], |row| row.get(0))
+        .optional()?;
+    Ok(hash.unwrap_or(FIRST_PREV_HASH))
 }
 
 /// Checks every entry against the one before it.

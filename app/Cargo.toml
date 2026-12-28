@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+backup.workspace = true
 domain.workspace = true
 engine.workspace = true
 providers.workspace = true
@@ -16,6 +17,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
 store.workspace = true
 tauri = { version = "2.13", features = [] }
+thiserror.workspace = true
+# Dates in the names of the copies. Tauri already brings it.
+time = "0.3"
 tokio = { workspace = true, features = ["time"] }
 # Without warnings for the attributes that do not change the types.
 ts-rs = { version = "12", features = ["no-serde-warnings"] }

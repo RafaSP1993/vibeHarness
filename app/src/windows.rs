@@ -202,6 +202,12 @@ mod tests {
         ("budgets_get", PROTECTED),
         ("budgets_save", PROTECTED),
         ("privacy_panel_open", PROTECTED),
+        ("backups_get", PROTECTED),
+        ("backups_create", PROTECTED),
+        ("backups_folder_pick", PROTECTED),
+        ("backups_restore", PROTECTED),
+        ("backup_key_show", PROTECTED),
+        ("backup_key_saved", PROTECTED),
     ];
 
     #[test]

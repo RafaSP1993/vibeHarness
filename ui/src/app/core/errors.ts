@@ -12,8 +12,21 @@ const EXPLANATIONS: Partial<Record<string, string>> = {
   database_unavailable: 'No se puede usar la base de datos. Cierra la app y vuelve a abrirla.',
   window_unavailable: 'No se ha podido abrir la ventana protegida. Vuelve a intentarlo.',
   link_not_opened: 'No se ha podido abrir el enlace en el navegador.',
-  link_busy:
-    'Hay otra pregunta abierta sobre un enlace, o la acabas de cerrar. Espera unos segundos.',
+  question_busy: 'Hay otra pregunta abierta, o la acabas de cerrar. Espera unos segundos.',
+  restore_not_finished:
+    'No se ha podido terminar de restaurar la copia. Tus datos están completos: cierra la app y vuelve a abrirla.',
+  backup_before_update_failed:
+    'Esta versión tiene que cambiar la base de datos y antes no ha podido copiarla. No se ha cambiado nada. Mira si queda espacio en el disco y vuelve a abrir la app.',
+  backup_folder_missing:
+    'La carpeta de las copias no está. Si está en otro disco, conéctalo, o elige otra carpeta.',
+  backup_folder_not_writable: 'No se puede escribir en esa carpeta. Elige otra.',
+  backup_not_found: 'Esa copia ya no existe.',
+  backup_needs_recovery:
+    'Esta copia se hizo con otra clave. Escribe la clave de recuperación que guardaste.',
+  backup_bad_recovery: 'La clave de recuperación no es correcta. Revisa si falta algún carácter.',
+  backup_too_new: 'La copia es de una versión más nueva de la app. Instala la última versión.',
+  backup_damaged: 'La copia está dañada y no se puede usar. Tus datos no han cambiado.',
+  backup_failed: 'No se ha podido hacer la copia. Mira si queda espacio en el disco.',
   key_store_unavailable:
     'Windows no deja usar su almacén de claves. Cierra la app, vuelve a abrirla e inténtalo otra vez.',
   validation_failed: 'Hay un dato que no es válido. Revísalo y vuelve a intentarlo.',
