@@ -1,59 +1,13 @@
 //! Opens links in the system browser, after the user sees the whole address.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant};
-
 use tauri::{Runtime, State, Url, WebviewWindow};
 
+use crate::question::{Asking, Question, ask};
 use crate::status::AppError;
 
 const MAX_LENGTH: usize = 2048;
 /// Where Mistral's users choose if their requests can be used for training.
 const PRIVACY_PANEL: &str = "https://admin.mistral.ai/";
-/// After a "no", the time without questions, so that a page cannot fill the screen with them.
-const PAUSE: Duration = Duration::from_secs(3);
-/// A "yes" that comes sooner is a click meant for something else.
-const READ: Duration = Duration::from_secs(1);
-
-/// Allows one question at a time.
-#[derive(Default)]
-pub(crate) struct Asking {
-    busy: AtomicBool,
-    last_no: Mutex<Option<Instant>>,
-}
-
-struct Turn<'a>(&'a Asking);
-
-impl Asking {
-    fn start(&self, now: Instant) -> Option<Turn<'_>> {
-        if self.busy.swap(true, Ordering::AcqRel) {
-            return None;
-        }
-        let turn = Turn(self);
-        let last_no = *self.last_no.lock().unwrap_or_else(PoisonError::into_inner);
-        let free = last_no.is_none_or(|no| now.duration_since(no) >= PAUSE);
-        free.then_some(turn)
-    }
-}
-
-impl Turn<'_> {
-    fn refuse(self, now: Instant) {
-        let mut last_no = self
-            .0
-            .last_no
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        *last_no = Some(now);
-    }
-}
-
-impl Drop for Turn<'_> {
-    fn drop(&mut self) {
-        self.0.busy.store(false, Ordering::Release);
-    }
-}
-
 #[tauri::command]
 pub(crate) async fn link_open<R: Runtime>(
     window: WebviewWindow<R>,
@@ -78,38 +32,23 @@ async fn ask_and_open<R: Runtime>(
     url: &str,
 ) -> Result<(), AppError> {
     let url = check(url).ok_or_else(|| AppError::invalid("url"))?;
-    let turn = asking
-        .start(Instant::now())
-        .ok_or_else(|| AppError::refused("link_busy", &"there was another question"))?;
-    let asked = url.clone();
-    let question = move || {
-        accepts(|| {
-            let shown = Instant::now();
-            let yes = ask(&window, &asked);
-            (shown.elapsed(), yes)
-        })
+    // `Url` writes everything in ASCII, so nothing in it can hide or change its order.
+    let text = format!(
+        "¿Abrir esta dirección en tu navegador?\n\n{url}\n\nEl sitio es: {}",
+        url.host_str().unwrap_or_default()
+    );
+    let question = Question {
+        title: "vibeHarness: abrir un enlace".into(),
+        text,
+        no: "No abrir",
+        yes: "Abrir",
     };
-    let failed = |_| AppError::refused("link_not_opened", &"no question");
-    if !tauri::async_runtime::spawn_blocking(question)
-        .await
-        .map_err(failed)?
-    {
-        turn.refuse(Instant::now());
+    if !ask(window, asking, question).await? {
         return Ok(());
     }
     open(&url)
         .then_some(())
         .ok_or_else(|| AppError::refused("link_not_opened", &"no browser"))
-}
-
-/// Asks again while the "yes" comes too soon. `ask` also says how long the user had to read.
-fn accepts(mut ask: impl FnMut() -> (Duration, bool)) -> bool {
-    loop {
-        let (time, yes) = ask();
-        if !yes || time >= READ {
-            return yes;
-        }
-    }
 }
 
 /// Accepts only complete web addresses, without a user, which can look like a host.
@@ -123,39 +62,11 @@ fn check(text: &str) -> Option<Url> {
 }
 
 #[cfg(all(windows, not(test)))]
-fn ask<R: Runtime>(window: &WebviewWindow<R>, url: &Url) -> bool {
-    use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
-
-    const CLOSE: &str = "No abrir";
-    const OPEN: &str = "Abrir";
-
-    // `Url` writes everything in ASCII, so nothing in it can hide or change its order.
-    let answer = MessageDialog::new()
-        .set_parent(window)
-        .set_level(MessageLevel::Warning)
-        .set_title("vibeHarness: abrir un enlace")
-        .set_description(format!(
-            "¿Abrir esta dirección en tu navegador?\n\n{url}\n\nEl sitio es: {}",
-            url.host_str().unwrap_or_default()
-        ))
-        // The first button is the default one, so an Enter by accident opens nothing.
-        .set_buttons(MessageButtons::OkCancelCustom(CLOSE.into(), OPEN.into()))
-        .show();
-    answer == MessageDialogResult::Custom(OPEN.into())
-}
-
-#[cfg(all(windows, not(test)))]
 fn open(url: &Url) -> bool {
     open::that_detached(url.as_str()).is_ok()
 }
 
-/// Outside Windows and in the tests, the answer is "yes" but there is no browser.
-#[cfg(any(not(windows), test))]
-fn ask<R: Runtime>(_: &WebviewWindow<R>, _: &Url) -> bool {
-    std::thread::sleep(READ);
-    true
-}
-
+/// Outside Windows and in the tests, there is no browser.
 #[cfg(any(not(windows), test))]
 fn open(_: &Url) -> bool {
     false
@@ -163,6 +74,8 @@ fn open(_: &Url) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use serde_json::json;
     use tauri::Manager;
 
@@ -211,7 +124,7 @@ mod tests {
         assert_eq!(open("file:///x"), "validation_failed");
         assert_eq!(open("https://example.com"), "link_not_opened");
         let turn = app.state::<Asking>().inner().start(Instant::now());
-        assert_eq!(open("https://example.com"), "link_busy");
+        assert_eq!(open("https://example.com"), "question_busy");
         drop(turn);
         assert_eq!(open("https://example.com"), "link_not_opened");
     }
@@ -225,29 +138,5 @@ mod tests {
         // Without a browser here, after the question.
         let error = call(&window, "privacy_panel_open", json!({})).unwrap_err();
         assert_eq!(error["code"], "link_not_opened");
-    }
-
-    #[test]
-    fn after_a_no_there_is_a_pause() {
-        let asking = Asking::default();
-        let now = Instant::now();
-        asking.start(now).unwrap().refuse(now);
-        assert!(asking.start(now + PAUSE / 2).is_none());
-        assert!(asking.start(now + PAUSE).is_some());
-    }
-
-    #[test]
-    fn a_yes_without_time_to_read_asks_again() {
-        // Each question: how long it is on the screen, and the answer.
-        for (questions, result) in [
-            (vec![(READ, true)], true),
-            (vec![(READ / 2, true), (READ, true)], true),
-            (vec![(READ / 2, true), (READ, false)], false),
-            (vec![(READ / 2, false)], false),
-        ] {
-            let mut left = questions.into_iter();
-            assert_eq!(accepts(|| left.next().unwrap()), result);
-            assert_eq!(left.next(), None);
-        }
     }
 }

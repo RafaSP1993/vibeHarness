@@ -45,9 +45,8 @@ impl Keys {
     }
 }
 
-#[cfg(not(any(feature = "demo", test)))]
 impl Keys {
-    /// For the only exit to the network.
+    /// For the only exit to the network, and for the copies.
     pub(crate) fn store(&self) -> Arc<dyn KeyStore> {
         self.0.clone()
     }

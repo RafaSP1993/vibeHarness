@@ -9,14 +9,14 @@ use crate::StoreError;
 /// `user_version` holds the number of migrations applied. Never edit a released one.
 /// Rebuilding a table with foreign keys on deletes its child rows: turn them off first.
 /// Do not use deferred foreign keys: one bad job would undo the others in its commit.
-const MIGRATIONS: &[&str] = &[
+pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("migrations/001_init.sql"),
     include_str!("migrations/002_security.sql"),
     include_str!("migrations/003_optional_limits.sql"),
     include_str!("migrations/004_conversations.sql"),
 ];
 
-const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
+pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
 const READERS: usize = 4;
 
 /// Opens the writing connection: checks the file, applies the settings and migrates.
@@ -54,7 +54,7 @@ pub(crate) fn open_readers(path: &Path) -> Result<Vec<Connection>, StoreError> {
 }
 
 /// Size of a file, or 0 if it does not exist.
-fn file_size(path: &Path) -> Result<u64, StoreError> {
+pub(crate) fn file_size(path: &Path) -> Result<u64, StoreError> {
     match fs::metadata(path) {
         // A folder is passed on, so that SQLite reports it.
         Ok(metadata) if metadata.is_dir() => Ok(1),
@@ -71,7 +71,7 @@ fn wal_path(path: &Path) -> PathBuf {
 }
 
 /// Rejects a newer or damaged file before anything can change it.
-fn check_existing(path: &Path) -> Result<(), StoreError> {
+pub(crate) fn check_existing(path: &Path) -> Result<(), StoreError> {
     match check_with(path, OpenFlags::SQLITE_OPEN_READ_ONLY) {
         // An interrupted transaction in a rollback journal needs a writer to undo it.
         Err(StoreError::Sqlite(error))
@@ -127,7 +127,7 @@ fn migrate(connection: &mut Connection) -> rusqlite::Result<()> {
     transaction.commit()
 }
 
-fn explain(path: &Path, error: rusqlite::Error) -> StoreError {
+pub(crate) fn explain(path: &Path, error: rusqlite::Error) -> StoreError {
     match error.sqlite_error_code() {
         Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt) => {
             StoreError::Corrupt { path: path.into() }

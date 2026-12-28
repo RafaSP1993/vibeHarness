@@ -1,5 +1,6 @@
 //! The desktop app: windows, commands and their permissions.
 
+mod backups;
 mod chat;
 #[cfg(test)]
 mod commands;
@@ -9,6 +10,7 @@ mod links;
 mod log;
 mod navigation;
 mod protected;
+mod question;
 #[cfg(windows)]
 mod single_instance;
 mod status;
@@ -22,20 +24,24 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use providers::Provider;
+use store::Store;
 use tauri::async_runtime::block_on;
 use tauri::{App, AppHandle, Builder, Context, Manager, RunEvent, Runtime};
 
 #[cfg(windows)]
 use tokio::sync::Notify;
 
+use backups::Backups;
 use chat::Chat;
-use links::Asking;
 use protected::Keys;
+use question::Asking;
 use status::Database;
 use windows::Profiles;
 
 /// The app does not wait longer than this for pending work when it ends.
 const CLOSE_LIMIT: Duration = Duration::from_secs(10);
+/// How often it looks if the copy of the day is missing.
+const COPY_CHECK: Duration = Duration::from_secs(60 * 60);
 
 pub fn run() {
     let context = context();
@@ -111,6 +117,12 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         protected::budgets_get,
         protected::budgets_save,
         links::privacy_panel_open,
+        backups::commands::backups_get,
+        backups::commands::backups_create,
+        backups::commands::backups_folder_pick,
+        backups::commands::backups_restore,
+        backups::commands::backup_key_show,
+        backups::commands::backup_key_saved,
     ])
 }
 
@@ -122,24 +134,64 @@ fn set_up(app: &App) -> tauri::Result<()> {
     log::start(&folder.join("logs"));
     log::write(log::Level::Info, "app_started", &[]);
     prepare(app.handle(), &folder)?;
-    #[cfg(feature = "demo")]
     if let Ok(store) = app.state::<Database>().store() {
+        #[cfg(feature = "demo")]
         let _ = block_on(demo::fill(store));
+        let backups = app.state::<Arc<Backups>>().inner().clone();
+        tauri::async_runtime::spawn(copy_daily(backups, store.clone()));
     }
     Ok(())
 }
 
+async fn copy_daily(backups: Arc<Backups>, store: Store) {
+    loop {
+        let (backups, store) = (backups.clone(), store.clone());
+        let work = move || backups.daily(&store, store::now());
+        let _ = tauri::async_runtime::spawn_blocking(work).await;
+        tokio::time::sleep(COPY_CHECK).await;
+    }
+}
+
 /// Opens the data in `folder` and then the main window.
 fn prepare<R: Runtime>(app: &AppHandle<R>, folder: &Path) -> tauri::Result<()> {
-    let database = block_on(Database::open(&folder.join("vibeharness.db")));
     let keys = Keys::new();
+    let backups = Backups::new(folder, keys.store());
+    let database = open_database(folder, &backups);
     let provider = provider(&keys)?;
     app.manage(block_on(Chat::open(&database, provider)));
     app.manage(database);
     app.manage(keys);
+    app.manage(Arc::new(backups));
     app.manage(Asking::default());
     app.manage(Profiles::new(folder.join("protected")));
     windows::open_main(app)
+}
+
+/// Ends a restore, and copies the data before an update changes it.
+fn open_database(folder: &Path, backups: &Backups) -> Database {
+    let path = folder.join(backups::DATABASE);
+    if backups::finish(folder).is_err() {
+        log::write(log::Level::Error, "restore_not_finished", &[]);
+        return Database::refused(&path, "restore_not_finished");
+    }
+    // If the file cannot be read, opening it says why.
+    if store::needs_migration(&path).unwrap_or(false)
+        && backups.before_update(store::now()).is_err()
+    {
+        return Database::refused(&path, "backup_before_update_failed");
+    }
+    let database = block_on(Database::open(&path));
+    if database.store().is_ok() {
+        let _ = backups::confirm(folder);
+        return database;
+    }
+    match backups::undo(folder) {
+        Ok(true) => {
+            log::write(log::Level::Error, "restore_undone", &[]);
+            block_on(Database::open(&path))
+        }
+        _ => database,
+    }
 }
 
 /// The demo and the tests have a model without network or cost.

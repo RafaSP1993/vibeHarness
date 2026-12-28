@@ -1,10 +1,12 @@
 //! What protects the app from outside: API keys, the network and the files.
 
+mod backup_key;
 mod files;
 mod keys;
 mod network;
 mod secret;
 
+pub use backup_key::{backup_key, save_backup_key};
 pub use files::{FileError, Root};
 #[cfg(windows)]
 pub use keys::WindowsKeys;

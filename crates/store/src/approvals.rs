@@ -317,7 +317,7 @@ fn record(
         actor,
         action,
         object_id: Some(approval.id.to_string()),
-        args_hash: Some(approval.hash),
+        args_hash: Some(*approval.hash.as_bytes()),
     };
     audit::append(connection, &entry)
 }

@@ -63,6 +63,20 @@ impl Database {
         }
     }
 
+    /// It is not opened, so that nothing in it changes.
+    pub(crate) fn refused(path: &Path, code: &'static str) -> Self {
+        let error = AppError {
+            code: code.into(),
+            message: path.display().to_string(),
+            retryable: true,
+        };
+        Self {
+            path: path.into(),
+            store: None,
+            status: Err(error),
+        }
+    }
+
     pub(crate) fn status(&self) -> Result<AppStatus, AppError> {
         self.status.clone()
     }

@@ -24,4 +24,10 @@ pub(crate) const COMMANDS: &[&str] = &[
     "budgets_get",
     "budgets_save",
     "privacy_panel_open",
+    "backups_get",
+    "backups_create",
+    "backups_folder_pick",
+    "backups_restore",
+    "backup_key_show",
+    "backup_key_saved",
 ];

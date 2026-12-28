@@ -15,7 +15,7 @@ unsafe_code = "forbid"
 all = { level = "deny", priority = -1 }
 
 [workspace.dependencies]
-rusqlite = { version = "0.44", features = ["bundled", "fallible_uint", "hooks"] }
+rusqlite = { version = "0.44", features = ["backup", "bundled", "fallible_uint", "hooks"] }
 serde_json = "1"
 thiserror = "2"
 tempfile = "3"
@@ -23,6 +23,7 @@ tokio = "1"
 sha2 = "0.11"
 url = "2"
 uuid = "1"
+backup = { path = "crates/backup" }
 domain = { path = "crates/domain" }
 providers = { path = "crates/providers" }
 engine = { path = "crates/engine" }

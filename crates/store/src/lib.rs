@@ -11,6 +11,7 @@ mod names;
 mod open;
 mod queue;
 mod readers;
+mod snapshot;
 mod writer;
 
 use std::path::Path;
@@ -29,6 +30,7 @@ pub use conversations::{
 pub use domains::Project;
 pub use error::StoreError;
 use queue::Queue;
+pub use snapshot::{check_copy, needs_migration, snapshot_of};
 
 /// A time in UTC milliseconds.
 pub type Millis = i64;
