@@ -1,11 +1,9 @@
 use domain::{CallError, Charged, ErrorKind, Event, PartKind, Replay, StopReason, Usage};
 use serde_json::{Map, Value, json};
 
-use super::FORMAT;
+use super::errors::{known_kind, read_code};
+use super::{FORMAT, MAX_NAME};
 use crate::sse::SseReader;
-
-/// The most that we keep of a name or a code of the provider, in bytes.
-const MAX_NAME: usize = 64;
 
 /// Turns the stream of a reply into events, and gathers what must be sent back later.
 #[derive(Default)]
@@ -36,6 +34,11 @@ impl Decoder {
         Ok(())
     }
 
+    /// Whether nothing else is expected.
+    pub fn is_done(&self) -> bool {
+        self.done
+    }
+
     /// Call it when the connection closes. A reply that did not finish is an error.
     pub fn end(self) -> Result<Replay, CallError> {
         if !self.done {
@@ -43,7 +46,12 @@ impl Decoder {
         }
         let content = match self.content.as_slice() {
             [] => json!(""),
-            [only] if is_plain_text(only) => only["text"].clone(),
+            [only]
+                if only.as_object().is_some_and(|fields| fields.len() == 2)
+                    && only["type"] == "text" =>
+            {
+                only["text"].clone()
+            }
             _ => Value::Array(self.content),
         };
         let message = json!({ "role": "assistant", "content": content });
@@ -58,10 +66,13 @@ impl Decoder {
             serde_json::from_slice(data).map_err(|_| failed(ErrorKind::Network))?;
         let error = chunk.get("error").filter(|error| !error.is_null());
         if error.is_some() || chunk.get("object").is_some_and(|object| object == "error") {
-            let code = error.map_or(chunk.get("code"), |error| error.get("code"));
+            let code = error
+                .map_or(chunk.get("code"), |error| error.get("code"))
+                .and_then(read_code);
+            let kind = code.as_deref().and_then(known_kind);
             return Err(CallError {
-                code: code.and_then(read_code),
-                ..failed(ErrorKind::Overloaded)
+                code,
+                ..failed(kind.unwrap_or(ErrorKind::Overloaded))
             });
         }
         // We only ask for one reply.
@@ -88,7 +99,6 @@ impl Decoder {
             }
         }
         if let Some(usage) = chunk.get("usage").filter(|usage| usage.is_object()) {
-            self.close(events);
             events.push(Event::Usage(read_usage(usage)));
         }
         Ok(())
@@ -110,8 +120,7 @@ impl Decoder {
             }
             (kind, ..) => self.write(unknown(kind.unwrap_or("?")), "", events),
         }
-        // Mistral would refuse the whole conversation for something else.
-        if item.is_object() && item["text"] != "" {
+        if let Some(item) = returnable(item) {
             join(&mut self.content, item);
         }
     }
@@ -185,13 +194,6 @@ fn shorten(name: &str) -> String {
     name[..name.floor_char_boundary(MAX_NAME)].into()
 }
 
-/// A code has no spaces. Anything else could be private text.
-fn read_code(code: &Value) -> Option<String> {
-    let code = code.as_str().map_or_else(|| code.to_string(), Into::into);
-    let valid = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
-    (code.len() <= MAX_NAME && code.bytes().all(valid) && code != "null").then_some(code)
-}
-
 fn read_usage(usage: &Value) -> Usage {
     let all = usage["prompt_tokens"].as_u64();
     let cached = usage["prompt_tokens_details"]["cached_tokens"].as_u64();
@@ -205,8 +207,26 @@ fn read_usage(usage: &Value) -> Usage {
     }
 }
 
-fn is_plain_text(item: &Value) -> bool {
-    item["type"] == "text" && item.as_object().is_some_and(|fields| fields.len() == 2)
+/// What can be sent back of a piece. Mistral would refuse the whole conversation for the rest.
+fn returnable(mut item: Value) -> Option<Value> {
+    match item["type"].as_str()? {
+        "text" => {}
+        "thinking" => item["thinking"].as_array_mut()?.retain(is_text),
+        _ => return None,
+    }
+    is_returnable(&item).then_some(item)
+}
+
+fn is_text(item: &Value) -> bool {
+    item["type"] == "text" && item["text"].as_str().is_some_and(|text| !text.is_empty())
+}
+
+/// A piece of text, or a piece of reasoning that only has text.
+pub fn is_returnable(item: &Value) -> bool {
+    let thinking = item["thinking"].as_array();
+    is_text(item)
+        || item["type"] == "thinking"
+            && thinking.is_some_and(|pieces| !pieces.is_empty() && pieces.iter().all(is_text))
 }
 
 /// Adds a piece to a list, or to its last piece if both are text or both are reasoning.
@@ -270,7 +290,8 @@ mod tests {
                     parts.last_mut().unwrap().1 += text;
                 }
                 Event::PartFinished { position } => assert_eq!(open.take(), Some(*position)),
-                Event::Usage(_) | Event::Finished { .. } => assert_eq!(open, None),
+                Event::Usage(_) => {}
+                Event::Finished { .. } => assert_eq!(open, None),
             }
         }
         assert_eq!(open, None);
@@ -461,9 +482,8 @@ mod tests {
                 (PartKind::Text, "Two".into()),
             ]
         );
-        let content = &message(&replay)["content"];
-        assert_eq!(content[1], image);
-        assert_eq!(content[2], json!({ "type": "text", "text": "Two" }));
+        // Mistral could refuse it in every later call.
+        assert_eq!(message(&replay)["content"], "OneTwo");
 
         // Inside the reasoning, without a type, or with a name too long.
         let thinking = |inner| json!([{ "type": "thinking", "thinking": [inner] }]);
@@ -483,6 +503,40 @@ mod tests {
         let text = format!("data: {call}\n\n{}", finish("tool_calls"));
         let (events, _) = decode([text.as_bytes()]).unwrap();
         assert_eq!(parts(&events), [(unknown("tool_calls"), String::new())]);
+    }
+
+    #[test]
+    fn a_strange_piece_does_not_spoil_the_record() {
+        let thinking = |inner| json!([{ "type": "thinking", "thinking": inner }]);
+        for piece in [
+            json!([{ "type": "text", "text": 5 }]),
+            json!([{ "type": "text" }]),
+            json!([{}]),
+            json!([7]),
+            thinking(json!("x")),
+            thinking(json!([])),
+            thinking(json!([{ "type": "reference" }])),
+        ] {
+            let text = stream(&[json!("A"), piece.clone()]);
+            let (_, replay) = decode([text.as_bytes()]).unwrap();
+            let expected = json!({ "role": "assistant", "content": "A" });
+            assert_eq!(message(&replay), expected, "{piece}");
+        }
+    }
+
+    #[test]
+    fn the_usage_does_not_split_the_text() {
+        let chunk = |text: &str| {
+            let choice = json!({ "delta": { "content": text } });
+            let usage = json!({ "prompt_tokens": 1, "completion_tokens": 1 });
+            format!(
+                "data: {}\n\n",
+                json!({ "choices": [choice], "usage": usage })
+            )
+        };
+        let text = chunk("One") + &chunk("Two") + &finish("stop");
+        let (events, _) = decode([text.as_bytes()]).unwrap();
+        assert_eq!(parts(&events), [(PartKind::Text, "OneTwo".into())]);
     }
 
     #[test]
@@ -514,6 +568,13 @@ mod tests {
             assert_eq!(error.charged, Charged::Unknown);
             assert_eq!(error.code.as_deref(), Some("3000"));
             assert!(!format!("{error:?}").contains("SECRET"));
+        }
+        for (code, kind) in [
+            ("3059", ErrorKind::ContextTooLong),
+            ("2308", ErrorKind::Billing),
+        ] {
+            let known = json!({ "object": "error", "code": code });
+            assert_eq!(error(&format!("data: {known}\n\n")).kind, kind);
         }
         // A code that is not a code could be text of the user.
         let odd = error(

@@ -5,14 +5,20 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# A local server for the tests of other crates. Only for `dev-dependencies`.
+testing = ["dep:rcgen", "dep:tokio-rustls", "tokio/io-util", "tokio/rt", "tokio/time"]
+
 [dependencies]
 # Opens files without leaving a folder, also through links.
 cap-std = "4"
 domain.workspace = true
 # HTTPS with the certificates that Windows trusts. Without its proxy, cookie and compression features.
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"], optional = true }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["net"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs"], optional = true }
 url.workspace = true
 # Erases the keys from memory.
 zeroize = "1"

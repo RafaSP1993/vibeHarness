@@ -138,7 +138,7 @@ impl Response {
     }
 }
 
-type Lookup = Arc<dyn Fn(String) -> Found + Send + Sync>;
+pub(super) type Lookup = Arc<dyn Fn(String) -> Found + Send + Sync>;
 type Found = Pin<Box<dyn Future<Output = io::Result<Vec<SocketAddr>>> + Send>>;
 
 /// Sends every request of the app.
@@ -155,7 +155,7 @@ impl Exit {
         Self::build(keys, limits, PublicOnly::system(), |client| client)
     }
 
-    fn build(
+    pub(super) fn build(
         keys: Arc<dyn KeyStore>,
         limits: NetworkLimits,
         resolver: PublicOnly,
@@ -257,9 +257,9 @@ impl Auth {
 
 /// Resolves names, and refuses those that lead to an internal address.
 /// The connection uses the addresses it returns, without asking again.
-struct PublicOnly {
-    lookup: Lookup,
-    accepts: fn(IpAddr) -> bool,
+pub(super) struct PublicOnly {
+    pub(super) lookup: Lookup,
+    pub(super) accepts: fn(IpAddr) -> bool,
 }
 
 impl Resolve for PublicOnly {
@@ -311,10 +311,11 @@ fn explain(error: &reqwest::Error) -> NetworkError {
         }
         source = cause.source();
     }
-    if error.is_timeout() {
-        NetworkError::Timeout
-    } else if error.is_connect() {
+    // Also if it took too long to connect: nothing was sent.
+    if error.is_connect() {
         NetworkError::Unreachable
+    } else if error.is_timeout() {
+        NetworkError::Timeout
     } else {
         NetworkError::Failed
     }
@@ -322,147 +323,15 @@ fn explain(error: &reqwest::Error) -> NetworkError {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::Ordering;
 
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::{TcpListener, TcpStream};
-    use tokio_rustls::TlsAcceptor;
-    use tokio_rustls::rustls::ServerConfig;
-    use tokio_rustls::rustls::crypto::aws_lc_rs;
-    use tokio_rustls::rustls::pki_types::PrivateKeyDer;
-    use tokio_rustls::server::TlsStream;
+    use tokio::net::TcpListener;
 
     use super::*;
     use crate::MemoryKeys;
-
-    const HOST: &str = "api.example.com";
-    /// The tests treat this one as public, and the rest of `127.0.0.0/8` as internal.
-    const PUBLIC: &str = "127.0.0.1";
-    const OK: &str = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok";
-
-    const KEEP_OPEN: &str = "connection: keep-alive";
-
-    struct Server {
-        address: SocketAddr,
-        certificate: reqwest::Certificate,
-        requests: Arc<Mutex<Vec<String>>>,
-        connections: Arc<AtomicUsize>,
-    }
-
-    impl Server {
-        /// Answers every request with `parts`, waiting a little between them.
-        async fn start(ip: &str, parts: Vec<String>) -> Self {
-            let listener = TcpListener::bind((ip, 0)).await.unwrap();
-            let address = listener.local_addr().unwrap();
-            let signed = rcgen::generate_simple_self_signed([HOST.to_owned()]).unwrap();
-            let der = signed.cert.der().clone();
-            let key = PrivateKeyDer::Pkcs8(signed.signing_key.serialize_der().into());
-            let config =
-                ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
-                    .with_safe_default_protocol_versions()
-                    .unwrap()
-                    .with_no_client_auth()
-                    .with_single_cert(vec![der.clone()], key)
-                    .unwrap();
-            let acceptor = TlsAcceptor::from(Arc::new(config));
-            let requests = Arc::new(Mutex::new(Vec::new()));
-            let connections = Arc::new(AtomicUsize::new(0));
-            let server = Self {
-                address,
-                certificate: reqwest::Certificate::from_der(&der).unwrap(),
-                requests: requests.clone(),
-                connections: connections.clone(),
-            };
-            tokio::spawn(async move {
-                loop {
-                    let (stream, _) = listener.accept().await.unwrap();
-                    connections.fetch_add(1, Ordering::SeqCst);
-                    let handshake = acceptor.accept(stream);
-                    let (parts, requests) = (parts.clone(), requests.clone());
-                    tokio::spawn(async move {
-                        if let Ok(stream) = handshake.await {
-                            answer(stream, &parts, &requests).await;
-                        }
-                    });
-                }
-            });
-            server
-        }
-
-        fn connections(&self) -> usize {
-            self.connections.load(Ordering::SeqCst)
-        }
-
-        fn last_request(&self) -> String {
-            self.requests.lock().unwrap().last().unwrap().clone()
-        }
-    }
-
-    async fn answer(
-        mut stream: TlsStream<TcpStream>,
-        parts: &[String],
-        requests: &Mutex<Vec<String>>,
-    ) {
-        let mut buffer = vec![0; 64 * 1024];
-        loop {
-            let length = stream.read(&mut buffer).await.unwrap_or(0);
-            if length == 0 {
-                break;
-            }
-            let text = String::from_utf8_lossy(&buffer[..length]).into_owned();
-            requests.lock().unwrap().push(text);
-            for part in parts {
-                if stream.write_all(part.as_bytes()).await.is_err() {
-                    break;
-                }
-                let _ = stream.flush().await;
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-            if !parts[0].contains(KEEP_OPEN) {
-                break;
-            }
-        }
-        let _ = stream.shutdown().await;
-    }
-
-    /// A resolver that gives each answer once, and repeats the last one.
-    fn answers(list: Vec<Vec<SocketAddr>>) -> (Lookup, Arc<AtomicUsize>) {
-        let count = Arc::new(AtomicUsize::new(0));
-        let calls = count.clone();
-        let lookup: Lookup = Arc::new(move |_| {
-            let call = calls.fetch_add(1, Ordering::SeqCst);
-            let answer = list[call.min(list.len() - 1)].clone();
-            Box::pin(async move { Ok(answer) })
-        });
-        (lookup, count)
-    }
-
-    fn limits() -> NetworkLimits {
-        NetworkLimits {
-            connect: Duration::from_secs(5),
-            silence: Duration::from_secs(5),
-            total: Duration::from_secs(5),
-            answer: 1000,
-        }
-    }
-
-    fn exit_with(lookup: Lookup, server: &Server, limits: NetworkLimits) -> Exit {
-        let host = Host::parse(HOST).unwrap();
-        let keys = MemoryKeys::default();
-        let key = Secret::parse("INVENTED-KEY".into()).unwrap();
-        keys.set("example", &host, key).unwrap();
-        let accepts = |ip: IpAddr| ip.to_string() == PUBLIC;
-        let resolver = PublicOnly { lookup, accepts };
-        Exit::build(Arc::new(keys), limits, resolver, |client| {
-            client.tls_certs_only([server.certificate.clone()])
-        })
-        .unwrap()
-    }
-
-    fn exit_to(server: &Server, limits: NetworkLimits) -> Exit {
-        exit_with(answers(vec![vec![server.address]]).0, server, limits)
-    }
+    use crate::network::testing::{
+        HOST, KEEP_OPEN, OK, PUBLIC, Server, answers, exit_to, exit_with, limits,
+    };
 
     fn tool(url: &str) -> Request {
         Request {
@@ -623,14 +492,14 @@ mod tests {
         let lookup = answers(vec![vec![listener.local_addr().unwrap()]]).0;
         let silence = NetworkLimits {
             connect: short,
-            silence: short,
             ..limits()
         };
         let error = exit_with(lookup, &server, silence)
             .send(tool(URL))
             .await
             .unwrap_err();
-        assert_eq!(error, NetworkError::Timeout);
+        // Nothing was sent.
+        assert_eq!(error, NetworkError::Unreachable);
     }
 
     #[tokio::test]
