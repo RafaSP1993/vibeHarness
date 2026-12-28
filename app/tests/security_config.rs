@@ -57,7 +57,8 @@ fn each_window_has_exactly_its_commands() {
                 "allow-turns-retry",
                 "allow-spending-today",
                 "allow-updates-open",
-                "allow-updates-watch"
+                "allow-updates-watch",
+                "allow-updates-read"
             ]),
         ),
         (

@@ -171,7 +171,9 @@ fn start(
     Ok(Ok(call))
 }
 
-/// Ignores counts that the tables cannot hold. The provider sent them, so they can be anything.
+const MAX_TOKENS: u64 = 1 << 32;
+
+/// Ignores counts that make no sense. The provider sent them, so they can be anything.
 fn credible(usage: Usage) -> Usage {
     let counts = [
         usage.input_uncached,
@@ -180,7 +182,7 @@ fn credible(usage: Usage) -> Usage {
         usage.output,
         usage.reasoning,
     ];
-    let fits = |count: u64| i64::try_from(count).is_ok();
+    let fits = |count: u64| count <= MAX_TOKENS;
     if counts.into_iter().flatten().all(fits) {
         usage
     } else {

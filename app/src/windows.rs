@@ -189,6 +189,7 @@ mod tests {
         ("spending_today", MAIN),
         ("updates_open", MAIN),
         ("updates_watch", MAIN),
+        ("updates_read", MAIN),
         ("approvals_list", PROTECTED),
         ("approvals_decide", PROTECTED),
         ("provider_keys_list", PROTECTED),

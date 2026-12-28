@@ -62,6 +62,7 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
         };
         let mut reply = Reply::new(prompt.labels);
         let result = receive(&engine, &call, input, &mut reply, &mut live, &mut end).await;
+        live.flush();
         let empty = reply.parts.is_empty();
         let (record, error) = reply.close(result);
         let mut status = record.status;
@@ -167,6 +168,8 @@ async fn receive(
             status = ordered(end) => return Ended::Ordered(status, Charged::Unknown),
             _ = save.tick() => {
                 if reply.changed {
+                    // The window must never have less than what is saved.
+                    live.flush();
                     // The next one, or the end, saves what this one could not.
                     let saved = engine.store.save_reply(call, reply.parts()).await;
                     reply.changed = saved.is_err();

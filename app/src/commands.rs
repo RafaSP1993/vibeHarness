@@ -13,6 +13,7 @@ pub(crate) const COMMANDS: &[&str] = &[
     "spending_today",
     "updates_open",
     "updates_watch",
+    "updates_read",
     "approvals_list",
     "approvals_decide",
     "provider_keys_list",

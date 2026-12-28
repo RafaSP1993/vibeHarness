@@ -157,6 +157,14 @@ impl Updates {
 }
 
 impl Shared {
+    /// The conversation can have another reply by now.
+    fn forget(&mut self, instance_id: Id, message_id: Id) {
+        let live = self.live.get(&instance_id);
+        if live.is_some_and(|live| live.message_id == message_id) {
+            self.live.remove(&instance_id);
+        }
+    }
+
     fn publish(&mut self, update: &Update, wants: impl Fn(&Window) -> bool) {
         for window in self.windows.values_mut().filter(|window| wants(window)) {
             if window.waiting.len() >= QUEUE {
@@ -297,7 +305,7 @@ impl Live {
     pub fn end(mut self, last: Update) {
         self.flush();
         let mut shared = self.updates.lock();
-        shared.live.remove(&self.instance_id);
+        shared.forget(self.instance_id, self.message_id);
         shared.publish(&last, |_| true);
     }
 
@@ -308,6 +316,14 @@ impl Live {
             change(snapshot);
         }
         shared.publish(&update, |window| window.watched.contains(&self.instance_id));
+    }
+}
+
+/// Also after a panic.
+impl Drop for Live {
+    fn drop(&mut self) {
+        let mut shared = self.updates.lock();
+        shared.forget(self.instance_id, self.message_id);
     }
 }
 

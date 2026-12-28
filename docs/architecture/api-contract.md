@@ -76,13 +76,13 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Control | `stats_query`, `audit_list`, `backups_list`, `_create`, `_restore` |
 | Protected window | `protected_open` (from the main window) |
 | Spending | `spending_today` |
-| Live updates | `updates_open`, `updates_watch` |
+| Live updates | `updates_open`, `updates_watch`, `updates_read` |
 | Links | `link_open` (the core shows the whole address and asks) |
 | **Protected window only** | `approvals_list`, `approvals_decide`, `provider_keys_list`, `provider_key_set`, `provider_key_delete`, `domains_list`, `domains_save`, `project_providers_save`, `budgets_get`, `budgets_save`, `privacy_panel_open` (only Mistral's fixed address, with the same question) |
 
 Changing a provider's address asks for its key again. Deletions run in the background.
 
-**Built in milestone 2:** `models_list`, `instances_list`, `instances_create`, `messages_list`, `messages_send`, `turns_stop`, `turns_retry`, `spending_today`, `updates_open` and `updates_watch`. `messages_send` takes `id`, `instance_id` and `text`, and answers with the turn. While a reply is being written, another message gets `turn_running`; the waiting messages come later. Fields such as an origin or labels are ignored: the core sets them.
+**Built in milestone 2:** `models_list`, `instances_list`, `instances_create`, `messages_list`, `messages_send`, `turns_stop`, `turns_retry`, `spending_today`, `updates_open`, `updates_watch` and `updates_read`. `messages_send` takes `id`, `instance_id` and `text`, and answers with the turn. While a reply is being written, another message gets `turn_running`; the waiting messages come later. Fields such as an origin or labels are ignored: the core sets them.
 
 **Sending a message**
 
@@ -124,7 +124,7 @@ messages_send {
 
 The UI opens one Tauri *channel* per window. Channels are fast and keep the order; Tauri's *events* are not meant for high volume [3].
 
-**Built in milestone 2** (`ChatUpdate`): `reset`; `changed` (a conversation has news, read it again); `limit_reached` (which limit refused the call); `limit_warning`; `retrying` (the problem and the wait); `part_started` and `part_delta`. The table below is the whole design.
+**Built in milestone 2** (`ChatUpdate`): `reset`; `changed` (a conversation has news, read it again); `limit_warning`; `retrying` (the problem and the wait); `part_started` and `part_delta`. The table below is the whole design.
 
 **Two levels of detail:**
 - State changes arrive for **all** conversations: running, waiting for approval, finished, failed.
@@ -144,6 +144,14 @@ The UI opens one Tauri *channel* per window. Channels are fast and keep the orde
 | `budget.warning`, `provider.changed` | Limit reached at 80% or 100%; provider down or recovered |
 
 - When the UI starts, reloads or opens a running reply, it first gets the text so far and the next fragment number. Fragments with a lower number are ignored, so text is neither lost nor repeated.
+- **Order that the UI must follow**, because the answers of the commands and the channel have no order between them:
+  1. Wait for `updates_open`, then for `updates_watch`, and only then call `messages_list`.
+  2. Keep the fragments that arrive before that answer.
+  3. Replace the text of the message with `live`. Then apply only the fragments from `next_fragment` on, and only the new parts whose position is not there yet.
+  4. If a fragment is missing, read again.
+  5. Without `live`, never add fragments to a message of `items`.
+  6. If `changed` or `reset` arrives during a read, read again when it ends.
+- The UI confirms with `updates_read` how many updates it has read. With 200 pending the core stops sending, and its own queue, of 1,000, ends in `reset`.
 - Fragments are grouped every 30–50 ms, so 100 active agents do not overload the window. If the window cannot keep up, the core sends `reset` instead of using unlimited memory.
 
 ## 6. The app on Windows
