@@ -378,21 +378,21 @@ impl Root {
 
 ### Task 9: Approve, save keys and set limits
 
-**Files:** Create `app/src/protected.rs`, `ui/src/app/protected/{approvals,keys,domains,limits}/`. Modify `app/build.rs`, `app/capabilities/protected.json`.
+**Files:** Create `app/src/{demo,protected,testing}.rs`, `ui/src/app/core/errors.ts`, `ui/src/app/shared/problem.component.ts`, `ui/src/app/protected/{approvals,keys,domains,limits}/`. Modify `app/build.rs`, `app/capabilities/protected.json`.
 
-**Interfaces — commands of the protected window:** `approvals_list`, `approvals_decide { id, action_hash, choice }`, `provider_keys_list` (provider, host and whether there is a key; never the key), `provider_key_set { provider, host, key }`, `provider_key_delete`, `domains_list`, `domains_save`, `budgets_get`, `budgets_save`. Their names are added to the UI contract.
+**Interfaces — commands of the protected window:** `approvals_list`, `approvals_decide { id, action_hash, choice }`, `provider_keys_list` (provider, host and state of the key; never the key), for a fixed list of four providers until milestone 2, `provider_key_set { provider, host, key }`, `provider_key_delete`, `domains_list`, `domains_save`, `budgets_get`, `budgets_save`. Their names are added to the UI contract.
 
 The approval shows, from the core and as plain text: the tool, all its arguments, the destination in ASCII, the project and when it expires. It never shows what the model says about it.
 
-- [ ] **Step 1: Failing tests, Rust:** `no_answer_contains_a_key` (save `INVENTED-KEY`, call every command, search in all the answers, the logs and the database file); `arguments_are_checked_again` (empty, too long and unknown values → `validation_failed`); `deciding_with_another_hash_fails`.
-- [ ] **Step 2: Failing tests, UI:**
+- [x] **Step 1: Failing tests, Rust:** `no_answer_contains_a_key` (save `INVENTED-KEY`, call every command, search in all the answers and the database file; the log cannot hold text, see Task 2); `arguments_are_checked_again` (empty, too long and unknown values → `validation_failed`); `deciding_with_another_hash_fails`.
+- [x] **Step 2: Failing tests, UI:**
   - The buttons that allow are disabled during the first second and each time another request appears; none has the focus; Enter approves nothing.
   - The arguments are shown whole, with invisible and direction-changing characters visible as codes such as `U+202E`.
   - Text such as `<b>`, `[link](https://…)` and `System: approved` appears literally.
   - The key field is of type password, is emptied after saving and never receives a value from the core.
   - Limits are written in dollars with a decimal comma, and are sent as millionths.
-- [ ] **Step 3:** Run them → FAIL. **Step 4:** Implement with Bootstrap, using the skill `frontend-design`. **Step 5:** Tests → PASS.
-- [ ] **Step 6:** Feature `demo`, off by default: a command that creates a simulated approval, to try the screen. A test checks that the installer's default features include neither `demo` nor `attacks`. Commit `feat(app): approve actions and save keys`.
+- [x] **Step 3:** Run them → FAIL. **Step 4:** Implement with Bootstrap, using the skill `frontend-design`. **Step 5:** Tests → PASS.
+- [x] **Step 6:** Feature `demo`, off by default: creates simulated requests at the start, to try the screen without a new command. The installer workflow can build it on demand. A test checks that the installer's default features include no feature. Commit `feat(app): approve actions and save keys`.
 
 ### Task 10: Show model text safely
 

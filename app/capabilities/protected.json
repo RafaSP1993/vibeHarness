@@ -2,5 +2,15 @@
   "identifier": "protected",
   "description": "What the protected window can do",
   "windows": ["protected"],
-  "permissions": []
+  "permissions": [
+    "allow-approvals-list",
+    "allow-approvals-decide",
+    "allow-provider-keys-list",
+    "allow-provider-key-set",
+    "allow-provider-key-delete",
+    "allow-domains-list",
+    "allow-domains-save",
+    "allow-budgets-get",
+    "allow-budgets-save"
+  ]
 }

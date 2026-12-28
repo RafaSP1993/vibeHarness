@@ -1,7 +1,12 @@
 import { TestBed } from '@angular/core/testing';
+import { CoreService } from '../core/core.service';
 import { ProtectedComponent } from './protected.component';
 
+const never = () => new Promise<never>(() => undefined);
+const core = { approvals: never, providerKeys: never, domains: never, budgets: never };
+
 async function show(section: string): Promise<HTMLElement> {
+  TestBed.configureTestingModule({ providers: [{ provide: CoreService, useValue: core }] });
   const fixture = TestBed.createComponent(ProtectedComponent);
   fixture.componentRef.setInput('section', section);
   await fixture.whenStable();

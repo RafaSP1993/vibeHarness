@@ -16,7 +16,9 @@ use std::sync::Arc;
 use rusqlite::Connection;
 
 pub use approvals::{Approval, ApprovalError, Choice};
+pub use audit::now;
 pub use budgets::{BudgetError, Limits, Reservation, Scope};
+pub use domains::Project;
 pub use error::StoreError;
 use queue::Queue;
 

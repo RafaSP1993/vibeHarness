@@ -2,24 +2,31 @@
 
 #[cfg(test)]
 mod commands;
+#[cfg(any(feature = "demo", test))]
+mod demo;
 mod log;
 mod navigation;
+mod protected;
 #[cfg(windows)]
 mod single_instance;
 mod status;
+#[cfg(test)]
+mod testing;
 mod windows;
 
 use std::error::Error;
+use std::path::Path;
 #[cfg(windows)]
 use std::sync::Arc;
 use std::time::Duration;
 
 use tauri::async_runtime::block_on;
-use tauri::{App, Builder, Context, Manager, RunEvent, Runtime};
+use tauri::{App, AppHandle, Builder, Context, Manager, RunEvent, Runtime};
 
 #[cfg(windows)]
 use tokio::sync::Notify;
 
+use protected::Keys;
 use status::Database;
 use windows::Profiles;
 
@@ -83,17 +90,39 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder.invoke_handler(tauri::generate_handler![
         status::app_status,
         windows::protected_open,
+        protected::approvals_list,
+        protected::approvals_decide,
+        protected::provider_keys_list,
+        protected::provider_key_set,
+        protected::provider_key_delete,
+        protected::domains_list,
+        protected::domains_save,
+        protected::budgets_get,
+        protected::budgets_save,
     ])
 }
 
 fn set_up(app: &App) -> tauri::Result<()> {
     let folder = app.path().app_local_data_dir()?;
+    // What is approved in the demo must not reach the real data.
+    #[cfg(feature = "demo")]
+    let folder = folder.join("demo");
     log::start(&folder.join("logs"));
     log::write(log::Level::Info, "app_started", &[]);
-    app.manage(block_on(Database::open(&folder.join("vibeharness.db"))));
+    prepare(app.handle(), &folder)?;
+    #[cfg(feature = "demo")]
+    if let Ok(store) = app.state::<Database>().store() {
+        let _ = block_on(demo::fill(store));
+    }
+    Ok(())
+}
 
+/// Opens the data in `folder` and then the main window.
+fn prepare<R: Runtime>(app: &AppHandle<R>, folder: &Path) -> tauri::Result<()> {
+    app.manage(block_on(Database::open(&folder.join("vibeharness.db"))));
+    app.manage(Keys::new());
     app.manage(Profiles::new(folder.join("protected")));
-    windows::open_main(app.handle())
+    windows::open_main(app)
 }
 
 /// Ends the app when it cannot open its window.

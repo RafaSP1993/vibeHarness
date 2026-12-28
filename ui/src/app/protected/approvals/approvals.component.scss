@@ -1,0 +1,14 @@
+.destination {
+  font-size: clamp(1.5rem, 6vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.content {
+  padding: 1rem;
+  background: var(--bs-tertiary-bg);
+  border-left: 4px solid var(--guard);
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

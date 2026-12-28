@@ -150,45 +150,28 @@ mod tests {
     use std::collections::HashSet;
     use std::fs;
 
-    use tauri::ipc::{CallbackFn, InvokeBody};
-    use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
-    use tauri::webview::InvokeRequest;
-    use tauri::{App, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-    use tempfile::{TempDir, tempdir};
+    use serde_json::json;
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+    use tempfile::tempdir;
 
     use super::*;
     use crate::commands::COMMANDS;
-    use crate::status::Database;
-    use crate::{commands_of, context};
+    use crate::testing::{app, call};
 
     /// The only window that can call each command.
-    const OWNERS: &[(&str, &str)] = &[("app_status", MAIN), ("protected_open", MAIN)];
-
-    fn app() -> (App<MockRuntime>, TempDir) {
-        let app = commands_of(mock_builder()).build(context()).unwrap();
-        let dir = tempdir().unwrap();
-        let path = dir.path().join("app.db");
-        app.manage(tauri::async_runtime::block_on(Database::open(&path)));
-        app.manage(Profiles::new(dir.path().join("protected")));
-        open_main(app.handle()).unwrap();
-        (app, dir)
-    }
-
-    fn call(window: &WebviewWindow<MockRuntime>, command: &str, body: serde_json::Value) -> String {
-        let request = InvokeRequest {
-            cmd: command.into(),
-            callback: CallbackFn(0),
-            error: CallbackFn(1),
-            url: window.url().unwrap(),
-            body: InvokeBody::Json(body),
-            headers: Default::default(),
-            invoke_key: INVOKE_KEY.into(),
-        };
-        match get_ipc_response(window, request) {
-            Ok(_) => "ok".into(),
-            Err(error) => error.to_string(),
-        }
-    }
+    const OWNERS: &[(&str, &str)] = &[
+        ("app_status", MAIN),
+        ("protected_open", MAIN),
+        ("approvals_list", PROTECTED),
+        ("approvals_decide", PROTECTED),
+        ("provider_keys_list", PROTECTED),
+        ("provider_key_set", PROTECTED),
+        ("provider_key_delete", PROTECTED),
+        ("domains_list", PROTECTED),
+        ("domains_save", PROTECTED),
+        ("budgets_get", PROTECTED),
+        ("budgets_save", PROTECTED),
+    ];
 
     #[test]
     fn every_command_belongs_to_one_window() {
@@ -204,7 +187,8 @@ mod tests {
         for (command, owner) in OWNERS {
             for label in [MAIN, PROTECTED, "unknown"] {
                 let window = app.get_webview_window(label).unwrap();
-                let answer = call(&window, command, serde_json::json!({}));
+                let answer = call(&window, command, json!({}));
+                let answer = answer.map_or_else(|error| error.to_string(), |_| "ok".into());
                 assert!(!answer.contains("not found"), "{command}: {answer}");
                 let allowed = !answer.contains("not allowed");
                 assert_eq!(allowed, label == *owner, "{command} from {label}: {answer}");
@@ -217,8 +201,8 @@ mod tests {
         for section in ["approvals", "keys", "domains", "limits"] {
             let (app, _dir) = app();
             let main = app.get_webview_window(MAIN).unwrap();
-            let body = serde_json::json!({ "section": section });
-            assert_eq!(call(&main, "protected_open", body), "ok");
+            let body = json!({ "section": section });
+            call(&main, "protected_open", body).unwrap();
             let protected = app.get_webview_window(PROTECTED).unwrap();
             assert_eq!(protected.url().unwrap().fragment(), Some(section));
         }
@@ -229,8 +213,8 @@ mod tests {
         let (app, _dir) = app();
         let main = app.get_webview_window(MAIN).unwrap();
         for section in ["", "Keys", "keys?x", "https://example.com"] {
-            let body = serde_json::json!({ "section": section });
-            assert_ne!(call(&main, "protected_open", body), "ok", "{section}");
+            let body = json!({ "section": section });
+            call(&main, "protected_open", body).unwrap_err();
         }
         assert!(app.get_webview_window(PROTECTED).is_none());
     }

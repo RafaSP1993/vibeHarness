@@ -6,7 +6,20 @@ use rusqlite::{Connection, params};
 use crate::audit::{self, Actor, Entry};
 use crate::{Store, StoreError};
 
+/// A project and the hosts it allows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Project {
+    pub id: Id,
+    pub name: String,
+    pub allowed_hosts: Vec<Host>,
+}
+
 impl Store {
+    /// Every project, from the oldest.
+    pub async fn projects(&self) -> Result<Vec<Project>, StoreError> {
+        self.read(projects).await
+    }
+
     pub async fn allowed_hosts(&self, project_id: Id) -> Result<Vec<Host>, StoreError> {
         self.read(move |connection| list(connection, project_id))
             .await
@@ -34,6 +47,23 @@ pub(crate) fn allow(
         params![project_id.to_string(), host.as_str(), audit::now()],
     )?;
     Ok(())
+}
+
+fn projects(connection: &Connection) -> Result<Vec<Project>, StoreError> {
+    let mut statement = connection.prepare("SELECT id, name FROM projects ORDER BY id")?;
+    let rows = statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get(1)?)))?;
+    let mut projects = Vec::new();
+    for row in rows {
+        let (id, name) = row?;
+        // Without a valid id, nothing can belong to it.
+        let Ok(id) = id.parse() else { continue };
+        projects.push(Project {
+            id,
+            name,
+            allowed_hosts: list(connection, id)?,
+        });
+    }
+    Ok(projects)
 }
 
 fn list(connection: &Connection, project_id: Id) -> Result<Vec<Host>, StoreError> {

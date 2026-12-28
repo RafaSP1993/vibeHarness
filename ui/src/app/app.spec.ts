@@ -6,7 +6,7 @@ async function open(fragment: string): Promise<HTMLElement> {
   location.hash = fragment;
   const appStatus = () => new Promise(() => undefined);
   TestBed.configureTestingModule({
-    providers: [{ provide: CoreService, useValue: { appStatus } }],
+    providers: [{ provide: CoreService, useValue: { appStatus, providerKeys: appStatus } }],
   });
   const fixture = TestBed.createComponent(App);
   await fixture.whenStable();

@@ -1,0 +1,46 @@
+<h1 class="h3">Sitios permitidos</h1>
+<p>
+  Cada proyecto puede enviar datos a sus sitios sin preguntarte. Cuenta el nombre exacto: permitir
+  example.com no permite www.example.com.
+</p>
+
+@if (problem(); as problem) {
+  <app-problem [problem]="problem" />
+}
+
+@for (project of projects(); track project.project_id) {
+  <section class="border-top py-3">
+    <h2 class="h5">{{ project.name }}</h2>
+    <ul class="list-unstyled">
+      @for (host of project.hosts; track host) {
+        <li class="d-flex justify-content-between align-items-center py-1">
+          <code class="text-body text-break">{{ host }}</code>
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-danger"
+            [disabled]="busy()"
+            [attr.aria-label]="'Quitar ' + host"
+            (click)="remove(project, host)"
+          >
+            Quitar
+          </button>
+        </li>
+      } @empty {
+        <li>Ningún sitio. Este proyecto pregunta siempre.</li>
+      }
+    </ul>
+    <form autocomplete="off" (submit)="add($event, project, site)">
+      <label class="form-label" [for]="'site-' + project.project_id">Añadir un sitio</label>
+      <div class="d-flex gap-2">
+        <input
+          #site
+          class="form-control"
+          type="text"
+          spellcheck="false"
+          [id]="'site-' + project.project_id"
+        />
+        <button type="submit" class="btn btn-primary" [disabled]="busy()">Añadir</button>
+      </div>
+    </form>
+  </section>
+}

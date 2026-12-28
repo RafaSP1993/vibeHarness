@@ -1,42 +1,46 @@
 import { Component, inject, signal } from '@angular/core';
 import { CoreService } from '../core/core.service';
-import type { AppError } from '../generated/AppError';
+import { Problem, explain } from '../core/errors';
 import type { AppStatus } from '../generated/AppStatus';
-
-const EXPLANATIONS: Partial<Record<string, string>> = {
-  database_too_new:
-    'Una versión más nueva de la app creó los datos. Instala la última versión para abrirlos.',
-  database_damaged: 'La base de datos está dañada. No se ha borrado ni cambiado nada.',
-  database_unavailable: 'No se puede usar la base de datos. Cierra la app y vuelve a abrirla.',
-};
-
-function isAppError(error: unknown): error is AppError {
-  return typeof error === 'object' && error !== null && 'code' in error && 'message' in error;
-}
+import type { Section } from '../generated/Section';
+import { ProblemComponent } from '../shared/problem.component';
 
 @Component({
   selector: 'app-status',
+  imports: [ProblemComponent],
   templateUrl: './status.component.html',
 })
 export class StatusComponent {
   private readonly core = inject(CoreService);
 
   protected readonly status = signal<AppStatus | null>(null);
-  protected readonly problem = signal<{ explanation: string; detail: string } | null>(null);
+  protected readonly problem = signal<Problem | null>(null);
+  protected readonly notOpened = signal<Problem | null>(null);
+  protected readonly sections: { section: Section; name: string }[] = [
+    { section: 'approvals', name: 'Acciones por aprobar' },
+    { section: 'keys', name: 'Claves' },
+    { section: 'domains', name: 'Sitios permitidos' },
+    { section: 'limits', name: 'Límites de gasto' },
+  ];
 
   constructor() {
     void this.load();
+  }
+
+  protected async open(section: Section): Promise<void> {
+    this.notOpened.set(null);
+    try {
+      await this.core.openProtected(section);
+    } catch (error) {
+      this.notOpened.set(explain(error));
+    }
   }
 
   private async load(): Promise<void> {
     try {
       this.status.set(await this.core.appStatus());
     } catch (error) {
-      const known = isAppError(error) ? EXPLANATIONS[error.code] : undefined;
-      this.problem.set({
-        explanation: known ?? 'Ha ocurrido un error inesperado.',
-        detail: isAppError(error) ? error.message : String(error),
-      });
+      this.problem.set(explain(error));
     }
   }
 }

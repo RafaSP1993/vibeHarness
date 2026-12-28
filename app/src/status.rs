@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::fmt::Display;
+use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 use serde::Serialize;
@@ -28,6 +29,7 @@ pub struct AppError {
 
 /// The open database, or why it could not be opened.
 pub(crate) struct Database {
+    path: PathBuf,
     store: Option<Store>,
     status: Result<AppStatus, AppError>,
 }
@@ -39,6 +41,7 @@ impl Database {
             Ok(store) => store,
             Err(error) => {
                 return Self {
+                    path: path.into(),
                     store: None,
                     status: Err(failed(error)),
                 };
@@ -46,6 +49,7 @@ impl Database {
         };
         let status = check(&store).await.map_err(failed);
         Self {
+            path: path.into(),
             store: Some(store),
             status: status.map(|(starts, audit_intact)| AppStatus {
                 app_version: env!("CARGO_PKG_VERSION").into(),
@@ -60,6 +64,20 @@ impl Database {
         self.status.clone()
     }
 
+    /// The store, or why it could not be opened.
+    pub(crate) fn store(&self) -> Result<&Store, AppError> {
+        match (&self.store, &self.status) {
+            (Some(store), _) => Ok(store),
+            (None, Err(error)) => Err(error.clone()),
+            (None, Ok(_)) => Err(self.failed(&StoreError::Closed)),
+        }
+    }
+
+    /// Records a failure of the store and prepares it for the UI.
+    pub(crate) fn failed(&self, error: &StoreError) -> AppError {
+        AppError::new(error, &self.path)
+    }
+
     pub(crate) async fn close(&self) {
         if let Some(store) = &self.store {
             store.close().await;
@@ -68,6 +86,15 @@ impl Database {
 }
 
 impl AppError {
+    /// An answer to the user, not a failure: it is not logged.
+    pub(crate) fn refused(code: &'static str, message: &dyn Display) -> Self {
+        Self {
+            code: code.into(),
+            message: message.to_string(),
+            retryable: false,
+        }
+    }
+
     pub(crate) fn window(error: &tauri::Error) -> Self {
         log::write(Level::Error, "window_not_opened", &[]);
         Self {

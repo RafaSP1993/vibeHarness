@@ -1,16 +1,17 @@
-<main class="container py-4">
+<header class="guard px-4 py-2">Ventana protegida. Aquí decides tú, no los modelos.</header>
+<main class="px-4 py-4">
   @switch (section()) {
     @case ('approvals') {
-      <h1 class="h3">Acciones por aprobar</h1>
+      <app-approvals />
     }
     @case ('keys') {
-      <h1 class="h3">Claves de los proveedores</h1>
+      <app-keys />
     }
     @case ('domains') {
-      <h1 class="h3">Sitios permitidos</h1>
+      <app-domains />
     }
     @case ('limits') {
-      <h1 class="h3">Límites de gasto</h1>
+      <app-limits />
     }
     @default {
       <p class="alert alert-danger" role="alert">Esta pantalla no existe. Cierra la ventana.</p>

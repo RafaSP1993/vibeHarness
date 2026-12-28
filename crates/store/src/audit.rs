@@ -150,7 +150,7 @@ impl Actor {
 }
 
 /// UTC milliseconds.
-pub(crate) fn now() -> Millis {
+pub fn now() -> Millis {
     let since_1970 = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();

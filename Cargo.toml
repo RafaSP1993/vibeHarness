@@ -23,4 +23,5 @@ sha2 = "0.11"
 url = "2"
 uuid = "1"
 domain = { path = "crates/domain" }
+security = { path = "crates/security" }
 store = { path = "crates/store" }
