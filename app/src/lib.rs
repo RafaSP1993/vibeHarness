@@ -189,5 +189,10 @@ fn show_main_window(app: &tauri::AppHandle) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+        let other = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            let minimized = other.is_minimized().unwrap_or(false);
+            log::write(log::Level::Info, "on_main", &[("minimized", log::Value::Number(minimized.into()))]);
+        });
     }
 }

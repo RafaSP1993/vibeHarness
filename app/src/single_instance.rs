@@ -56,6 +56,7 @@ impl Listener {
     /// process to end and then take its place.
     pub(crate) async fn listen(self, closing: Arc<Notify>, show: impl Fn()) {
         loop {
+            crate::log::write(crate::log::Level::Info, "waiting", &[]);
             let copy = tokio::select! {
                 biased;
                 () = closing.notified() => break,
@@ -65,6 +66,7 @@ impl Listener {
                 Ok(()) => 0,
                 Err(error) => i64::from(error.raw_os_error().unwrap_or(-1)),
             };
+            crate::log::write(crate::log::Level::Info, "woken", &[("code", crate::log::Value::Number(code))]);
             match copy {
                 Ok(()) => show(),
                 Err(error) if is(&error, &[CLOSED_BY_CLIENT]) => show(),

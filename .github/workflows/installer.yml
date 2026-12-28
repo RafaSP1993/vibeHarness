@@ -26,7 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         # The demo has a simulated model and its own data, and is never the released version.
-        name: [a, b, c, d, busy1, busy2, busy3, busy4]
+        name: [busy1, busy2, busy3, busy4, busy5, busy6, busy7, busy8]
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
