@@ -2,7 +2,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { CoreService } from '../../core/core.service';
 import { Problem, explain } from '../../core/errors';
 import { ProblemComponent } from '../problem.component';
-import { toPieces } from './pieces';
+import { GrowingText } from './growing-text';
 import { PiecesComponent } from './pieces.component';
 
 /** Shows the Markdown that a model writes, without ever creating HTML from it. */
@@ -13,7 +13,9 @@ import { PiecesComponent } from './pieces.component';
     @if (problem(); as problem) {
       <app-problem [problem]="problem" />
     }
-    <app-pieces [pieces]="pieces()" (opened)="open($event)" />
+    @for (block of blocks(); track $index) {
+      <app-pieces [pieces]="block" (opened)="open($event)" />
+    }
   `,
   styles: `
     :host {
@@ -26,7 +28,18 @@ import { PiecesComponent } from './pieces.component';
 export class SafeTextComponent {
   private readonly core = inject(CoreService);
   readonly text = input.required<string>();
-  protected readonly pieces = computed(() => toPieces(this.text()));
+  private known = '';
+  private growing = new GrowingText();
+  protected readonly blocks = computed(() => {
+    const text = this.text();
+    if (!text.startsWith(this.known)) {
+      this.known = '';
+      this.growing = new GrowingText();
+    }
+    const more = text.slice(this.known.length);
+    this.known = text;
+    return this.growing.append(more);
+  });
   protected readonly problem = signal<Problem | null>(null);
 
   /** The core shows the whole address and asks before it opens the browser. */
