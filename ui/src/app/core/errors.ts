@@ -12,7 +12,8 @@ const EXPLANATIONS: Partial<Record<string, string>> = {
   database_unavailable: 'No se puede usar la base de datos. Cierra la app y vuelve a abrirla.',
   window_unavailable: 'No se ha podido abrir la ventana protegida. Vuelve a intentarlo.',
   link_not_opened: 'No se ha podido abrir el enlace en el navegador.',
-  link_busy: 'Ya hay una pregunta abierta sobre otro enlace. Respóndela primero.',
+  link_busy:
+    'Hay otra pregunta abierta sobre un enlace, o la acabas de cerrar. Espera unos segundos.',
   key_store_unavailable:
     'Windows no deja usar su almacén de claves. Cierra la app, vuelve a abrirla e inténtalo otra vez.',
   validation_failed: 'Hay un dato que no es válido. Revísalo y vuelve a intentarlo.',

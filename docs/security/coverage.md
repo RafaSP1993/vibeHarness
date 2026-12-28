@@ -1,0 +1,36 @@
+# Threats and Their Tests
+
+One row for each threat of the [threat model](../architecture/threat-model.md). The test `every_threat_is_covered` fails if a threat is missing here or a test does not exist.
+
+`scripts/attack-app.mjs` attacks the installed app from its main window, as injected code would do. CI runs it with each installer. It also tries each attack on a page without protections, because an attack that never works would prove nothing.
+
+| Threat | Tests | Still to do, and its milestone |
+|---|---|---|
+| S1 | `scripts/attack-app.mjs`, `scripts/inspect-app.mjs`, `every_command_belongs_to_one_window`, `each_window_has_exactly_its_commands`, `the_policy_is_the_reviewed_one`, `only_the_app_can_be_opened`, `a_profile_is_never_used_twice` | |
+| S2 | `shows markup and false messages as they are`, `labels_never_clear` | Where each message comes from: 2 |
+| S3 | `an_unknown_certificate_is_refused`, `a_key_only_goes_to_its_host`, `the_key_only_goes_to_its_provider` | |
+| S4 | `copies_started_together_leave_only_one`, `other_errors_are_reported` | Commands in the sandbox cannot reach the pipe: 7 |
+| T1 | `private_data_asks_before_leaving` | Labels saved with each message: 2. Untrusted content in tool results: 7 |
+| T2 | | Memory: 8 |
+| T3 | | Versions of the instructions: 3 |
+| T4 | `paths_cannot_leave_the_root`, `links_cannot_leave_the_root`, `a_link_to_a_file_is_refused`, `writing_does_not_change_a_hard_link`, `network_folders_are_refused`, `windows_names_are_refused` | |
+| T5 | | CI checks the dependencies in each pull request (`supply-chain` and `ui` jobs) |
+| T6 | `the_installer_has_no_test_features` | Signed updates, if there are any: after 10 |
+| R1 | `every_step_is_in_the_audit_log`, `refused_steps_are_in_the_audit_log`, `a_key_does_not_change_without_a_record` | |
+| R2 | `each_entry_seals_the_previous_one`, `a_changed_entry_is_found`, `entries_cannot_be_changed_or_deleted`, `a_changed_audit_log_is_reported` | |
+| I1 | `private_data_never_leaves_without_asking`, `only_web_addresses_can_be_opened`, `blocked_addresses_do_not_leave` | Tools that use the network: 7 |
+| I2 | `scripts/attack-app.mjs`, `shows an image as its description and address`, `shows where a link really goes and asks the core to open it`, `after_a_no_there_is_a_pause`, `a_yes_without_time_to_read_asks_again` | |
+| I3 | `a_secret_is_never_printed`, `no_answer_contains_a_key`, `hides the key and forgets it after saving`, `a_panic_logs_its_place_but_not_its_text`, `debug_leaves_out_the_arguments` | |
+| I4 | `internal_addresses_are_refused`, `disguised_addresses_are_refused`, `the_checked_ip_is_the_one_used`, `one_internal_ip_refuses_the_name`, `redirects_are_not_followed` | |
+| I5 | `domains_are_saved_for_each_project` | Conversations and search: 3 |
+| I6 | | Providers allowed in each project: 4 |
+| I7 | | Context: 5 |
+| D1 | `a_loop_is_stopped`, `a_turn_cannot_pass_its_cost`, `calls_at_the_same_time_cannot_pass_the_limit`, `a_reservation_survives_a_crash` | Limits of the factory: 9 |
+| D2 | `a_large_answer_is_cut`, `shows text as it is beyond the limits` | Files: 6 |
+| D3 | `a_silent_answer_ends`, `a_slow_answer_ends` | Other providers: 4 |
+| E1 | `a_tool_without_permission_is_refused`, `a_tool_that_asks_always_asks` | |
+| E2 | | Sandbox: 7 |
+| E3 | `scripts/attack-app.mjs`, `an_approval_works_once`, `two_uses_at_the_same_time_give_one_success`, `a_changed_action_is_refused`, `decide_needs_the_hash_that_was_shown`, `old_requests_expire`, `shows hidden characters as codes`, `does not approve by accident with the keyboard` | |
+| E4 | | Factory: 9 |
+| E5 | `scripts/attack-app.mjs`, `shows HTML as it was written` | Commands: 7 |
+| E6 | | Changes in the working folder: 7 |

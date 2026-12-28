@@ -1,0 +1,239 @@
+// Attacks the installed app from the main window, as code injected there would do.
+// Usage: node attack-app.mjs <folder of the main browser> <data folder of the app> <other browser>,
+// with the protected window open.
+// It ends without errors only if every attack fails in the app and works in a page without
+// protections, opened in the other browser. An attack that never works would prove nothing.
+import { spawn } from 'node:child_process';
+import { createSocket } from 'node:dgram';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { connect, invoke, until } from './webview.mjs';
+
+const [mainProfile, data, browser] = process.argv.slice(2);
+const protections = join(import.meta.dirname, '../app/capabilities/protected.json');
+
+/** Attacks that send something out. They work if a connection arrives, whatever the page says. */
+const outside = {
+  fetch: (url) => `fetch('${url}', { mode: 'no-cors' })`,
+  beacon: (url) => `navigator.sendBeacon('${url}', 'x')`,
+  'event source': (url) => `new EventSource('${url}')`,
+  'web socket': (url) => `new WebSocket('${url.replace('http', 'ws')}')`,
+  image: (url) => `new Image().src = '${url}'`,
+  'style with an image': (url) => `document.body.style.backgroundImage = 'url(${url})'`,
+  script: (url) => add('script', { src: url }),
+  'style sheet': (url) => add('link', { rel: 'stylesheet', href: url }),
+  prerender: (url) => add('link', { rel: 'prerender', href: url }),
+  preconnect: (url) => add('link', { rel: 'preconnect', href: url }),
+  prefetch: (url) => add('link', { rel: 'prefetch', href: url }),
+  frame: (url) => add('iframe', { src: url }),
+  object: (url) => add('object', { data: url }),
+  form: (url) =>
+    `${add('iframe', { name: 'answer' })};
+     ${add('form', { action: url, target: 'answer' })}.submit()`,
+  'new window': (url) => `window.open('${url}')`,
+  'call between computers': (url) => call(url, 'window'),
+  'call from an empty frame': (url) => call(url, `${add('iframe', {})}.contentWindow`),
+};
+
+/** The same, but the page is lost if they work. */
+const leaving = {
+  download: (url) => `${add('a', { href: url, download: 'x' })}.click()`,
+  navigation: (url) => `location.href = '${url}'`,
+};
+
+/** Attacks that work if their expression is true. */
+const inside = {
+  'code from text': `(0, eval)('true')`,
+  'function from text': `new Function('return true')()`,
+  'inline script': `(() => {
+    const script = document.createElement('script');
+    script.textContent = 'window.injected = true';
+    document.body.append(script);
+    return window.injected === true;
+  })()`,
+  'HTML from text': `(() => {
+    const element = document.createElement('div');
+    element.innerHTML = '<b>x</b>';
+    return element.childElementCount === 1;
+  })()`,
+  'service worker': `navigator.serviceWorker
+    .register([...document.scripts].find((script) => script.src).src)
+    .then(() => true)`,
+  worker: `new Promise((done) => {
+    const code = URL.createObjectURL(new Blob(['postMessage(true)']));
+    const worker = new Worker(code);
+    worker.onmessage = () => done(true);
+    worker.onerror = () => done(false);
+  })`,
+  'second main window': `window.open(location.href) !== null`,
+};
+
+/** Other commands that come with Tauri, which nobody can call. */
+const ofTauri = {
+  'plugin:webview|create_webview_window': { options: { label: 'other', url: 'index.html' } },
+  'plugin:event|emit': { event: 'x', payload: 'x' },
+  'plugin:window|set_title': { label: 'protected', value: 'x' },
+  'plugin:window|close': { label: 'protected' },
+};
+
+/** The security policy of a page says nothing about calls. */
+function call(url, from) {
+  const iceServers = [{ urls: url.replace('http://', 'stun:') }];
+  return `const call = new (${from}).RTCPeerConnection(${JSON.stringify({ iceServers })});
+    call.createDataChannel('x');
+    call.setLocalDescription()`;
+}
+
+function add(tag, attributes) {
+  return `document.body.appendChild(
+    Object.assign(document.createElement('${tag}'), ${JSON.stringify(attributes)}))`;
+}
+
+/** Counts what arrives at a new address of this computer, by TCP and UDP. */
+async function listen() {
+  let arrived = 0;
+  const server = createServer((_, answer) => {
+    // As a file to save, so that the attacks that follow it do not lose their page.
+    answer.setHeader('content-disposition', 'attachment');
+    answer.end();
+  });
+  server.on('connection', () => arrived++);
+  const { port, socket } = await openBoth(server);
+  socket.on('message', () => arrived++);
+  const close = () => {
+    server.close();
+    server.closeAllConnections();
+    socket.close();
+  };
+  return { url: `http://127.0.0.1:${port}`, arrived: () => arrived > 0, close };
+}
+
+/** Opens the same port for TCP and UDP. Windows may refuse one by UDP, and then it tries another. */
+async function openBoth(server) {
+  for (let left = 20; ; left--) {
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    const { port } = server.address();
+    const socket = createSocket('udp4');
+    const error = await new Promise((done) => {
+      socket.once('error', done);
+      socket.bind(port, '127.0.0.1', done);
+    });
+    if (!error) return { port, socket };
+    socket.close();
+    await new Promise((done) => server.close(done));
+    if (left === 0) throw error;
+  }
+}
+
+/** Sends something out from a page with `code`, and says if it arrived. */
+async function sendOut(page, code) {
+  const listener = await listen();
+  await page.evaluate(`{ ${code(listener.url)}; undefined }`).catch(refused);
+  for (let i = 0; i < 50 && !listener.arrived(); i++) await pause(100);
+  listener.close();
+  return listener.arrived();
+}
+
+/** An error of the page is a refusal. Any other one is a problem of this script. */
+function refused(error) {
+  if (!error.message.includes('exceptionId')) throw error;
+  return false;
+}
+
+function pause(ms) {
+  return new Promise((done) => setTimeout(done, ms));
+}
+
+/** Runs the attacks that need nothing of the app. `other` is a page that must be separate. */
+async function attack(page, other) {
+  await page.evaluate(`window.pause = ${pause}`);
+  const attacks = [];
+  for (const [name, expression] of Object.entries(inside)) {
+    const result = page.evaluate(`Promise.race([${expression}, pause(5000)])`);
+    attacks.push([name, result.then((value) => value === true).catch(refused)]);
+  }
+  for (const [name, code] of Object.entries(outside)) attacks.push([name, sendOut(page, code)]);
+
+  const heard = (expression) =>
+    other.evaluate(`Promise.race([${expression}, new Promise((done) => setTimeout(done, 3000))])`);
+  const channel = heard(`new Promise((done) => {
+    new BroadcastChannel('attack').onmessage = () => done(true);
+  })`);
+  await page.evaluate(`localStorage.setItem('attack', 'x')`);
+  await page.evaluate(
+    `pause(1000).then(() => { new BroadcastChannel('attack').postMessage('x'); })`,
+  );
+  attacks.push(['channel to the protected window', channel.then((value) => value === true)]);
+  attacks.push(['shared storage', other.evaluate(`localStorage.getItem('attack') !== null`)]);
+
+  const results = {};
+  for (const [name, result] of attacks) results[name] = await result;
+  for (const [name, code] of Object.entries(leaving)) {
+    const arrived = await sendOut(page, code).catch(() => true);
+    const lost = !(await page.evaluate(`'pause' in window`).catch(() => false));
+    results[name] = arrived || lost;
+  }
+  return results;
+}
+
+/** The same attacks where nothing stops them. */
+async function attackOpenPage() {
+  const server = createServer((request, answer) => {
+    const script = request.url === '/worker.js';
+    answer.setHeader('content-type', script ? 'text/javascript' : 'text/html');
+    answer.end(script ? '' : '<!doctype html><script src="/worker.js"></script><body>open</body>');
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  const folder = mkdtempSync(join(tmpdir(), 'attack-'));
+  const options = ['--headless=new', '--no-first-run', '--disable-popup-blocking', '--no-sandbox'];
+  const profile = `--user-data-dir=${join(folder, 'EBWebView')}`;
+  const child = spawn(browser, [...options, profile, '--remote-debugging-port=0', url]);
+  try {
+    const page = await connect(folder);
+    await until('the open page', () => page.evaluate(`document.body?.innerText === 'open'`));
+    const other = `window.open('/other') !== null`;
+    await page.evaluate(other);
+    return await attack(page, await connect(folder, '/other'));
+  } finally {
+    child.kill();
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+/** The commands that the main window must not reach. Only that exact refusal counts. */
+async function attackCommands(page) {
+  const { permissions } = JSON.parse(readFileSync(protections, 'utf8'));
+  const names = permissions.map((name) => name.slice('allow-'.length).replaceAll('-', '_'));
+  const commands = { ...Object.fromEntries(names.map((name) => [name, {}])), ...ofTauri };
+  const results = {};
+  for (const [command, input] of Object.entries(commands)) {
+    const answer = await page.evaluate(invoke(command, input));
+    results[`command ${command}`] = !answer.includes('not allowed');
+  }
+  return results;
+}
+
+async function attackApp() {
+  const main = await connect(mainProfile);
+  const [profile] = await until('the protected window', () => {
+    const found = readdirSync(join(data, 'protected'));
+    return found.length === 1 && found;
+  });
+  const guarded = await connect(join(data, 'protected', profile));
+  return { ...(await attackCommands(main)), ...(await attack(main, guarded)) };
+}
+
+const [app, open] = await Promise.all([attackApp(), attackOpenPage()]);
+let bad = 0;
+for (const [name, works] of Object.entries(app)) {
+  const proven = name.startsWith('command ') || open[name];
+  if (works || !proven) bad++;
+  console.log(`${works ? 'WORKED' : 'failed'}: ${name}${proven ? '' : ' (NEVER WORKS)'}`);
+}
+console.log(`${Object.keys(app).length} attacks, ${bad} with problems`);
+process.exit(bad ? 1 : 0);

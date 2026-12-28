@@ -1,10 +1,13 @@
 # Installs the app, opens it twice, checks its two windows, closes it and uninstalls it. For CI: it deletes the app's data.
-param([Parameter(Mandatory)][string]$Installer)
+param([Parameter(Mandatory)][string]$Installer, [switch]$Demo)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'Only for CI: it deletes the data of the app.' }
 
 $app = "$env:LOCALAPPDATA\vibeHarness\vibeharness.exe"
-$database = "$env:LOCALAPPDATA\com.vibeharness.desktop\vibeharness.db"
+$browser = "$env:LOCALAPPDATA\com.vibeharness.desktop"
+# The demo keeps its data apart.
+$data = if ($Demo) { "$browser\demo" } else { $browser }
+$database = "$data\vibeharness.db"
 
 Add-Type @'
 using System; using System.Runtime.InteropServices;
@@ -25,12 +28,12 @@ function Get-Browsers {
 function Assert($condition, $message) {
     if (-not $condition) {
         # The log holds no private data. The second list shows what was only late.
-        Get-Content "$(Split-Path $database)\logs\app.log" -Tail 20 -ErrorAction Ignore | Out-Host
-        Get-ChildItem (Split-Path $database) -ErrorAction Ignore | Out-Host
-        Get-ChildItem "$(Split-Path $database)\EBWebView" -ErrorAction Ignore | Out-Host
+        Get-Content "$data\logs\app.log" -Tail 20 -ErrorAction Ignore | Out-Host
+        Get-ChildItem $data -ErrorAction Ignore | Out-Host
+        Get-ChildItem "$browser\EBWebView" -ErrorAction Ignore | Out-Host
         Get-Browsers | ForEach-Object { Write-Host $_.ProcessId $_.CommandLine }
         Start-Sleep 5
-        Get-ChildItem (Split-Path $database) -ErrorAction Ignore | Out-Host
+        Get-ChildItem $data -ErrorAction Ignore | Out-Host
         throw "FAILED: $message"
     }
     Write-Host "ok: $message"
@@ -50,7 +53,7 @@ $first.Refresh()
 Assert (-not $first.HasExited) 'the app keeps running'
 Assert ($first.MainWindowTitle -eq 'vibeHarness') "the main window is open (title: '$($first.MainWindowTitle)')"
 Assert (Test-Path $database) 'the database exists'
-Assert (Test-Path "$(Split-Path $database)\logs\app.log") 'the technical log exists'
+Assert (Test-Path "$data\logs\app.log") 'the technical log exists'
 
 $null = [Window]::ShowWindow($first.MainWindowHandle, 6)
 Assert (Wait-Until 5 { [Window]::IsIconic($first.MainWindowHandle) }) 'the window is minimized'
@@ -65,7 +68,6 @@ Assert ($first.WaitForExit(15000)) 'closing the window ends the app'
 Assert ($first.ExitCode -eq 0) 'the app ends without errors'
 Assert (-not (Test-Path "$database-wal")) 'the database was closed cleanly'
 
-$data = Split-Path $database
 # A new start would share the old browser, and its options.
 Assert (Wait-Until 30 { -not (Get-Browsers) }) 'the browser ends too'
 # CI runs as administrator, and there WebView2 only takes options from this place.
@@ -73,8 +75,12 @@ $options = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArg
 $null = New-Item $options -Force
 $null = New-ItemProperty $options -Name 'vibeharness.exe' -Value '--remote-debugging-port=0'
 $third = Start-Process $app -PassThru
-node "$PSScriptRoot\inspect-app.mjs" $data
+node "$PSScriptRoot\inspect-app.mjs" $browser $data
 Assert ($LASTEXITCODE -eq 0) 'each window does only what it can'
+$offline = @(Get-Browsers | Where-Object { $_.CommandLine -like '*MAP `* ~NOTFOUND*' })
+Assert ($offline.Count -eq 2) 'the browsers of both windows have no network'
+node "$PSScriptRoot\attack-app.mjs" $browser $data "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+Assert ($LASTEXITCODE -eq 0) 'code injected in the main window achieves nothing'
 $protected = [Window]::FindWindow([NullString]::Value, 'vibeHarness: ventana protegida')
 Assert ($protected -ne [IntPtr]::Zero) 'the protected window has its fixed title'
 $owner = [Window]::GetWindow($protected, 4)
@@ -83,7 +89,7 @@ $null = [Window]::PostMessage($protected, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
 Assert (Wait-Until 15 { -not (Get-ChildItem "$data\protected" -ErrorAction Ignore) }) 'the protected profile is deleted'
 Assert (-not $third.HasExited) 'closing the protected window keeps the app open'
 
-node "$PSScriptRoot\inspect-app.mjs" $data
+node "$PSScriptRoot\inspect-app.mjs" $browser $data
 Assert ($LASTEXITCODE -eq 0) 'the protected window opens again'
 $null = [Window]::PostMessage($owner, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
 Assert ($third.WaitForExit(15000)) 'closing the main window also closes the protected one and ends the app'
@@ -97,4 +103,4 @@ Remove-ItemProperty $options -Name 'vibeharness.exe'
 Start-Process "$env:LOCALAPPDATA\vibeHarness\uninstall.exe" '/S' -Wait
 Assert (Wait-Until 30 { -not (Test-Path $app) }) 'the app is uninstalled'
 Assert (Test-Path $database) 'the data is kept'
-Remove-Item -Recurse (Split-Path $database)
+Remove-Item -Recurse $browser

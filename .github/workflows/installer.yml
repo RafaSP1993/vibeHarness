@@ -12,7 +12,8 @@ on:
       - .github/workflows/installer.yml
       - Cargo.lock
       - app/**
-      - scripts/inspect-app.mjs
+      - crates/**
+      - scripts/*.mjs
       - scripts/test-installer.ps1
       - ui/**
 
@@ -58,7 +59,8 @@ jobs:
         shell: pwsh
         env:
           INSTALLER: ${{ steps.file.outputs.path }}
-        run: ./scripts/test-installer.ps1 -Installer $env:INSTALLER
+          DEMO: ${{ inputs.demo && 'yes' || '' }}
+        run: ./scripts/test-installer.ps1 -Installer $env:INSTALLER -Demo:([bool]$env:DEMO)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vibeharness-${{ inputs.demo && 'demo' || 'installer' }}

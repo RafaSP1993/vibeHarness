@@ -1,4 +1,4 @@
-import { type Token, type Tokens, marked } from 'marked';
+import { Marked, type Token, type Tokens } from 'marked';
 
 /** The only things that the text of a model can become. */
 export type Piece =
@@ -14,20 +14,30 @@ export type Piece =
 const MAX_LENGTH = 1_000_000;
 const MAX_DEPTH = 20;
 const MAX_PIECES = 20_000;
-/** Lists and quotes nested this deep take too long to read. */
-const DEEP = /^[ \t]{80,}(?:[-*+]|\d+[.)])[ \t]|^(?:[ \t]*>){21}/m;
+/** Some texts take `marked` a time that grows with the square of their length. */
+const MAX_TIME = 1000;
 const MAX_LIST_COST = 200_000_000;
 /** Characters that change the order of what follows them. */
 const ORDER = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 
 class TooComplex extends Error {}
 
+let deadline = 0;
+const onTime = (): false => {
+  if (performance.now() > deadline) throw new TooComplex();
+  // `marked` goes on with its own function.
+  return false;
+};
+// It tries these two before anything else, in each block and each piece of a line.
+const markdown = new Marked({ gfm: true, tokenizer: { space: onTime, escape: onTime } });
+
 /** Reads Markdown. Text beyond the limits stays as it was written. */
 export function toPieces(text: string): Piece[] {
   const plain: Piece[] = [{ kind: 'text', text }];
-  if (text.length > MAX_LENGTH || DEEP.test(text) || listCost(text) > MAX_LIST_COST) return plain;
+  if (text.length > MAX_LENGTH || listCost(text) > MAX_LIST_COST) return plain;
   try {
-    return new Reader().read(marked.lexer(text, { gfm: true }), 1);
+    deadline = performance.now() + MAX_TIME;
+    return new Reader().read(markdown.lexer(text), 1);
   } catch (error) {
     // `marked` runs out of stack with enough nesting.
     if (error instanceof TooComplex || error instanceof RangeError) return plain;
@@ -35,7 +45,7 @@ export function toPieces(text: string): Piece[] {
   }
 }
 
-/** `marked` reads the lines of a list item in a time that grows with their square. */
+/** The lines of a list item also take that long, but `marked` does not stop between them. */
 function listCost(text: string): number {
   let cost = 0;
   let inItem = false;
@@ -45,10 +55,10 @@ function listCost(text: string): number {
     if (inItem) cost += lines * (5 * lines + length);
     lines = length = 0;
   };
-  for (const raw of text.split('\n')) {
+  for (const raw of text.split(/\r\n?|\n/)) {
     const line = raw.replace(/^ {0,3}(?:> ?)+/, '');
     const marker = /^([ \t]*)(?:[-*+]|\d+[.)])(?:[ \t]|$)/.exec(line);
-    if (!line.trim() || marker?.[1] === '') close();
+    if (/^[ \t]*$/.test(line) || marker?.[1] === '') close();
     if (marker) inItem = true;
     else if (!lines && /^\S/.test(line)) inItem = false;
     lines++;

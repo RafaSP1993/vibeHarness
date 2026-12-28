@@ -17,6 +17,10 @@ describe('toPieces', () => {
     ['a list item with empty lines', '- a\n' + '\n  b\n'.repeat(150_000)],
     ['many short items', '- a\n'.repeat(200_000)],
     ['several long items', ('- a\n' + '  b\n'.repeat(2500) + '\nx\n\n').repeat(60)],
+    ['nested marks together', '*a **b'.repeat(20_000)],
+    ['lines that only look empty', '- a\n' + '  b\n\f\n'.repeat(15_000)],
+    ['lines with a hard space', '- a\n' + '  b\n\u00A0\n'.repeat(15_000)],
+    ['old line ends', '- a\r' + '  b\r'.repeat(200_000)],
     ['too much text', '# a\n'.repeat(300_000)],
   ])('answers soon and keeps the text of %s', (_, text) => {
     const start = performance.now();
@@ -28,7 +32,13 @@ describe('toPieces', () => {
   it('shows text as it is beyond the limits', () => {
     const rows = '|a|b|\n|-|-|\n' + '|||\n'.repeat(15_000);
     const long = '#'.repeat(1_000_001);
-    for (const text of ['> '.repeat(21) + '*a*', '*a* '.repeat(30_000), rows, long]) {
+    for (const text of [
+      '> '.repeat(21) + '*a*',
+      '*a **b'.repeat(100_000),
+      '*a* '.repeat(30_000),
+      rows,
+      long,
+    ]) {
       expect(toPieces(text)).toEqual(plain(text));
     }
   });
@@ -40,6 +50,8 @@ describe('toPieces', () => {
     expect(toPieces(answer).length).toBe(900);
     const [code] = toPieces('```\n' + '  line of code\n'.repeat(2000) + '```');
     expect(code.kind).toBe('codeblock');
+    const [drawing] = toPieces('```\n' + ' '.repeat(100) + '- a\n```');
+    expect(drawing.kind).toBe('codeblock');
   });
 
   it('reads entities once', () => {

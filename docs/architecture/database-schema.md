@@ -70,7 +70,8 @@ Real agents wait seconds for the model, so real load should be far lower. This w
 |---|---|
 | `projects` | name, default_model_id, settings |
 | `project_providers` | project_id, provider_id: providers allowed for this project |
-| `allowed_domains` | project_id, domain: no approval needed |
+| `allowed_domains` | project_id, host: no approval needed. The exact name only |
+| `tool_permissions` | project_id, tool, mode (`deny`, `ask`, `allow`). Without a row, the tool is refused |
 | `instruction_versions` | project_id, version, text |
 | `files` | hash, size, media_type |
 | `knowledge_files` | project_id, name, version, file_hash, untrusted, active |
@@ -94,7 +95,7 @@ Real agents wait seconds for the model, so real load should be far lower. This w
 | `replay_records` | model_call_id, format, body (compressed provider output) |
 | `manifests` | model_call_id, body |
 | `tool_calls` | model_call_id, name, effect, status, duration |
-| `approvals` | tool_call_id, action_hash, status, expires_at |
+| `approvals` | project_id, instance_id, tool, arguments (erased when it ends), effect, host, private, action_hash, status, expires_at |
 
 - `queued_messages` survive a restart, but are then `held` until the user confirms.
 - The UI creates the ID of each user message. Being unique, sending it twice cannot create two.
@@ -117,9 +118,12 @@ Design versions never change, so every run can be traced to its exact design.
 
 | Table | Main columns |
 |---|---|
-| `budgets` | scope, scope_id, limit |
+| `budgets` | scope (`turn`, `day`), max_cost, max_calls. Nodes and runs come in milestone 9 |
+| `spending` | turn_id, day, state (`reserved`, `settled`), cost. Reserved before each call, so that a crash still counts |
 | `usage_history` | day, project_id, model_id, calls, errors, tokens, cost |
 | `audit_log` | seq, time, actor, action, object_id, args_hash, prev_hash, hash |
+
+Triggers stop any change or deletion in `audit_log`.
 
 Statistics are calculated from `model_calls` and `tool_calls`. `usage_history` holds only totals, kept when conversations are deleted.
 

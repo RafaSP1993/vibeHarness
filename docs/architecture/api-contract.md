@@ -38,7 +38,7 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Protected | Exactly those sensitive actions | Show model text as anything other than plain text |
 
 - Only the core opens the protected window. The main window can ask for one of its sections (`protected_open`), but no text of it arrives there. Injected code in the main window therefore cannot approve its own action.
-- Only files packaged in the app are loaded. No remote pages, strict Content Security Policy, developer tools off in released versions.
+- Only files packaged in the app are loaded. No remote pages, strict Content Security Policy, no network in the windows and no calls between computers (WebRTC), developer tools off in released versions.
 - Links open in the system browser, after a click and showing the real address.
 - The core checks every argument again. The UI is never trusted to validate.
 - **Files:** the core opens the system file dialog and returns a file ID. The UI never sends paths.
@@ -57,7 +57,7 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Edits | Send the version being edited. If it is old, error `version_conflict` with the current one |
 | Limits | Maximum size per argument and per file |
 
-**Main error codes:** `validation_failed`, `not_found`, `version_conflict`, `not_allowed`, `model_does_not_accept_file`, `provider_not_allowed`, `provider_key_missing`, `context_too_large`, `budget_exceeded`, `approval_expired`, `queue_full`.
+**Main error codes:** `validation_failed`, `not_found`, `version_conflict`, `not_allowed`, `model_does_not_accept_file`, `provider_not_allowed`, `provider_key_missing`, `context_too_large`, `budget_exceeded`, `approval_expired`, `approval_not_found`, `approval_not_pending`, `approval_changed`, `domain_not_applicable`, `key_store_unavailable`, `link_not_opened`, `link_busy`, `queue_full`.
 
 ## 4. Commands
 
@@ -164,7 +164,7 @@ The UI opens one Tauri *channel* per window. Channels are fast and keep the orde
 
 ## 9. Essential tests
 
-- The main window cannot run any protected command.
+- The main window cannot run any protected command, and code injected in it cannot send anything out (`scripts/attack-app.mjs`).
 - Each command rejects invalid arguments, unknown IDs and data from another project.
 - Sending the same message twice creates one turn only.
 - Waiting messages: delivered between tools, in order, never lost or sent twice; *send now* and *stop* behave as in section 4.
