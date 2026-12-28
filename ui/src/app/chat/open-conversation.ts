@@ -24,7 +24,11 @@ export class OpenConversation {
   readonly id = signal<string | null>(null);
   readonly loaded = signal(false);
   readonly older = signal<string | null>(null);
-  readonly problem = signal<Problem | null>(null);
+  private readonly refused = signal<Problem | null>(null);
+  private readonly unread = signal<Problem | null>(null);
+  readonly problem = computed(() => this.refused() ?? this.unread());
+  /** The turn that the user has just asked for. */
+  readonly asked = signal<string | null>(null);
   readonly retrying = signal<{ problem: CallProblem; seconds: number } | null>(null);
   private readonly saved = signal<Message[]>([]);
   private readonly live = signal<LiveReply | null>(null);
@@ -42,13 +46,14 @@ export class OpenConversation {
     return last?.status === 'running' ? last.id : null;
   });
 
-  private reading = false;
+  private reading: Promise<void> | null = null;
   /** Something changed while it was reading. */
   private again = false;
   private held: PartUpdate[] = [];
   /** Sent, but not accepted yet. The same message again must have the same identifier. */
-  private pending: { id: string; text: string } | null = null;
-  private created: string | null = null;
+  private pending: { id: string; chat: string; text: string } | null = null;
+  private created: { id: string; model: string } | null = null;
+  private retryingTurn = false;
 
   constructor() {
     const stop = this.updates.listen((update) => this.receive(update));
@@ -63,7 +68,9 @@ export class OpenConversation {
     this.refusal.set(null);
     this.older.set(null);
     this.retrying.set(null);
-    this.problem.set(null);
+    this.refused.set(null);
+    this.unread.set(null);
+    this.asked.set(null);
     this.loaded.set(id === null);
     this.held = [];
     this.pending = null;
@@ -71,31 +78,35 @@ export class OpenConversation {
     try {
       await this.updates.watch(id === null ? [] : [id]);
     } catch (error) {
-      if (this.id() === id) this.problem.set(explain(error));
+      if (this.id() === id) this.refused.set(explain(error));
     }
     if (this.id() === id) await this.read();
   }
 
-  /** Says if the core accepted the message. */
-  async send(text: string, modelId: string): Promise<boolean> {
-    this.problem.set(null);
+  /** Says in which conversation the core accepted the message, if it did. */
+  async send(text: string, modelId: string): Promise<string | null> {
+    this.refused.set(null);
     const from = this.id();
     try {
       let id = from;
       if (id === null) {
-        this.created ??= newId();
-        id = (await this.core.createConversation(this.created, modelId)).id;
+        // The core refuses the same identifier with another model.
+        if (this.created?.model !== modelId) this.created = { id: newId(), model: modelId };
+        id = (await this.core.createConversation(this.created.id, modelId)).id;
       }
-      if (this.pending?.text !== text) this.pending = { id: newId(), text };
-      await this.core.sendMessage(this.pending.id, id, text);
-      if (this.id() !== from) return true;
+      let message = this.pending;
+      if (message?.chat !== id || message.text !== text) message = { id: newId(), chat: id, text };
+      this.pending = message;
+      const turn = await this.core.sendMessage(message.id, id, text);
+      if (this.id() !== from) return id;
       this.pending = null;
       if (from === null) await this.open(id);
       else await this.read();
-      return true;
+      if (this.id() === id) this.asked.set(turn);
+      return id;
     } catch (error) {
-      if (this.id() === from) this.problem.set(explain(error));
-      return false;
+      if (this.id() === from) this.refused.set(explain(error));
+      return null;
     }
   }
 
@@ -104,8 +115,13 @@ export class OpenConversation {
     return this.attempt(() => (turn ? this.core.stopTurn(turn) : Promise.resolve()));
   }
 
-  retry(turnId: string): Promise<void> {
-    return this.attempt(() => this.core.retryTurn(turnId));
+  async retry(turnId: string): Promise<void> {
+    if (this.retryingTurn) return;
+    this.retryingTurn = true;
+    const id = this.id();
+    await this.attempt(() => this.core.retryTurn(turnId));
+    this.retryingTurn = false;
+    if (this.id() === id && !this.refused()) this.asked.set(turnId);
   }
 
   async showOlder(): Promise<void> {
@@ -118,36 +134,33 @@ export class OpenConversation {
       this.saved.update((messages) => [...page.items, ...messages]);
       this.older.set(page.next_cursor);
     } catch (error) {
-      if (this.id() === id) this.problem.set(explain(error));
+      if (this.id() === id) this.refused.set(explain(error));
     }
   }
 
   private async attempt(work: () => Promise<void>): Promise<void> {
     const id = this.id();
-    this.problem.set(null);
+    this.refused.set(null);
     try {
       await work();
     } catch (error) {
-      if (this.id() === id) this.problem.set(explain(error));
+      if (this.id() === id) this.refused.set(explain(error));
     }
     await this.read();
   }
 
   /** Reads what is saved. If something changes meanwhile, it reads again. */
-  private async read(): Promise<void> {
-    if (this.reading) {
-      this.again = true;
-      return;
-    }
-    this.reading = true;
-    try {
-      do {
-        this.again = false;
-        this.held = [];
-        await this.readOnce();
-      } while (this.again);
-    } finally {
-      this.reading = false;
+  private read(): Promise<void> {
+    this.again = true;
+    this.reading ??= this.readAll().finally(() => (this.reading = null));
+    return this.reading;
+  }
+
+  private async readAll(): Promise<void> {
+    while (this.again) {
+      this.again = false;
+      this.held = [];
+      await this.readOnce();
     }
   }
 
@@ -168,9 +181,10 @@ export class OpenConversation {
       this.live.set(page.live);
       this.refusal.set(page.refusal);
       this.loaded.set(true);
+      this.unread.set(null);
       for (const update of this.held.splice(0)) this.write(update);
     } catch (error) {
-      if (this.id() === id) this.problem.set(explain(error));
+      if (this.id() === id) this.unread.set(explain(error));
     }
   }
 

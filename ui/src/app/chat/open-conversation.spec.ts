@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { CoreService } from '../core/core.service';
+import type { Conversation } from '../generated/Conversation';
 import type { MessagePage } from '../generated/MessagePage';
 import { refusal } from '../testing';
 import { OpenConversation } from './open-conversation';
@@ -155,16 +156,48 @@ describe('OpenConversation', () => {
   it('creates the conversation with its first message', async () => {
     await open.open(null);
     core.sendMessage.mockRejectedValueOnce(refusal('context_too_large'));
-    expect(await open.send('Hola', 'large')).toBe(false);
+    expect(await open.send('Hola', 'large')).toBeNull();
     expect(open.problem()?.explanation).toContain('ya no cabe');
-    expect(await open.send('Hola', 'large')).toBe(true);
+    expect(await open.send('Hola', 'large')).toBe('chat');
     // The same identifiers, so that nothing is created twice.
     expect(core.createConversation.mock.calls[0]).toEqual(core.createConversation.mock.calls[1]);
     expect(core.sendMessage.mock.calls[0]).toEqual(core.sendMessage.mock.calls[1]);
     expect(core.sendMessage.mock.calls[0].slice(1)).toEqual(['chat', 'Hola']);
     expect(open.id()).toBe('chat');
-    expect(await open.send('Hola', 'large')).toBe(true);
+    expect(await open.send('Hola', 'large')).toBe('chat');
     expect(core.sendMessage.mock.calls[2][0]).not.toBe(core.sendMessage.mock.calls[1][0]);
+  });
+
+  it('makes another conversation if the model changes', async () => {
+    await open.open(null);
+    core.sendMessage.mockRejectedValue(refusal('context_too_large'));
+    await open.send('Hola', 'small');
+    await open.send('Hola', 'large');
+    const [first, second] = core.createConversation.mock.calls;
+    expect([first[1], second[1]]).toEqual(['small', 'large']);
+    expect(second[0]).not.toBe(first[0]);
+  });
+
+  it('does not use the identifier of a message in another conversation', async () => {
+    await open.open(null);
+    let created: (value: Conversation) => void = () => undefined;
+    core.createConversation.mockReturnValueOnce(new Promise((done) => (created = done)));
+    const sending = open.send('Hola', 'large');
+    await open.open('other');
+    created({ ...core.conversation, id: 'new' });
+    expect(await sending).toBe('new');
+    expect(open.id()).toBe('other');
+    await open.send('Hola', 'large');
+    const [first, second] = core.sendMessage.mock.calls;
+    expect([first[1], second[1]]).toEqual(['new', 'other']);
+    expect(second[0]).not.toBe(first[0]);
+  });
+
+  it('retries once with a double click', async () => {
+    core.page = page([question('t', 'Hola', 'stopped')]);
+    await open.open('chat');
+    await Promise.all([open.retry('t'), open.retry('t')]);
+    expect(core.retryTurn).toHaveBeenCalledOnce();
   });
 
   it('stops and tries again', async () => {
@@ -186,6 +219,10 @@ describe('OpenConversation', () => {
     core.messages.mockRejectedValueOnce(refusal('not_found'));
     await open.open('chat');
     expect(open.problem()?.explanation).toContain('ya no existe');
+    // The next good reading solves it.
+    core.changed();
+    await settle();
+    expect(open.problem()).toBeNull();
     core.watch.mockRejectedValueOnce(refusal('something'));
     await open.open('chat');
     expect(open.problem()?.explanation).toContain('inesperado');

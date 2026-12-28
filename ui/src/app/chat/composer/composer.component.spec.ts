@@ -3,7 +3,7 @@ import { button, render } from '../../testing';
 import { ComposerComponent } from './composer.component';
 
 describe('ComposerComponent', () => {
-  const send = vi.fn<(text: string) => Promise<boolean>>(() => Promise.resolve(true));
+  const send = vi.fn<(text: string) => Promise<string | null>>(() => Promise.resolve('1'));
   const show = async (running = false) => {
     const { page, fixture } = await render(ComposerComponent, {}, (created) => {
       created.componentRef.setInput('conversation', '1');
@@ -47,7 +47,7 @@ describe('ComposerComponent', () => {
   it('keeps the text if the core refuses it', async () => {
     const { page, box, write } = await show();
     await write('Hola');
-    for (const refuse of [() => Promise.resolve(false), () => Promise.reject(new Error('x'))]) {
+    for (const refuse of [() => Promise.resolve(null), () => Promise.reject(new Error('x'))]) {
       send.mockImplementationOnce(refuse);
       button(page, 'Enviar').click();
       await new Promise((done) => setTimeout(done));
@@ -57,14 +57,14 @@ describe('ComposerComponent', () => {
 
   it('does not send twice, and keeps what is written meanwhile', async () => {
     const { box, write, enter } = await show();
-    let accept: (accepted: boolean) => void = () => undefined;
+    let accept: (accepted: string) => void = () => undefined;
     send.mockReturnValueOnce(new Promise((done) => (accept = done)));
     await write('Hola');
     await enter();
     await enter();
     expect(send).toHaveBeenCalledOnce();
     await write('Hola, otra vez');
-    accept(true);
+    accept('1');
     await new Promise((done) => setTimeout(done));
     expect(box.value).toBe('Hola, otra vez');
   });
@@ -81,8 +81,27 @@ describe('ComposerComponent', () => {
     expect(send).not.toHaveBeenCalled();
     const stopped = vi.fn();
     fixture.componentInstance.stopped.subscribe(stopped);
+    // A late click on it must not send what is written.
+    expect(button(page, 'Enviar').disabled).toBe(true);
     button(page, 'Detener').click();
     expect(stopped).toHaveBeenCalledOnce();
+  });
+
+  it('takes what is written meanwhile to the new conversation', async () => {
+    const { fixture, box, write, enter } = await show();
+    await move(fixture, null);
+    let accept: (accepted: string) => void = () => undefined;
+    send.mockReturnValueOnce(new Promise((done) => (accept = done)));
+    await write('Hola');
+    await enter();
+    await write('And more');
+    await move(fixture, 'new');
+    accept('new');
+    await new Promise((done) => setTimeout(done));
+    await fixture.whenStable();
+    expect(box.value).toBe('And more');
+    await move(fixture, null);
+    expect(box.value).toBe('');
   });
 
   it('keeps the text of each conversation', async () => {

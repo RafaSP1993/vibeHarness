@@ -80,6 +80,34 @@ describe('ChatComponent', () => {
     expect(status?.textContent).toBe('');
   });
 
+  it('announces a turn that ends at once', async () => {
+    await start();
+    await click('Hola');
+    core.page = messages([question('t', 'Hola', 'failed')], {
+      refusal: { turn_id: 't', reason: 'day_cost' },
+    });
+    await write('Hola');
+    await click('Enviar');
+    const status = page.querySelector('main > [role=status]');
+    expect(status?.textContent).toContain('límite de gasto de hoy');
+  });
+
+  it('reads the models again if it could not', async () => {
+    core.models.mockRejectedValueOnce(refusal('database_unavailable'));
+    await start();
+    expect(page.querySelector('footer [role=alert]')?.textContent).toContain('base de datos');
+    await write('Hola');
+    await click('Enviar');
+    expect(core.createConversation.mock.calls[0][1]).toBe('large');
+    expect(page.querySelector('footer [role=alert]')).toBeNull();
+  });
+
+  it('hides a conversation whose first message was refused', async () => {
+    core.conversation.title = '';
+    await start();
+    expect(page.querySelector('.conversation')).toBeNull();
+  });
+
   it('does not move the page while the user reads above', async () => {
     core.writing('One', 1);
     await start();
@@ -169,6 +197,8 @@ describe('ChatComponent', () => {
     expect(core.openProtected.mock.calls).toEqual([['keys']]);
     core.openProtected.mockRejectedValueOnce(refusal('window_unavailable'));
     await click('Abrir las claves');
+    core.update({ type: 'reset' });
+    await stable();
     expect(page.querySelector('[role=alert]')?.textContent).toContain('ventana protegida');
     await click('Reintentar');
     expect(core.retryTurn.mock.calls).toEqual([['t']]);
