@@ -1,8 +1,8 @@
 # Threat Model (STRIDE)
 
-**Status:** proposal, design phase. Updated 2026-12-27 for the desktop app.
+**Status:** reviewed 2026-12-28, at the end of milestone 1. Tests of each threat: [coverage.md](../security/coverage.md).
 **Method:** STRIDE [1] over the layers in [context-architecture.md](context-architecture.md), checked against the OWASP Top 10 for LLM Applications 2026 [2].
-**Risk ratings** are our own judgment, to review once there is code.
+**Risk ratings** are our own judgment.
 
 ## 1. Main conclusions
 
@@ -52,7 +52,7 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 
 | ID | Threat | Where | Risk | Control |
 |---|---|---|---|---|
-| S1 | Code injected in the main window calls core commands as if it were the user | B1 | H | Commands listed per window; sensitive ones only in the protected window, which has its own private browser profile, deleted on closing or at the next start; strict Content Security Policy with Trusted Types; no remote pages [4] |
+| S1 | Code injected in the main window calls core commands as if it were the user | B1 | H | Commands listed per window; sensitive ones only in the protected window, which has its own private browser profile, deleted on closing or at the next start; strict Content Security Policy with Trusted Types; no remote pages; no WebRTC, which that policy does not cover [4] |
 | S2 | Content pretends to be the user or the harness ("System: approved") | B3, B6 | H | Authority comes from the record's origin, never from its text |
 | S3 | A fake provider endpoint receives keys and prompts | B2 | M | TLS verification always on, except for local models on the same computer; each key is bound to its configured host; changing a host requires entering the key again |
 | S4 | Another program of the same user connects to the pipe that keeps one copy of the app, or creates it first | Core | L | The pipe carries no data and only shows the window; remote clients are refused; commands in the sandbox cannot reach it. A program that creates it first can stop the app from opening, which we accept |
@@ -66,7 +66,7 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 | T3 | The model rewrites project instructions, which apply automatically from the next message | B5 | H | Only the user edits instructions, in the UI. The model may only suggest text. Versions, diff and undo |
 | T4 | Path traversal or symlinks reach files outside the allowed folder | B3, B5 | H | Canonical paths checked against an allowed root; files stored by content hash |
 | T6 | A fake or altered installer or update | B7 | M | Builds come from our own repository; v1 has no automatic updates; later ones must be signed |
-| T5 | A malicious dependency | Build | M | Lockfiles, `cargo audit`, `npm audit`, few dependencies |
+| T5 | A malicious dependency | Build | M | Lockfiles, `cargo audit`, `cargo deny`, `npm audit`, no deprecated packages, new versions wait 7 days, few dependencies |
 
 ### Repudiation
 
@@ -80,7 +80,7 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 | ID | Threat | Where | Risk | Control |
 |---|---|---|---|---|
 | I1 | Data leaves through a tool, for example hidden in a URL | B4 | H | Section 6 rules; outbound requests visible to the user |
-| I2 | Data leaves through rendered output (remote images, links) | B1 | H | Sanitized Markdown, no automatic remote loading, strict Content Security Policy |
+| I2 | Data leaves through rendered output (remote images, links) | B1 | H | Sanitized Markdown, no automatic remote loading, strict Content Security Policy, no WebRTC; a link opens only after the core shows its whole address and the user accepts |
 | I3 | API keys leak through logs, errors, UI or context | B2, B5 | H | Stored in the operating system key store, write-only in the UI, redaction; keys never enter the context or the sandbox |
 | I4 | SSRF: a tool reads internal services or cloud metadata | B4 | H | Reject private, loopback and link-local addresses; connect only to the validated IP; no automatic redirects [5] |
 | I5 | Content crosses projects | B5 | M | Every query scoped by project ID; separate search indexes |
@@ -101,7 +101,7 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 |---|---|---|---|---|
 | E1 | The model uses a powerful tool that the user did not intend | B3 | H | Deny by default; permissions per project and per tool, checked in code |
 | E2 | Code escapes the sandbox | B3 | H | Windows process container, no network by default, no secrets, only the working folder is writable, own desktop so that the screen cannot be read, memory and time limits; without all of these, commands do not run ([ADR-0001](../decisions/0001-windows-sandbox.md)) |
-| E3 | An approval is reused, forged by the main window or misleads the user | B1 | H | Only the protected window can approve. Each approval covers one exact action and expires; the UI shows the real arguments, not the model's description |
+| E3 | An approval is reused, forged by the main window or misleads the user | B1 | H | Only the protected window can approve. Each approval covers one exact action and expires; the UI shows the real arguments, not the model's description, with hidden characters as codes; the buttons wait a second after each change |
 | E4 | A factory node gains more power through another node | Core | M | Each node has its own permissions; artifacts are validated data and carry no permissions |
 | E5 | Model output runs as code in the UI, a shell or SQL | B1, B5 | H | Escape by context, parameterized SQL, argument lists instead of shell strings |
 | E6 | A command leaves a script, setting or Git hook in the working folder that runs later outside the sandbox | B3 | H | Changes to these files are shown to the user; the app never runs hooks from the folder outside the sandbox |

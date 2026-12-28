@@ -408,12 +408,12 @@ The approval shows, from the core and as plain text: the tool, all its arguments
 
 ### Task 11: Attack kit and review
 
-**Files:** Create `app/src/attacks.rs`, `docs/security/coverage.md`, `crates/security/tests/coverage.rs`. Modify `.github/workflows/ci.yml`, `docs/architecture/{threat-model.md,api-contract.md,database-schema.md}`.
+**Files:** Create `scripts/{attack-app,webview}.mjs`, `docs/security/coverage.md`, `crates/security/tests/coverage.rs`. Modify `scripts/test-installer.ps1`, `.github/workflows/installer.yml`, `docs/architecture/{threat-model.md,api-contract.md,database-schema.md}`.
 
-- [ ] **Step 1: Attacks in the real window.** With the feature `attacks`, the core opens the installed app's two windows and runs a script inside the main one, as injected code would. It tries: every protected command; `fetch`, image, form and WebSocket to an external address; `window.open` and navigation; a service worker; reaching the protected window through `localStorage` and `BroadcastChannel`; reading a key. It ends with code 0 only if all of them fail. Before that, run it once with the protections removed, to prove that each attack works; write the result in the pull request.
-- [ ] **Step 2:** New CI job `attacks` on `windows-latest` that builds and runs it.
-- [ ] **Step 3: Coverage of threats.** `coverage.md` has one row for each threat, with the names of its tests or the milestone that covers it. The test `every_threat_is_covered` reads the threat model and that file, and fails if a threat is missing or a test does not exist.
-- [ ] **Step 4:** Review the threat model with what we learned, and update the UI contract and the tables that changed.
+- [ ] **Step 1: Attacks in the real window.** `scripts/attack-app.mjs` runs inside the main window of the installed app, through the browser's test port, as injected code would. (Changed on 2026-12-28: the plan had the attacks inside the app, but this way CI attacks the same file that is installed, and no attack code goes in it.) It tries: every protected command; `fetch`, image, form and WebSocket to an external address; `window.open` and navigation; a service worker; reaching the protected window through `localStorage` and `BroadcastChannel`; reading a key. It ends with code 0 only if all of them fail. Before that, run it once with the protections removed, to prove that each attack works; write the result in the pull request.
+- [x] **Step 2:** The installer job of CI runs it.
+- [x] **Step 3: Coverage of threats.** `coverage.md` has one row for each threat, with the names of its tests or the milestone that covers it. The test `every_threat_is_covered` reads the threat model and that file, and fails if a threat is missing or a test does not exist.
+- [x] **Step 4:** Review the threat model with what we learned, and update the UI contract and the tables that changed.
 - [ ] **Step 5:** One fresh review of the whole milestone, looking for ways in. Fix what is serious.
 - [ ] **Step 6:** Commit `test(security): attack the app in CI`.
 
