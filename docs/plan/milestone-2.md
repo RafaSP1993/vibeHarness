@@ -338,8 +338,8 @@ New error codes: `turn_running`, `turn_not_retryable`, `message_too_large`. A li
 - Each error has a sentence with the way out, for example *Falta la clave de Mistral* with a button that opens the protected window.
 - The view follows the text only if the user is already at the end.
 
-- [ ] **Step 1: Failing tests:** `sends with Enter but not while composing a character` (Review Focus 5); `keeps the text if the core refuses it`; `shows who wrote each message from its origin` (S2); `a reload in the middle of a reply ends with the same text`; `ignores fragments it already has`; `shows an unknown cost as unknown`; `offers to try again after a cut`; `explains each error`; `does not move the page while the user reads above`; and the accessibility checks of the other screens (names of the buttons, keyboard, live region that announces the end and not each word).
-- [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. Look at it in the browser at two window sizes. Commit `feat(ui): add the conversation screen`.
+- [x] **Step 1: Failing tests:** `sends with Enter but not while composing a character` (Review Focus 5); `keeps the text if the core refuses it`; `shows who wrote each message from its origin` (S2); `a reload in the middle of a reply ends with the same text`; `ignores fragments it already has`; `shows an unknown cost as unknown`; `offers to try again after a cut`; `explains each error`; `does not move the page while the user reads above`; and the accessibility checks of the other screens (names of the buttons, keyboard, live region that announces the end and not each word).
+- [x] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. Look at it in the browser at two window sizes. Commit `feat(ui): add the conversation screen`.
 
 ### Task 9: Show long replies without slowing down
 

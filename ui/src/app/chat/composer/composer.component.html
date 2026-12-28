@@ -1,0 +1,26 @@
+<form (submit)="$event.preventDefault(); submit()">
+  <label class="visually-hidden" for="message">Escribe un mensaje</label>
+  <textarea
+    #box
+    id="message"
+    class="form-control"
+    rows="2"
+    placeholder="Escribe un mensaje"
+    aria-describedby="keys"
+    [value]="text()"
+    (input)="write(box.value)"
+    (keydown)="press($event)"
+  ></textarea>
+  <div class="d-flex justify-content-between align-items-center mt-2">
+    <span id="keys" class="small text-body-secondary">
+      Intro envía. Mayús + Intro añade una línea.
+    </span>
+    @if (running()) {
+      <button type="button" class="btn btn-outline-danger" (click)="stopped.emit()">Detener</button>
+    } @else {
+      <button type="submit" class="btn btn-primary" [disabled]="sending() || !text().trim()">
+        Enviar
+      </button>
+    }
+  </div>
+</form>

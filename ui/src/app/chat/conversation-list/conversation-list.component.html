@@ -1,0 +1,25 @@
+<button type="button" class="btn btn-primary w-100 mb-3" (click)="chosen.emit(null)">
+  Nueva conversación
+</button>
+<nav aria-label="Conversaciones">
+  <ul class="list-unstyled mb-0">
+    @for (one of conversations(); track one.id) {
+      <li>
+        <button
+          type="button"
+          class="conversation"
+          [attr.aria-current]="one.id === selected() ? 'true' : null"
+          (click)="chosen.emit(one.id)"
+        >
+          <span class="title" dir="auto" [textContent]="one.title || 'Sin mensajes'"></span>
+          @if (one.running) {
+            <span class="running">Respondiendo</span>
+          }
+        </button>
+      </li>
+    }
+  </ul>
+  @if (more()) {
+    <button type="button" class="btn btn-link btn-sm" (click)="moreAsked.emit()">Ver más</button>
+  }
+</nav>
