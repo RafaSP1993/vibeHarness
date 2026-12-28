@@ -1,11 +1,11 @@
 <aside>
-  <app-conversation-list
-    class="list"
-    [conversations]="started()"
+  <app-sidebar
     [selected]="open.id()"
-    [more]="more() !== null"
     (chosen)="choose($event)"
-    (moreAsked)="showMore()"
+    (projectChosen)="chooseProject($event)"
+    (projectDeleted)="projectDeleted($event)"
+    (conversationDeleted)="conversationDeleted($event)"
+    (instructionsAsked)="instructing.set(true)"
   />
   @if (today(); as today) {
     <p class="today" [class.near]="today.near">
@@ -20,7 +20,11 @@
   <app-status />
 </aside>
 
-<main>
+@if (instructing() && workspace.current(); as project) {
+  <app-instructions [project]="project" (closed)="instructing.set(false)" />
+}
+
+<main [hidden]="instructing()">
   <header>
     <h1 class="h5 mb-0 text-truncate" dir="auto">
       {{ open.id() === null ? 'Nueva conversación' : current()?.title || 'Conversación' }}
@@ -54,6 +58,7 @@
         <app-turn
           [turn]="turn"
           [last]="$last"
+          [instructed]="open.instructed().has(turn.id)"
           [waiting]="$last ? waiting() : null"
           (retried)="retry($event)"
           (opened)="openProtected($event)"

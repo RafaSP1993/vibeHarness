@@ -8,7 +8,7 @@ import type { ChatUpdate } from '../generated/ChatUpdate';
 import type { LiveReply } from '../generated/LiveReply';
 import type { Message } from '../generated/Message';
 import type { TurnRefusal } from '../generated/TurnRefusal';
-import { toTurns } from './turns';
+import { toTurns, withNewInstructions } from './turns';
 
 type PartUpdate = Extract<ChatUpdate, { type: 'part_started' | 'part_delta' }>;
 
@@ -41,6 +41,7 @@ export class OpenConversation {
     );
     return toTurns(messages, this.refusal());
   });
+  readonly instructed = computed(() => withNewInstructions(this.turns()));
   readonly running = computed(() => {
     const last = this.turns().at(-1);
     return last?.status === 'running' ? last.id : null;

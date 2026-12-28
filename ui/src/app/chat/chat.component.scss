@@ -13,10 +13,9 @@ aside {
   background: #f1f5f4;
 }
 
-.list {
+app-sidebar {
   flex: 1;
-  min-height: 6rem;
-  overflow-y: auto;
+  min-height: 0;
 }
 
 .today {
@@ -33,6 +32,10 @@ main {
   display: flex;
   flex-direction: column;
   min-height: 0;
+
+  &[hidden] {
+    display: none;
+  }
 }
 
 header {

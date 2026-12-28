@@ -11,4 +11,8 @@ input_tokens: number | null, output_tokens: number | null,
 /**
  * Millionths of a US dollar.
  */
-cost: number, cost_is_maximum: boolean, duration_ms: number | null, };
+cost: number, cost_is_maximum: boolean, duration_ms: number | null, 
+/**
+ * The version that it received, if the project had any.
+ */
+instructions: number | null, };

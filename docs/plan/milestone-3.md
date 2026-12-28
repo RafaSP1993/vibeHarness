@@ -454,11 +454,11 @@ indexes_the_conversations_that_already_exist()
 - If the text was changed in another place, the user sees both and chooses. What they wrote is never lost.
 - In the conversation, a small mark says *Instrucciones actualizadas* above the first message that used them.
 
-- [ ] **Step 1: Write the failing tests** for each point above, and: a late answer of the previous project does not fill the list; the search waits 200 ms and ignores old answers; everything works with the keyboard; no accessibility violation of axe.
-- [ ] **Step 2:** `npm test`. Expected: the new ones fail.
-- [ ] **Step 3:** Implement with Bootstrap and the current tokens.
-- [ ] **Step 4:** `npm test`, `npm run lint` and screenshots at 1100 and 700 pixels. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(ui): work with projects`.
+- [x] **Step 1: Write the failing tests** for each point above, and: a late answer of the previous project does not fill the list; the search waits 200 ms and ignores old answers; everything works with the keyboard; no accessibility violation of axe.
+- [x] **Step 2:** `npm test`. Expected: the new ones fail.
+- [x] **Step 3:** Implement with Bootstrap and the current tokens.
+- [x] **Step 4:** `npm test`, `npm run lint` and screenshots at 1100 and 700 pixels. Expected: all pass.
+- [x] **Step 5:** Commit `feat(ui): work with projects`.
 
 ---
 

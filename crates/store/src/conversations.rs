@@ -137,6 +137,8 @@ pub struct StoredCall {
     pub started_at: Millis,
     pub first_token_at: Option<Millis>,
     pub finished_at: Option<Millis>,
+    /// The version of the instructions that it received.
+    pub instruction_version: Option<u32>,
 }
 
 /// A part of a list. `next` asks for the one that follows.
@@ -397,7 +399,8 @@ fn messages(
     let sql = "SELECT messages.id, messages.turn_id, turns.status, messages.seq, role, complete,
                       messages.created_at, calls.id, shown_name, calls.status, stop_reason,
                       error_kind, input_uncached, cache_read, cache_write, output, reasoning,
-                      cost, cost_is_maximum, calls.started_at, first_token_at, calls.finished_at
+                      cost, cost_is_maximum, calls.started_at, first_token_at, calls.finished_at,
+                      calls.instruction_version
                FROM messages
                JOIN turns ON turns.id = messages.turn_id
                LEFT JOIN model_calls AS calls ON calls.id = model_call_id
@@ -502,6 +505,7 @@ fn read_call(row: &Row) -> Result<StoredCall, StoreError> {
         started_at: row.get(19)?,
         first_token_at: row.get(20)?,
         finished_at: row.get(21)?,
+        instruction_version: row.get(22)?,
     })
 }
 

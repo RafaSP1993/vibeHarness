@@ -17,6 +17,8 @@ export class TurnComponent {
   readonly turn = input.required<Turn>();
   /** Only the last one can be asked again. */
   readonly last = input(false);
+  /** It is the first one with new instructions. */
+  readonly instructed = input(false);
   /** What it waits for before another attempt. */
   readonly waiting = input<string | null>(null);
   readonly retried = output<string>();

@@ -1,7 +1,10 @@
 @let turn = this.turn();
+@if (instructed()) {
+  <p class="instructed">Instrucciones actualizadas</p>
+}
 @if (turn.question; as question) {
   <article class="question" aria-label="Tú">
-    <h3 class="author">Tú</h3>
+    <h2 class="author">Tú</h2>
     @for (part of question.parts; track $index) {
       <p class="written" dir="auto" [textContent]="part.text"></p>
     }
@@ -17,7 +20,7 @@
 
 <article class="reply" [attr.aria-label]="turn.reply?.call?.model ?? 'Respuesta'">
   @if (turn.reply; as reply) {
-    <h3 class="author">{{ reply.call?.model }}</h3>
+    <h2 class="author">{{ reply.call?.model }}</h2>
     <ng-container [ngTemplateOutlet]="parts" [ngTemplateOutletContext]="{ $implicit: reply }" />
   }
   @if (turn.status === 'running' && (waiting() || empty())) {

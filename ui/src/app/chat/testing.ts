@@ -33,6 +33,7 @@ export function reply(turn: string, text: string, status: TurnStatus = 'complete
       cost: 100,
       cost_is_maximum: false,
       duration_ms: 1000,
+      instructions: null,
     },
   };
 }
@@ -78,6 +79,25 @@ export class FakeCore {
   );
   readonly createConversation = vi.fn<CoreService['createConversation']>(() =>
     Promise.resolve(this.conversation),
+  );
+  readonly createProject = vi.fn((id: string, name: string) =>
+    Promise.resolve({ id, name, version: 1 }),
+  );
+  readonly renameProject = vi.fn((id: string, version: number, name: string) =>
+    Promise.resolve({ id, name, version: version + 1 }),
+  );
+  readonly deleteProject = vi.fn(() => Promise.resolve(true));
+  readonly renameConversation = vi.fn((id: string, version: number, title: string) =>
+    Promise.resolve({ ...this.conversation, id, title, version: version + 1 }),
+  );
+  readonly deleteConversation = vi.fn(() => Promise.resolve(true));
+  readonly search = vi.fn<CoreService['search']>(() => Promise.resolve([]));
+  readonly instructions = vi.fn(() => Promise.resolve({ version: 1, body: 'Be brief', at: 0 }));
+  readonly saveInstructions = vi.fn((_: string, version: number, body: string) =>
+    Promise.resolve({ version: version + 1, body, at: 0 }),
+  );
+  readonly instructionsHistory = vi.fn<CoreService['instructionsHistory']>(() =>
+    Promise.resolve([]),
   );
   readonly spendingToday = vi.fn(() => Promise.resolve(this.spent));
   readonly appStatus = vi.fn(() =>
