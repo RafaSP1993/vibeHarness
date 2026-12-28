@@ -289,10 +289,12 @@ impl Updates {
 }
 ```
 
+`TurnChanged` says which limit refused a call. The warning is only for the limit of the day: in this milestone a turn has almost always one call.
+
 Text is grouped every 40 ms. A subscription holds up to 1,000 updates; beyond that it is emptied and gets one `Reset`.
 
-- [ ] **Step 1: Failing tests:** `a_reload_in_the_middle_loses_and_repeats_nothing` (join a snapshot and the later fragments at every point → the final text); `text_only_goes_to_those_who_watch`; `fragments_are_grouped`; `a_slow_window_gets_a_reset`; `the_warning_comes_once_at_80_and_100`; `a_closed_window_does_not_stop_the_turn`.
-- [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. Commit `feat(engine): publish live updates`.
+- [x] **Step 1: Failing tests:** `a_reload_in_the_middle_loses_and_repeats_nothing` (join a snapshot and the later fragments at every point → the final text); `text_only_goes_to_those_who_watch`; `fragments_are_grouped`; `a_slow_window_gets_a_reset`; `the_warning_comes_once_at_80_and_100`; `a_closed_window_does_not_stop_the_turn`.
+- [x] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. Commit `feat(engine): publish live updates`.
 
 ### Task 7: Commands of the app
 
