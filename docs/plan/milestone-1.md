@@ -10,7 +10,7 @@
 
 **Spec:** [roadmap.md](roadmap.md) (milestone 1), [threat-model.md](../architecture/threat-model.md), [api-contract.md](../architecture/api-contract.md), [database-schema.md](../architecture/database-schema.md).
 
-**Status:** proposal, 2026-12-27. Nothing is built until the user approves it, and this document is merged then.
+**Status:** finished. Approved by the user on 2026-12-27, and its demo on 2026-12-28.
 
 ## Global Constraints
 
@@ -433,7 +433,7 @@ S4, T5 and T6 were covered in milestone 0. The warning when the disk is not encr
 - [x] All the attacks of the kit fail against the app, and they work without the protections.
 - [x] The main window cannot approve its own actions, or read or change a key.
 - [x] CI passes with 80% of lines or more, without exceptions for libraries.
-- [ ] Demo to the user: approve and deny a simulated action, save and delete an invented key, change a limit. The user approves before milestone 2.
+- [x] Demo to the user: approve and deny a simulated action, save and delete an invented key, change a limit. The user approved it on 2026-12-28.
 
 **Order:** 0 first. Then 1 → 2 → 3 → 4 on one side, and 5 → 6 → 7 on the other, which only need task 1. Then 8 → 9 → 10 → 11.
 
