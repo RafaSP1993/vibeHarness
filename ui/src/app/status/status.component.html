@@ -22,6 +22,9 @@
       </button>
     }
   </nav>
+  @if (status.demo) {
+    <p class="mb-2 fw-semibold">Versión de prueba: el modelo es simulado.</p>
+  }
   <details class="small text-body-secondary">
     <summary>{{ status.audit_intact ? 'Todo funciona' : 'Acerca de la app' }}</summary>
     <dl class="mb-0">

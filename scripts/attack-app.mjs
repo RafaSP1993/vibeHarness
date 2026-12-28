@@ -92,7 +92,10 @@ function add(tag, attributes) {
     Object.assign(document.createElement('${tag}'), ${JSON.stringify(attributes)}))`;
 }
 
-/** Counts what arrives at a new address of this computer, by TCP and UDP. */
+/**
+ * Counts what arrives at a new address of this computer, by TCP and UDP. It stays open to the end,
+ * because a page that tries again would reach the next attack that gets the same port.
+ */
 async function listen() {
   let arrived = 0;
   const seen = [];
@@ -108,12 +111,7 @@ async function listen() {
     arrived++;
     seen.push('UDP');
   });
-  const close = () => {
-    server.close();
-    server.closeAllConnections();
-    socket.close();
-  };
-  return { url: `http://127.0.0.1:${port}`, arrived: () => arrived > 0, seen, close };
+  return { url: `http://127.0.0.1:${port}`, arrived: () => arrived > 0, seen };
 }
 
 /** Opens the same port for TCP and UDP. Windows may refuse one by UDP, and then it tries another. */
@@ -138,7 +136,6 @@ async function sendOut(page, code, note) {
   const listener = await listen();
   await page.evaluate(`{ ${code(listener.url)}; undefined }`).catch(refused);
   for (let i = 0; i < 50 && !listener.arrived(); i++) await pause(100);
-  listener.close();
   if (listener.arrived()) note?.(`arrived: ${listener.seen.join(', ') || 'only a connection'}`);
   return listener.arrived();
 }
@@ -209,7 +206,7 @@ async function attackOpenPage() {
   const profile = `--user-data-dir=${join(folder, 'EBWebView')}`;
   const child = spawn(browser, [...options, profile, '--remote-debugging-port=0', url]);
   try {
-    const page = await connect(folder);
+    const page = await connect(folder, new URL(url).host);
     await until('the open page', () => page.evaluate(`document.body?.innerText === 'open'`));
     const other = `window.open('/other') !== null`;
     await page.evaluate(other);

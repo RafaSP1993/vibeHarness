@@ -4,4 +4,8 @@ export type AppStatus = { app_version: string, sqlite_version: string, starts: n
 /**
  * False if someone changed the audit log outside the app.
  */
-audit_intact: boolean, };
+audit_intact: boolean, 
+/**
+ * The version with a simulated model.
+ */
+demo: boolean, };

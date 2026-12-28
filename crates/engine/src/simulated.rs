@@ -17,18 +17,39 @@ pub enum Step {
     Fail(CallError),
 }
 
-/// Plays each script once. Without any left, it repeats the message of the user.
-#[derive(Default)]
+/// What it answers to a message.
+type Answers = fn(&str) -> Vec<Step>;
+
+/// Plays each script once. Without any left, it answers in the same way to every message.
 pub struct Simulated {
     scripts: Mutex<VecDeque<Vec<Step>>>,
+    answers: Answers,
     received: Mutex<Vec<CallInput>>,
+}
+
+/// Repeats the message of the user.
+impl Default for Simulated {
+    fn default() -> Self {
+        Self::new([])
+    }
 }
 
 impl Simulated {
     pub fn new(scripts: impl IntoIterator<Item = Vec<Step>>) -> Self {
         Self {
             scripts: Mutex::new(scripts.into_iter().collect()),
+            answers: |question| {
+                let text = format!("Respuesta de prueba a: {question}");
+                reply(&text, Duration::from_millis(60))
+            },
             received: Mutex::default(),
+        }
+    }
+
+    pub fn answering(answers: Answers) -> Self {
+        Self {
+            answers,
+            ..Self::default()
         }
     }
 
@@ -49,7 +70,7 @@ impl Provider for Simulated {
 
     fn call(&self, input: CallInput) -> Answer<'_, Box<dyn Stream>> {
         let script = lock(&self.scripts).pop_front();
-        let script = script.unwrap_or_else(|| echo(&input));
+        let script = script.unwrap_or_else(|| (self.answers)(question(&input)));
         lock(&self.received).push(input);
         Box::pin(async move {
             let mut steps = VecDeque::from(script);
@@ -145,11 +166,10 @@ pub fn end(reason: StopReason) -> [Step; 2] {
     ]
 }
 
-fn echo(input: &CallInput) -> Vec<Step> {
+fn question(input: &CallInput) -> &str {
     let question = input.history.iter().rev().find_map(|sent| match sent {
         Sent::User(text) => Some(text.as_str()),
         _ => None,
     });
-    let text = format!("Respuesta de prueba a: {}", question.unwrap_or_default());
-    reply(&text, Duration::from_millis(60))
+    question.unwrap_or_default()
 }

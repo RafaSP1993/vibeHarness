@@ -1,11 +1,7 @@
 // Saves an invented key, or checks that it is still there and deletes it, as the user would.
 // It leaves the protected window open.
 // Usage: node keep-app.mjs <save | check> <folder of the main browser> <data folder of the app>
-import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
-
-import { connect, invoke, until } from './webview.mjs';
+import { connect, openKeys, until } from './webview.mjs';
 
 const [step, browser, data] = process.argv.slice(2);
 
@@ -13,15 +9,9 @@ const main = await connect(browser);
 await until('the start screen', () =>
   main.evaluate(`document.body.innerText.includes('Todo funciona')`),
 );
-assert.equal(await main.evaluate(invoke('protected_open', { section: 'keys' })), 'ok');
+const page = await openKeys(main, data);
 main.close();
 
-const profiles = join(data, 'protected');
-const [profile] = await until('the protected profile', () => {
-  const found = readdirSync(profiles);
-  return found.length === 1 && found;
-});
-const page = await connect(join(profiles, profile));
 const mistral = `document.querySelector('#key-mistral').closest('form')`;
 const shows = (text) =>
   until(`"${text}"`, () => page.evaluate(`${mistral}.innerText.includes('${text}')`));
