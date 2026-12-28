@@ -56,6 +56,8 @@ pub fn run() {
     let app = commands_of(Builder::default())
         .setup(move |app| {
             set_up(app).unwrap_or_else(|error| stop(&error));
+            // The first window can take many seconds on a busy computer.
+            log::write(log::Level::Info, "window_opened", &[]);
             #[cfg(windows)]
             {
                 let app = app.handle().clone();

@@ -60,6 +60,9 @@ Assert (-not $first.HasExited) 'the app keeps running'
 Assert ($first.MainWindowTitle -eq 'vibeHarness') "the main window is open (title: '$($first.MainWindowTitle)')"
 Assert (Test-Path $database) 'the database exists'
 Assert (Test-Path "$data\logs\app.log") 'the technical log exists'
+# Until then another copy waits to be heard, and its request comes late.
+$opened = { Select-String 'window_opened' "$data\logs\app.log" -Quiet }
+Assert (Wait-Until 60 $opened) 'the app finishes opening'
 
 $null = [Window]::ShowWindow($first.MainWindowHandle, 6)
 Assert (Wait-Until 5 { [Window]::IsIconic($first.MainWindowHandle) }) 'the window is minimized'
