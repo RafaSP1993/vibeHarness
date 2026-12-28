@@ -499,12 +499,28 @@ mod tests {
 
     #[test]
     fn domains_are_saved_for_each_project() {
-        let (app, _dir) = app();
+        let (app, dir) = app();
         let window = open(&app);
+        let other = "01980000-0000-7000-8000-000000000002";
+        let database = rusqlite::Connection::open(dir.path().join("vibeharness.db")).unwrap();
+        database
+            .execute("INSERT INTO projects VALUES (?1, 'Other', 0)", [other])
+            .unwrap();
+        let body = json!({ "projectId": other, "hosts": ["other.example.com"] });
+        call(&window, "domains_save", body).unwrap();
         let save = |hosts: Value| {
             let body = json!({ "projectId": PERSONAL, "hosts": hosts });
             call(&window, "domains_save", body).unwrap();
-            call(&window, "domains_list", json!({})).unwrap()[0]["hosts"].clone()
+            let list = call(&window, "domains_list", json!({})).unwrap();
+            let of = |id| {
+                let mut projects = list.as_array().unwrap().iter();
+                projects
+                    .find(|project| project["project_id"] == id)
+                    .unwrap()["hosts"]
+                    .clone()
+            };
+            assert_eq!(of(other), json!(["other.example.com"]));
+            of(PERSONAL)
         };
         assert_eq!(
             save(json!(["b.example.com", "A.example.com"])),

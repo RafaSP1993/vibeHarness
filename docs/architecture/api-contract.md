@@ -38,7 +38,7 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Protected | Exactly those sensitive actions | Show model text as anything other than plain text |
 
 - Only the core opens the protected window. The main window can ask for one of its sections (`protected_open`), but no text of it arrives there. Injected code in the main window therefore cannot approve its own action.
-- Only files packaged in the app are loaded. No remote pages, strict Content Security Policy, no calls between computers (WebRTC), developer tools off in released versions.
+- Only files packaged in the app are loaded. No remote pages, strict Content Security Policy, no network in the windows and no calls between computers (WebRTC), developer tools off in released versions.
 - Links open in the system browser, after a click and showing the real address.
 - The core checks every argument again. The UI is never trusted to validate.
 - **Files:** the core opens the system file dialog and returns a file ID. The UI never sends paths.

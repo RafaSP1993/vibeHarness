@@ -65,6 +65,10 @@ fn every_threat_is_covered() {
         let tests: Vec<_> = tests.split('`').skip(1).step_by(2).collect();
         assert!(!tests.is_empty() || !later.is_empty(), "{id} has nothing");
         for test in tests {
+            assert!(
+                !code.contains(&format!("#[ignore]\nfn {test}()")),
+                "{id}: `{test}` does not run"
+            );
             let exists = code.contains(&format!("fn {test}()"))
                 || code.contains(&format!("it('{test}'"))
                 || (test.starts_with("scripts/") && root().join(test).is_file());

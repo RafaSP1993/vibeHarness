@@ -52,7 +52,7 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 
 | ID | Threat | Where | Risk | Control |
 |---|---|---|---|---|
-| S1 | Code injected in the main window calls core commands as if it were the user | B1 | H | Commands listed per window; sensitive ones only in the protected window, which has its own private browser profile, deleted on closing or at the next start; strict Content Security Policy with Trusted Types; no remote pages; no WebRTC, which that policy does not cover [4] |
+| S1 | Code injected in the main window calls core commands as if it were the user | B1 | H | Commands listed per window; sensitive ones only in the protected window, which has its own private browser profile, deleted on closing or at the next start; strict Content Security Policy with Trusted Types; no remote pages; the browser of the windows has no network and no WebRTC, because that policy leaves ways open [4] |
 | S2 | Content pretends to be the user or the harness ("System: approved") | B3, B6 | H | Authority comes from the record's origin, never from its text |
 | S3 | A fake provider endpoint receives keys and prompts | B2 | M | TLS verification always on, except for local models on the same computer; each key is bound to its configured host; changing a host requires entering the key again |
 | S4 | Another program of the same user connects to the pipe that keeps one copy of the app, or creates it first | Core | L | The pipe carries no data and only shows the window; remote clients are refused; commands in the sandbox cannot reach it. A program that creates it first can stop the app from opening, which we accept |
@@ -80,7 +80,7 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 | ID | Threat | Where | Risk | Control |
 |---|---|---|---|---|
 | I1 | Data leaves through a tool, for example hidden in a URL | B4 | H | Section 6 rules; outbound requests visible to the user |
-| I2 | Data leaves through rendered output (remote images, links) | B1 | H | Sanitized Markdown, no automatic remote loading, strict Content Security Policy, no WebRTC; a link opens only after the core shows its whole address and the user accepts |
+| I2 | Data leaves through rendered output (remote images, links) | B1 | H | Sanitized Markdown, no automatic remote loading, strict Content Security Policy, no network and no WebRTC in the windows; a link opens only after the core shows its whole address and the user accepts |
 | I3 | API keys leak through logs, errors, UI or context | B2, B5 | H | Stored in the operating system key store, write-only in the UI, redaction; keys never enter the context or the sandbox |
 | I4 | SSRF: a tool reads internal services or cloud metadata | B4 | H | Reject private, loopback and link-local addresses; connect only to the validated IP; no automatic redirects [5] |
 | I5 | Content crosses projects | B5 | M | Every query scoped by project ID; separate search indexes |
