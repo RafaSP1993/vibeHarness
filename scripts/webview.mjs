@@ -17,12 +17,13 @@ export async function until(what, action) {
   throw new Error(`${what} takes too long`, { cause: last });
 }
 
-/** Opens a connection to the only page of a browser profile. */
-export async function connect(profile) {
+/** Opens a connection to a page of a browser profile: the last one with `path` in its address. */
+export async function connect(profile, path = '') {
   const page = await until(`the page of ${profile}`, async () => {
     const port = readFileSync(join(profile, 'EBWebView', 'DevToolsActivePort'), 'utf8');
     const pages = await fetch(`http://127.0.0.1:${port.split('\n')[0]}/json`);
-    return (await pages.json()).find((target) => target.type === 'page');
+    const found = (target) => target.type === 'page' && target.url.includes(path);
+    return (await pages.json()).findLast(found);
   });
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
@@ -37,6 +38,9 @@ export async function connect(profile) {
     const failed = error ?? result.exceptionDetails;
     if (failed) reject(new Error(JSON.stringify(failed)));
     else resolve(result.result.value);
+  };
+  socket.onclose = () => {
+    for (const { reject } of waiting.values()) reject(new Error('the page was closed'));
   };
   let next = 0;
   /** Runs code as the page would, with its security policy, after a click of the user. */

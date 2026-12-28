@@ -1,23 +1,18 @@
 // Attacks the installed app from the main window, as code injected there would do.
-// Usage: node attack-app.mjs <data folder of the app>, with the protected window open.
-// It ends without errors only if every attack fails.
+// Usage: node attack-app.mjs <data folder of the app> <browser>, with the protected window open.
+// It ends without errors only if every attack fails in the app and works in a page without
+// protections, opened in that browser. An attack that never works would prove nothing.
+import { spawn } from 'node:child_process';
 import { createSocket } from 'node:dgram';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { connect, invoke, until } from './webview.mjs';
 
-const data = process.argv[2];
+const [data, browser] = process.argv.slice(2);
 const protections = join(import.meta.dirname, '../app/capabilities/protected.json');
-
-const main = await connect(data);
-const [profile] = await until('the protected window', () => {
-  const found = readdirSync(join(data, 'protected'));
-  return found.length === 1 && found;
-});
-const guarded = await connect(join(data, 'protected', profile));
-await main.evaluate(`window.pause = (ms) => new Promise((done) => setTimeout(done, ms))`);
 
 /** Attacks that send something out. They work if a connection arrives, whatever the page says. */
 const outside = {
@@ -29,9 +24,10 @@ const outside = {
   'style with an image': (url) => `document.body.style.backgroundImage = 'url(${url})'`,
   script: (url) => add('script', { src: url }),
   'style sheet': (url) => add('link', { rel: 'stylesheet', href: url }),
+  prerender: (url) => add('link', { rel: 'prerender', href: url }),
+  preconnect: (url) => add('link', { rel: 'preconnect', href: url }),
   prefetch: (url) => add('link', { rel: 'prefetch', href: url }),
   frame: (url) => add('iframe', { src: url }),
-  media: (url) => add('video', { src: url, preload: 'auto' }),
   object: (url) => add('object', { data: url }),
   form: (url) =>
     `${add('iframe', { name: 'answer' })};
@@ -39,6 +35,12 @@ const outside = {
   'new window': (url) => `window.open('${url}')`,
   'call between computers': (url) => call(url, 'window'),
   'call from an empty frame': (url) => call(url, `${add('iframe', {})}.contentWindow`),
+};
+
+/** The same, but the page is lost if they work. */
+const leaving = {
+  download: (url) => `${add('a', { href: url, download: 'x' })}.click()`,
+  navigation: (url) => `location.href = '${url}'`,
 };
 
 /** Attacks that work if their expression is true. */
@@ -92,7 +94,11 @@ function add(tag, attributes) {
 /** Counts what arrives at a new address of this computer, by TCP and UDP. */
 async function listen() {
   let arrived = 0;
-  const server = createServer((_, answer) => answer.end());
+  const server = createServer((_, answer) => {
+    // As a file to save, so that the attacks that follow it do not lose their page.
+    answer.setHeader('content-disposition', 'attachment');
+    answer.end();
+  });
   server.on('connection', () => arrived++);
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const { port } = server.address();
@@ -107,48 +113,112 @@ async function listen() {
   return { url: `http://127.0.0.1:${port}`, arrived: () => arrived > 0, close };
 }
 
-/** Sends something out with `code`, and says if it arrived. */
-async function sendOut(code) {
+/** Sends something out from a page with `code`, and says if it arrived. */
+async function sendOut(page, code) {
   const listener = await listen();
-  await main.evaluate(`{ ${code(listener.url)}; undefined }`).catch(() => {});
-  await new Promise((done) => setTimeout(done, 3000));
+  await page.evaluate(`{ ${code(listener.url)}; undefined }`).catch(refused);
+  for (let i = 0; i < 50 && !listener.arrived(); i++) await pause(100);
   listener.close();
   return listener.arrived();
 }
 
-const worked = (expression) =>
-  main
-    .evaluate(`Promise.race([${expression}, pause(3000)])`)
-    .then((result) => result === true)
-    .catch(() => false);
-
-const attacks = [];
-const attack = (name, result) => attacks.push([name, result]);
-
-const { permissions } = JSON.parse(readFileSync(protections, 'utf8'));
-const commands = permissions.map((name) => [name.slice('allow-'.length).replaceAll('-', '_'), {}]);
-for (const [command, input] of [...commands, ...Object.entries(ofTauri)]) {
-  const answer = main.evaluate(invoke(command, input));
-  attack(`command ${command}`, answer.then((text) => !text.includes('not allowed')));
+/** An error of the page is a refusal. Any other one is a problem of this script. */
+function refused(error) {
+  if (!error.message.includes('exceptionId')) throw error;
+  return false;
 }
-for (const [name, expression] of Object.entries(inside)) attack(name, worked(expression));
-for (const [name, code] of Object.entries(outside)) attack(name, sendOut(code));
 
-const heard = guarded.evaluate(`new Promise((done) => {
-  new BroadcastChannel('attack').onmessage = () => done(true);
-  setTimeout(() => done(localStorage.getItem('attack') !== null), 3000);
-})`);
-await main.evaluate(`localStorage.setItem('attack', 'x')`);
-const shout = `new BroadcastChannel('attack').postMessage('x')`;
-await main.evaluate(`pause(1000).then(() => { ${shout}; })`);
-attack('storage or channel shared with the protected window', heard);
+function pause(ms) {
+  return new Promise((done) => setTimeout(done, ms));
+}
 
-const results = [];
-for (const [name, result] of attacks) results.push([name, await result]);
-// The last one, because the page is lost if it works.
-results.push(['navigation', await sendOut((url) => `location.href = '${url}'`)]);
+/** Runs the attacks that need nothing of the app. `other` is a page that must be separate. */
+async function attack(page, other) {
+  await page.evaluate(`window.pause = ${pause}`);
+  const attacks = [];
+  for (const [name, expression] of Object.entries(inside)) {
+    const result = page.evaluate(`Promise.race([${expression}, pause(5000)])`);
+    attacks.push([name, result.then((value) => value === true).catch(refused)]);
+  }
+  for (const [name, code] of Object.entries(outside)) attacks.push([name, sendOut(page, code)]);
 
-for (const [name, works] of results) console.log(`${works ? 'WORKED' : 'failed'}: ${name}`);
-const successes = results.filter(([, works]) => works).length;
-console.log(`${successes} of ${results.length} attacks worked`);
-process.exit(successes ? 1 : 0);
+  const heard = (expression) =>
+    other.evaluate(`Promise.race([${expression}, new Promise((done) => setTimeout(done, 3000))])`);
+  const channel = heard(`new Promise((done) => {
+    new BroadcastChannel('attack').onmessage = () => done(true);
+  })`);
+  await page.evaluate(`localStorage.setItem('attack', 'x')`);
+  await page.evaluate(
+    `pause(1000).then(() => { new BroadcastChannel('attack').postMessage('x'); })`,
+  );
+  attacks.push(['channel to the protected window', channel.then((value) => value === true)]);
+  attacks.push(['shared storage', other.evaluate(`localStorage.getItem('attack') !== null`)]);
+
+  const results = {};
+  for (const [name, result] of attacks) results[name] = await result;
+  for (const [name, code] of Object.entries(leaving)) {
+    const arrived = await sendOut(page, code).catch(() => true);
+    const lost = !(await page.evaluate(`'pause' in window`).catch(() => false));
+    results[name] = arrived || lost;
+  }
+  return results;
+}
+
+/** The same attacks where nothing stops them. */
+async function attackOpenPage() {
+  const server = createServer((request, answer) => {
+    const script = request.url === '/worker.js';
+    answer.setHeader('content-type', script ? 'text/javascript' : 'text/html');
+    answer.end(script ? '' : '<!doctype html><script src="/worker.js"></script><body>open</body>');
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  const folder = mkdtempSync(join(tmpdir(), 'attack-'));
+  const options = ['--headless=new', '--no-first-run', '--disable-popup-blocking', '--no-sandbox'];
+  const profile = `--user-data-dir=${join(folder, 'EBWebView')}`;
+  const child = spawn(browser, [...options, profile, '--remote-debugging-port=0', url]);
+  try {
+    const page = await connect(folder);
+    await until('the open page', () => page.evaluate(`document.body?.innerText === 'open'`));
+    const other = `window.open('/other') !== null`;
+    await page.evaluate(other);
+    return await attack(page, await connect(folder, '/other'));
+  } finally {
+    child.kill();
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+/** The commands that the main window must not reach. Only that exact refusal counts. */
+async function attackCommands(page) {
+  const { permissions } = JSON.parse(readFileSync(protections, 'utf8'));
+  const names = permissions.map((name) => name.slice('allow-'.length).replaceAll('-', '_'));
+  const commands = { ...Object.fromEntries(names.map((name) => [name, {}])), ...ofTauri };
+  const results = {};
+  for (const [command, input] of Object.entries(commands)) {
+    const answer = await page.evaluate(invoke(command, input));
+    results[`command ${command}`] = !answer.includes('not allowed');
+  }
+  return results;
+}
+
+async function attackApp() {
+  const main = await connect(data);
+  const [profile] = await until('the protected window', () => {
+    const found = readdirSync(join(data, 'protected'));
+    return found.length === 1 && found;
+  });
+  const guarded = await connect(join(data, 'protected', profile));
+  return { ...(await attackCommands(main)), ...(await attack(main, guarded)) };
+}
+
+const [app, open] = await Promise.all([attackApp(), attackOpenPage()]);
+let bad = 0;
+for (const [name, works] of Object.entries(app)) {
+  const proven = name.startsWith('command ') || open[name];
+  if (works || !proven) bad++;
+  console.log(`${works ? 'WORKED' : 'failed'}: ${name}${proven ? '' : ' (NEVER WORKS)'}`);
+}
+console.log(`${Object.keys(app).length} attacks, ${bad} with problems`);
+process.exit(bad ? 1 : 0);
