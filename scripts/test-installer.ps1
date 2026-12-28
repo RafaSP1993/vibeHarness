@@ -68,7 +68,10 @@ Assert (-not (Test-Path "$database-wal")) 'the database was closed cleanly'
 $data = Split-Path $database
 # A new start would share the old browser, and its options.
 Assert (Wait-Until 30 { -not (Get-Browsers) }) 'the browser ends too'
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=0'
+# CI runs as administrator, and there WebView2 only takes options from this place.
+$options = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+$null = New-Item $options -Force
+$null = New-ItemProperty $options -Name 'vibeharness.exe' -Value '--remote-debugging-port=0'
 $third = Start-Process $app -PassThru
 node "$PSScriptRoot\inspect-app.mjs" $data
 Assert ($LASTEXITCODE -eq 0) 'each window does only what it can'
@@ -89,7 +92,7 @@ Assert (Wait-Until 15 { -not (Get-ChildItem "$data\protected" -ErrorAction Ignor
 Assert (Wait-Until 15 { $fourth.Refresh(); $fourth.MainWindowTitle -eq 'vibeHarness' }) 'the app opens again'
 $null = $fourth.CloseMainWindow()
 Assert ($fourth.WaitForExit(15000)) 'the app ends'
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $null
+Remove-ItemProperty $options -Name 'vibeharness.exe'
 
 Start-Process "$env:LOCALAPPDATA\vibeHarness\uninstall.exe" '/S' -Wait
 Assert (Wait-Until 30 { -not (Test-Path $app) }) 'the app is uninstalled'
