@@ -1,0 +1,74 @@
+<div class="project">
+  <label class="visually-hidden" for="project">Proyecto</label>
+  <select #choice id="project" class="form-select" (change)="chooseProject(choice.value)">
+    @for (one of workspace.projects(); track one.id) {
+      <option [value]="one.id" [selected]="one.id === workspace.id()">{{ one.name }}</option>
+    }
+  </select>
+  <button
+    type="button"
+    id="project-options"
+    class="btn btn-sm"
+    [attr.aria-label]="'Opciones de ' + workspace.current()?.name"
+    [attr.aria-expanded]="options()"
+    (click)="options.set(!options())"
+  >
+    ⋯
+  </button>
+</div>
+@if (naming(); as what) {
+  <app-name-editor
+    class="d-block mt-2"
+    [value]="what === 'new' ? '' : (workspace.current()?.name ?? '')"
+    [save]="saveName"
+    (closed)="closeNaming()"
+  />
+} @else if (options()) {
+  <div class="actions" role="group" aria-label="Proyecto">
+    <button type="button" class="btn btn-sm btn-link" (click)="askInstructions()">
+      Instrucciones
+    </button>
+    <button type="button" class="btn btn-sm btn-link" (click)="name('rename')">
+      Cambiar nombre
+    </button>
+    <button type="button" class="btn btn-sm btn-link" (click)="name('new')">Nuevo proyecto</button>
+    <button
+      type="button"
+      class="btn btn-sm btn-link text-danger-emphasis"
+      [disabled]="workspace.projects().length < 2"
+      (click)="deleteProject()"
+    >
+      Borrar proyecto
+    </button>
+  </div>
+}
+@if (problem(); as problem) {
+  <app-problem class="d-block mt-2" [problem]="problem" />
+}
+
+<label class="visually-hidden" for="search">Buscar en las conversaciones</label>
+<input
+  #box
+  id="search"
+  type="search"
+  class="form-control my-3"
+  placeholder="Buscar"
+  autocomplete="off"
+  [value]="words()"
+  (input)="look(box.value)"
+/>
+
+<button type="button" class="new btn btn-primary mb-3" (click)="chosen.emit(null)">
+  Nueva conversación
+</button>
+<app-conversation-list
+  class="list"
+  [conversations]="started()"
+  [found]="found()"
+  [selected]="selected()"
+  [more]="workspace.more() !== null"
+  [rename]="rename"
+  (chosen)="chosen.emit($event)"
+  (deleted)="delete($event)"
+  (moreAsked)="showMore()"
+/>

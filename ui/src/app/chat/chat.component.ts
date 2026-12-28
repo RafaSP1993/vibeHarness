@@ -19,10 +19,12 @@ import type { Conversation } from '../generated/Conversation';
 import type { ModelChoice } from '../generated/ModelChoice';
 import type { Section } from '../generated/Section';
 import type { TodaySpending } from '../generated/TodaySpending';
+import { InstructionsComponent } from '../projects/instructions.component';
+import { SidebarComponent } from '../projects/sidebar.component';
+import { Workspace } from '../projects/workspace';
 import { ProblemComponent } from '../shared/problem.component';
 import { StatusComponent } from '../status/status.component';
 import { ComposerComponent } from './composer/composer.component';
-import { ConversationListComponent } from './conversation-list/conversation-list.component';
 import { OpenConversation } from './open-conversation';
 import { TurnComponent } from './turn/turn.component';
 import { endingOf, money, waitingFor } from './words';
@@ -35,12 +37,13 @@ const NEAR = 40;
   selector: 'app-chat',
   imports: [
     ComposerComponent,
-    ConversationListComponent,
+    InstructionsComponent,
     ProblemComponent,
+    SidebarComponent,
     StatusComponent,
     TurnComponent,
   ],
-  providers: [OpenConversation],
+  providers: [OpenConversation, Workspace],
   templateUrl: './chat.component.html',
   styleUrl: './chat.component.scss',
 })
@@ -48,13 +51,16 @@ export class ChatComponent {
   private readonly core = inject(CoreService);
   private readonly injector = inject(Injector);
   protected readonly open = inject(OpenConversation);
+  protected readonly workspace = inject(Workspace);
 
   protected readonly models = signal<ModelChoice[]>([]);
   protected readonly model = signal('');
-  /** Empty until it is read. */
-  protected readonly project = signal('');
-  protected readonly conversations = signal<Conversation[]>([]);
-  protected readonly more = signal<string | null>(null);
+  /** The screen of the instructions is open. */
+  protected readonly instructing = signal(false);
+  /** It can be outside the part of the list that was read. */
+  private readonly opened = signal<Conversation | null>(null);
+  /** The open conversation of each project. */
+  private readonly left = new Map<string, Conversation | null>();
   protected readonly spending = signal<TodaySpending | null>(null);
   private readonly refused = signal<Problem | null>(null);
   private readonly unread = signal<Problem | null>(null);
@@ -62,13 +68,12 @@ export class ChatComponent {
   /** Only the end of a reply is read aloud, not each word. */
   protected readonly announced = signal('');
 
-  /** Without the ones whose first message was refused. */
-  protected readonly started = computed(() =>
-    this.conversations().filter((one) => one.title || one.id === this.open.id()),
-  );
-  protected readonly current = computed(() =>
-    this.conversations().find((one) => one.id === this.open.id()),
-  );
+  protected readonly current = computed(() => {
+    const id = this.open.id();
+    const opened = this.opened();
+    const listed = this.workspace.conversations().find((one) => one.id === id);
+    return listed ?? (opened?.id === id ? opened : null);
+  });
   protected readonly modelName = computed(() => {
     const id = this.current()?.model_id;
     return this.models().find((model) => model.id === id)?.name ?? '';
@@ -91,9 +96,12 @@ export class ChatComponent {
   private atEnd = true;
   private refreshing = false;
   private again = false;
+  /** Some updates were lost, so the whole list has to be read. */
+  private lost = false;
 
   constructor() {
     const stop = inject(UpdatesService).listen((update) => {
+      if (update.type === 'reset') this.lost = true;
       if (['reset', 'changed', 'limit_warning'].includes(update.type)) void this.refresh();
     });
     inject(DestroyRef).onDestroy(stop);
@@ -122,15 +130,39 @@ export class ChatComponent {
     this.atEnd = true;
     this.refused.set(null);
     // If they could not be read at the start.
-    if (!this.models().length || !this.project()) await this.refresh();
-    return this.open.send(text, this.project(), this.model());
+    if (!this.models().length || !this.workspace.id()) await this.refresh();
+    return this.open.send(text, this.workspace.id(), this.model());
   };
 
-  protected choose(id: string | null): void {
-    this.atEnd = true;
-    this.announced.set('');
+  protected choose(one: Conversation | null): void {
+    this.show(one);
     this.composer().focus();
-    void this.open.open(id);
+  }
+
+  /** The focus stays in the list of projects: the arrows of the keyboard change it. */
+  protected async chooseProject(id: string): Promise<void> {
+    this.left.set(this.workspace.id(), this.current());
+    this.workspace.choose(id);
+    this.show(this.left.get(id) ?? null);
+    await this.refresh();
+  }
+
+  protected async projectDeleted(id: string): Promise<void> {
+    this.left.delete(id);
+    await this.refresh();
+    this.show(this.left.get(this.workspace.id()) ?? null);
+  }
+
+  protected conversationDeleted(id: string): void {
+    if (this.open.id() === id) this.show(null);
+  }
+
+  private show(one: Conversation | null): void {
+    this.atEnd = true;
+    this.instructing.set(false);
+    this.announced.set('');
+    this.opened.set(one);
+    void this.open.open(one?.id ?? null);
   }
 
   protected retry(turnId: string): void {
@@ -159,14 +191,6 @@ export class ChatComponent {
     await this.attempt(this.refused, () => this.core.openProtected(section));
   }
 
-  protected async showMore(): Promise<void> {
-    await this.attempt(this.refused, async () => {
-      const page = await this.core.conversations(this.project(), this.more());
-      this.conversations.update((all) => join(all, page.items));
-      this.more.set(page.next_cursor);
-    });
-  }
-
   private toEnd(): void {
     const view = this.view().nativeElement;
     view.scrollTop = view.scrollHeight;
@@ -185,14 +209,9 @@ export class ChatComponent {
       this.again = false;
       await this.attempt(this.unread, async () => {
         if (!this.models().length) await this.loadModels();
-        if (!this.project()) this.project.set((await this.core.projects())[0].id);
-        const [page, spending] = await Promise.all([
-          this.core.conversations(this.project()),
-          this.core.spendingToday(),
-        ]);
-        const known = this.conversations();
-        this.conversations.set(join(page.items, known));
-        if (known.length <= page.items.length) this.more.set(page.next_cursor);
+        const all = this.lost;
+        const [spending] = await Promise.all([this.core.spendingToday(), this.workspace.read(all)]);
+        if (all) this.lost = false;
         this.spending.set(spending);
       });
     }
@@ -216,9 +235,4 @@ export class ChatComponent {
       problem.set(explain(error));
     }
   }
-}
-
-function join(first: Conversation[], second: Conversation[]): Conversation[] {
-  const ids = new Set(first.map((one) => one.id));
-  return [...first, ...second.filter((one) => !ids.has(one.id))];
 }

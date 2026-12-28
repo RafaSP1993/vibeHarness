@@ -180,6 +180,15 @@ describe('ChatComponent', () => {
     core.conversations.mockResolvedValueOnce({ items: [old], next_cursor: null });
     await click('Ver más');
     expect(core.conversations.mock.lastCall).toEqual(['home', 'c']);
+    core.conversations.mockImplementation((_, cursor) =>
+      Promise.resolve(
+        cursor
+          ? { items: [old], next_cursor: null }
+          : { items: [core.conversation], next_cursor: 'c' },
+      ),
+    );
+    core.update({ type: 'changed', instance_id: 'chat', running: false });
+    await stable();
     core.update({ type: 'reset' });
     await stable();
     const titles = [...page.querySelectorAll('.title')].map((title) => title.textContent);

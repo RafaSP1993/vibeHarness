@@ -41,3 +41,17 @@ export function toTurns(messages: Message[], refusal: TurnRefusal | null): Turn[
   }
   return turns;
 }
+
+/** The turns that used other instructions than the one before. */
+export function withNewInstructions(turns: Turn[]): Set<string> {
+  const changed = new Set<string>();
+  let before: number | undefined;
+  for (const turn of turns) {
+    const call = turn.reply?.call;
+    if (!call) continue;
+    const now = call.instructions ?? 0;
+    if (before !== undefined && now !== before) changed.add(turn.id);
+    before = now;
+  }
+  return changed;
+}
