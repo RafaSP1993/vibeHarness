@@ -25,13 +25,19 @@ const MAX_CALLS: u32 = 10_000;
 pub(crate) struct Keys(Box<dyn KeyStore>);
 
 impl Keys {
-    #[cfg(all(windows, not(any(test, feature = "demo"))))]
+    /// The demo has its own keys, apart from the real ones.
+    #[cfg(all(windows, not(test)))]
     pub(crate) fn new() -> Self {
-        Self(Box::new(security::WindowsKeys))
+        let app = if cfg!(feature = "demo") {
+            "vibeHarness-demo"
+        } else {
+            "vibeHarness"
+        };
+        Self(Box::new(security::WindowsKeys::new(app)))
     }
 
-    /// For tests, development and the demo: the keys last as long as the app.
-    #[cfg(any(not(windows), test, feature = "demo"))]
+    /// For tests and development outside Windows: the keys last as long as the app.
+    #[cfg(any(not(windows), test))]
     pub(crate) fn new() -> Self {
         Self(Box::new(security::MemoryKeys::default()))
     }
