@@ -231,6 +231,27 @@ if ($Demo) {
     Post (& $question) 0x10
     Assert (Wait-Until 15 { (& $question) -eq [IntPtr]::Zero }) 'the question is closed'
     Use-Chat 'after the no'
+    function Use-Daily($step) {
+        node "$PSScriptRoot\daily-app.mjs" $step $browser $data $shown
+        Assert ($LASTEXITCODE -eq 0) "the daily use: $step"
+    }
+    foreach ($step in 'projects', 'messages that wait') { Use-Daily $step }
+    Stop-Process $chat -Force
+    Assert (Wait-Until 30 { -not (Get-Browsers) }) 'the browser ends with a killed app'
+    $chat = Start-Process $app -PassThru
+    foreach ($step in 'held messages', 'copy') { Use-Daily $step }
+    Close-Protected
+    Use-Daily 'asking to restore'
+    $question = { Find-Window 'vibeHarness: restaurar una copia' }
+    Assert (Wait-Until 15 { (& $question) -ne [IntPtr]::Zero }) 'the core asks before it restores'
+    Start-Sleep 2
+    Post (& $question) 0x466 1001
+    Assert ($chat.WaitForExit(30000)) 'the app ends to restore'
+    Assert (Wait-Until 30 { Get-Process vibeharness -ErrorAction Ignore }) 'the app starts again by itself'
+    $chat = Get-Process vibeharness
+    # Without it, the exit code cannot be read later.
+    $null = $chat.Handle
+    Use-Daily 'what there was'
     Quit-App $chat 'the app ends after the conversations'
 }
 Remove-ItemProperty $options -Name 'vibeharness.exe'

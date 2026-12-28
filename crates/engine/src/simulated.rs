@@ -17,8 +17,8 @@ pub enum Step {
     Fail(CallError),
 }
 
-/// What it answers to a message.
-type Answers = fn(&str) -> Vec<Step>;
+/// What it answers to a call.
+type Answers = fn(&CallInput) -> Vec<Step>;
 
 /// Plays each script once. Without any left, it answers in the same way to every message.
 pub struct Simulated {
@@ -38,8 +38,8 @@ impl Simulated {
     pub fn new(scripts: impl IntoIterator<Item = Vec<Step>>) -> Self {
         Self {
             scripts: Mutex::new(scripts.into_iter().collect()),
-            answers: |question| {
-                let text = format!("Respuesta de prueba a: {question}");
+            answers: |input| {
+                let text = format!("Respuesta de prueba a: {}", question(input));
                 reply(&text, Duration::from_millis(60))
             },
             received: Mutex::default(),
@@ -75,7 +75,7 @@ impl Provider for Simulated {
 
     fn call(&self, input: CallInput) -> Answer<'_, Box<dyn Stream>> {
         let script = lock(&self.scripts).pop_front();
-        let script = script.unwrap_or_else(|| (self.answers)(question(&input)));
+        let script = script.unwrap_or_else(|| (self.answers)(&input));
         lock(&self.received).push(input);
         Box::pin(async move {
             let mut steps = VecDeque::from(script);
@@ -171,7 +171,8 @@ pub fn end(reason: StopReason) -> [Step; 2] {
     ]
 }
 
-fn question(input: &CallInput) -> &str {
+/// The last message of the user.
+pub fn question(input: &CallInput) -> &str {
     let question = input.history.iter().rev().find_map(|sent| match sent {
         Sent::User(text) => Some(text.as_str()),
         _ => None,

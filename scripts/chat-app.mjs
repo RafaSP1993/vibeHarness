@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 
-import { connect, invoke, openKeys, until } from "./webview.mjs";
+import { caller, connect, invoke, newId, openKeys, until } from "./webview.mjs";
 
 const [step, browser, data, file] = process.argv.slice(2);
 /** The text of the last second can be lost: 60 ms for each word. */
@@ -16,10 +16,7 @@ await until("the start screen", () =>
   page.evaluate(`document.body.innerText.includes('Todo funciona')`),
 );
 
-const call = (command, input = {}) =>
-  page.evaluate(
-    `__TAURI_INTERNALS__.invoke('${command}', ${JSON.stringify(input)})`,
-  );
+const call = caller(page);
 const click = (selector, text) =>
   until(`the button "${text}"`, () =>
     page.evaluate(`(() => {
@@ -45,11 +42,6 @@ const [{ id: projectId }] = await call("projects_list");
 const newest = async () =>
   (await call("instances_list", { projectId })).items[0].id;
 const messages = (instanceId) => call("messages_list", { instanceId });
-const newId = () => {
-  const time = Date.now().toString(16).padStart(12, "0");
-  const random = crypto.randomUUID();
-  return `${time.slice(0, 8)}-${time.slice(8)}-7${random.slice(15)}`;
-};
 
 async function write(text) {
   await click("button", "Nueva conversación");

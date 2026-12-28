@@ -76,3 +76,16 @@ export async function openKeys(main, data) {
 export const invoke = (command, input = {}) =>
   `__TAURI_INTERNALS__.invoke('${command}', ${JSON.stringify(input)})
     .then(() => 'ok', (error) => 'refused: ' + JSON.stringify(error))`;
+
+/** Calls a command as the page would, and returns its answer. */
+export const caller =
+  (page) =>
+  (command, input = {}) =>
+    page.evaluate(`__TAURI_INTERNALS__.invoke('${command}', ${JSON.stringify(input)})`);
+
+/** In order of time, as the core wants them. */
+export const newId = () => {
+  const time = Date.now().toString(16).padStart(12, '0');
+  const random = crypto.randomUUID();
+  return `${time.slice(0, 8)}-${time.slice(8)}-7${random.slice(15)}`;
+};
