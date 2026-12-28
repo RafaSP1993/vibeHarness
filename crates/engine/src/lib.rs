@@ -163,6 +163,11 @@ impl Engine {
         self.state().running.contains_key(&instance_id)
     }
 
+    /// A reply is being written in some conversation.
+    pub fn is_busy(&self) -> bool {
+        *self.count.borrow() > 0
+    }
+
     /// The last turn of the conversation, if something refused its call. A restart forgets it.
     pub fn refusal(&self, instance_id: Id) -> Option<(Id, Refusal)> {
         self.state().refusals.get(&instance_id).copied()

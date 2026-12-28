@@ -111,6 +111,7 @@ export class ChatComponent {
 
   constructor() {
     const stop = inject(UpdatesService).listen((update) => {
+      if (update.type === 'open') void this.bring(update.conversation);
       if (update.type === 'reset') this.lost = true;
       if (['reset', 'changed', 'limit_warning'].includes(update.type)) void this.refresh();
     });
@@ -160,6 +161,17 @@ export class ChatComponent {
     this.left.set(this.workspace.id(), this.current());
     this.workspace.choose(id);
     this.show(this.left.get(id) ?? null);
+    await this.refresh();
+  }
+
+  /** From its notification. It can be of another project. */
+  private async bring(one: Conversation): Promise<void> {
+    if (one.project_id !== this.workspace.id()) {
+      this.left.set(this.workspace.id(), this.current());
+      this.workspace.choose(one.project_id);
+    }
+    if (one.id === this.open.id()) this.instructing.set(false);
+    else this.show(one);
     await this.refresh();
   }
 

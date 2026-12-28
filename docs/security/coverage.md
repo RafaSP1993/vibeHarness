@@ -25,6 +25,7 @@ One row for each threat of the [threat model](../architecture/threat-model.md). 
 | I5 | `domains_are_saved_for_each_project` | Conversations and search: 3 |
 | I6 | | Providers allowed in each project: 4 |
 | I7 | | Context: 5 |
+| I8 | `the_texts_are_always_the_same` | |
 | D1 | `a_loop_is_stopped`, `a_turn_cannot_pass_its_cost`, `a_limit_without_a_value_does_not_disappear`, `calls_at_the_same_time_cannot_pass_the_limit`, `a_reservation_survives_a_crash` | Limits of the factory: 9 |
 | D2 | `a_large_answer_is_cut`, `shows text as it is beyond the limits` | Files: 6 |
 | D3 | `a_silent_answer_ends`, `a_slow_answer_ends` | Other providers: 4 |
