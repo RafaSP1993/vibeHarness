@@ -7,9 +7,19 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::audit::{self, Actor, Entry};
 use crate::budgets::{self, read_cost};
-use crate::conversations::{NewMessage, read_id, save_parts};
+use crate::conversations::{MessageRow, read_id, save_parts};
 use crate::names::Name;
 use crate::{BudgetError, Millis, Status, Store, StoreError};
+
+/// With what a call is made. A count of tokens is only valid for the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Setup {
+    pub model_id: Id,
+    /// Of the harness.
+    pub prompt_version: u32,
+    /// Of the user. `None` without any.
+    pub instruction_version: Option<u32>,
+}
 
 /// A call that runs. It ends once, with `finish_call`.
 #[derive(Clone, Debug)]
@@ -57,10 +67,10 @@ impl Store {
         &self,
         turn_id: Id,
         highest: Micros,
-        prompt_version: u32,
+        setup: Setup,
         now: Millis,
     ) -> Result<Call, BudgetError> {
-        self.write(move |connection| start(connection, turn_id, highest, prompt_version, now))
+        self.write(move |connection| start(connection, turn_id, highest, setup, now))
             .await?
     }
 
@@ -103,26 +113,29 @@ fn start(
     connection: &Connection,
     turn_id: Id,
     highest: Micros,
-    prompt_version: u32,
+    setup: Setup,
     now: Millis,
 ) -> Result<Result<Call, BudgetError>, StoreError> {
-    let sql = "SELECT instance_id, models.id, models.name, model_prices.id, input, cached, output
+    let sql = "SELECT instance_id, models.name, model_prices.id, input, cached, output
                FROM turns
-               JOIN instances ON instances.id = instance_id
-               JOIN models ON models.id = instances.model_id
+               JOIN models ON models.id = ?3
                JOIN model_prices ON model_prices.model_id = models.id
                WHERE turns.id = ?1 AND status = 'running' AND valid_from <= ?2
                ORDER BY valid_from DESC LIMIT 1";
     let mut statement = connection.prepare_cached(sql)?;
-    let mut rows = statement.query(params![turn_id.to_string(), now])?;
+    let mut rows = statement.query(params![
+        turn_id.to_string(),
+        now,
+        setup.model_id.to_string()
+    ])?;
     let row = rows.next()?.ok_or(StoreError::Invalid)?;
     let instance_id = read_id(row, 0)?;
-    let (model_id, price_id) = (read_id(row, 1)?, read_id(row, 3)?);
-    let model: String = row.get(2)?;
+    let model: String = row.get(1)?;
+    let price_id = read_id(row, 2)?;
     let prices = Prices {
-        input: read_cost(row, 4)?,
-        cached: read_cost(row, 5)?,
-        output: read_cost(row, 6)?,
+        input: read_cost(row, 3)?,
+        cached: read_cost(row, 4)?,
+        output: read_cost(row, 5)?,
     };
     let reservation = match budgets::reserve(connection, turn_id, highest, now)? {
         Ok(reservation) => reservation,
@@ -137,21 +150,23 @@ fn start(
     };
     connection.execute(
         "INSERT INTO model_calls (id, turn_id, seq, model_id, price_id, spending_id,
-                                  prompt_version, status, cost, cost_is_maximum, started_at)
-         SELECT ?1, ?2, ifnull(max(seq), 0) + 1, ?3, ?4, ?5, ?6, 'running', ?7, 1, ?8
+                                  prompt_version, status, cost, cost_is_maximum, started_at,
+                                  instruction_version)
+         SELECT ?1, ?2, ifnull(max(seq), 0) + 1, ?3, ?4, ?5, ?6, 'running', ?7, 1, ?8, ?9
          FROM model_calls WHERE turn_id = ?2",
         params![
             call.id.to_string(),
             turn_id.to_string(),
-            model_id.to_string(),
+            setup.model_id.to_string(),
             price_id.to_string(),
             call.spending_id.to_string(),
-            prompt_version,
+            setup.prompt_version,
             highest.get(),
             now,
+            setup.instruction_version,
         ],
     )?;
-    let reply = NewMessage {
+    let reply = MessageRow {
         id: call.message_id,
         instance_id,
         turn_id,

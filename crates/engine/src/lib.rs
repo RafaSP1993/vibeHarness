@@ -13,9 +13,13 @@ use std::time::Duration;
 
 use domain::{Id, Micros};
 use providers::Provider;
-use store::{ConversationError, PastTurn, Scope, Started, Status, Store, StoreError};
+pub use store::NewMessage;
+use store::{
+    ConversationError, PastTurn, ProjectError, Scope, Setup, Started, Status, Store, StoreError,
+};
 use tokio::sync::watch;
 
+use history::{Context, POLICY_VERSION};
 pub use updates::{Fragment, Refusal, Snapshot, Subscription, SubscriptionId, Update, Updates};
 
 /// The most tokens of a reply, with its reasoning.
@@ -24,12 +28,6 @@ const MAX_OUTPUT: u32 = 16_384;
 const SLOW_RETRY: Duration = Duration::from_secs(5);
 /// The most bytes of a message.
 pub const MAX_MESSAGE: usize = 400_000;
-
-pub struct NewMessage {
-    pub id: Id,
-    pub instance_id: Id,
-    pub text: String,
-}
 
 #[derive(Debug, thiserror::Error)]
 pub enum SendError {
@@ -97,16 +95,17 @@ impl Engine {
             engine.check_open()?;
             // The same message again was already accepted.
             if !engine.store.is_message(message.id).await? {
-                let size = history::size(message.text.len());
-                let turns = engine.store.history(message.instance_id).await?;
-                engine.check_size(message.instance_id, &turns, size).await?;
+                let question = engine.store.question(&message).await?;
+                let mut turns = engine.store.history(message.instance_id).await?;
+                turns.push(PastTurn {
+                    question,
+                    reply: None,
+                });
+                let context = engine.context(message.instance_id, message.model_id);
+                context.await?.check_size(&turns)?;
             }
-            let NewMessage {
-                id,
-                instance_id,
-                text,
-            } = message;
-            let started = engine.store.start_turn(id, instance_id, text).await?;
+            let instance_id = message.instance_id;
+            let started = engine.store.start_turn(message).await?;
             if let Started::New { turn_id } = started {
                 engine.start(turn_id, instance_id).await;
             }
@@ -123,7 +122,7 @@ impl Engine {
             let instance_id = engine.store.retry_turn(turn_id).await?;
             let checked = async {
                 let turns = history::to_answer(engine.store.history(instance_id).await?);
-                engine.check_size(instance_id, &turns, 0).await
+                engine.context(instance_id, None).await?.check_size(&turns)
             };
             if let Err(error) = checked.await {
                 let save = || engine.store.finish_turn(turn_id, Status::Failed);
@@ -189,25 +188,35 @@ impl Engine {
         }
     }
 
-    /// Refuses what the model cannot hold, before saving or spending.
-    async fn check_size(
+    /// What the next call uses. `model_id` is the new one, if it changes.
+    async fn context(
         &self,
         instance_id: Id,
-        turns: &[PastTurn],
-        more: u64,
-    ) -> Result<(), SendError> {
+        model_id: Option<Id>,
+    ) -> Result<Context, ConversationError> {
         let instance = self.store.instance(instance_id).await?;
         let instance = instance.ok_or(ConversationError::NotFound)?;
-        let model = self.store.model(instance.model_id).await?;
-        let model = model.ok_or(ConversationError::NotFound)?;
-        let tokens = history::build(turns, self.provider.format()).tokens;
-        let all = tokens
-            .saturating_add(more)
-            .saturating_add(MAX_OUTPUT.into());
-        if all > model.context_window {
-            return Err(SendError::ContextTooLarge);
-        }
-        Ok(())
+        let model = self
+            .store
+            .model(model_id.unwrap_or(instance.model_id))
+            .await?;
+        let model = model.ok_or(ConversationError::UnknownModel)?;
+        let instructions = self.store.instructions(instance.project_id).await;
+        let instructions = instructions.map_err(|error| match error {
+            ProjectError::Store(error) => error.into(),
+            _ => ConversationError::NotFound,
+        })?;
+        Ok(Context {
+            format: self.provider.format(),
+            setup: Setup {
+                model_id: model.id,
+                prompt_version: POLICY_VERSION,
+                instruction_version: (instructions.version > 0).then_some(instructions.version),
+            },
+            model,
+            instructions: Some(instructions.body).filter(|text| !text.trim().is_empty()),
+            labels: instance.labels,
+        })
     }
 
     /// Runs a turn that is already open.

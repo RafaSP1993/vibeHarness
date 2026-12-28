@@ -57,7 +57,7 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Edits | Send the version being edited. If it is old, error `version_conflict` with the current one |
 | Limits | Maximum size per argument and per file |
 
-**Main error codes:** `validation_failed`, `not_found`, `version_conflict`, `not_allowed`, `model_does_not_accept_file`, `provider_not_allowed`, `provider_key_missing`, `context_too_large`, `message_too_large`, `turn_running`, `turn_not_retryable`, `app_closing`, `budget_exceeded`, `approval_expired`, `approval_not_found`, `approval_not_pending`, `approval_changed`, `domain_not_applicable`, `key_store_unavailable`, `link_not_opened`, `question_busy`, `backup_folder_missing`, `backup_folder_not_writable`, `backup_not_found`, `backup_needs_recovery`, `backup_bad_recovery`, `backup_too_new`, `backup_damaged`, `backup_failed`, `backup_before_update_failed`, `restore_not_finished`, `queue_full`.
+**Main error codes:** `validation_failed`, `not_found`, `version_conflict`, `not_allowed`, `model_does_not_accept_file`, `model_not_available`, `provider_not_allowed`, `provider_key_missing`, `context_too_large`, `message_too_large`, `turn_running`, `turn_not_retryable`, `app_closing`, `budget_exceeded`, `approval_expired`, `approval_not_found`, `approval_not_pending`, `approval_changed`, `domain_not_applicable`, `key_store_unavailable`, `link_not_opened`, `question_busy`, `backup_folder_missing`, `backup_folder_not_writable`, `backup_not_found`, `backup_needs_recovery`, `backup_bad_recovery`, `backup_too_new`, `backup_damaged`, `backup_failed`, `backup_before_update_failed`, `restore_not_finished`, `queue_full`.
 
 ## 4. Commands
 

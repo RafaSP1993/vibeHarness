@@ -16,6 +16,6 @@ pub use hash::hash_fields;
 pub use host::{Host, InvalidHost};
 pub use id::{Id, InvalidId};
 pub use labels::Labels;
-pub use message::{Authority, Forged, Origin, Part, PartBody, PartKind, Role};
+pub use message::{Authority, Forged, Origin, Part, PartBody, PartKind, QuoteRange, Role};
 pub use micros::{Micros, NegativeAmount};
 pub use permissions::{Decision, Mode, Reason, Rules, decide};

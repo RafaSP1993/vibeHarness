@@ -23,10 +23,10 @@ use rusqlite::Connection;
 pub use approvals::{Approval, ApprovalError, Choice};
 pub use audit::now;
 pub use budgets::{BudgetError, DaySpending, Limits, Reservation, Scope};
-pub use calls::{Call, CallEnd};
+pub use calls::{Call, CallEnd, Setup};
 pub use conversations::{
-    ConversationError, Instance, Model, Page, PastReply, PastTurn, Started, Status, StoredCall,
-    StoredMessage,
+    ConversationError, Instance, Model, NewMessage, Page, PastReply, PastTurn, Started, Status,
+    StoredCall, StoredMessage,
 };
 pub use error::StoreError;
 pub use projects::{Instructions, Project, ProjectError};

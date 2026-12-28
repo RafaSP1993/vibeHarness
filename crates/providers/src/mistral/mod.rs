@@ -150,6 +150,7 @@ mod tests {
             instance_id: Id::new(),
             model: "mistral-small-2603".into(),
             policy: "Be brief.".into(),
+            instructions: None,
             history: vec![Sent::User("Hola".into())],
             max_output: 1_000,
         }

@@ -15,8 +15,24 @@ pub struct CallInput {
     pub model: String,
     /// The instructions of the harness.
     pub policy: String,
+    /// The ones of the user for the project.
+    pub instructions: Option<String>,
     pub history: Vec<Sent>,
     pub max_output: u32,
+}
+
+impl CallInput {
+    /// The message of the system.
+    pub fn system(&self) -> String {
+        system(&self.policy, self.instructions.as_deref())
+    }
+}
+
+pub fn system(policy: &str, instructions: Option<&str>) -> String {
+    match instructions {
+        Some(text) => format!("{policy}\n\n# Instructions of the user\n\n{text}"),
+        None => policy.into(),
+    }
 }
 
 /// A message that goes to the model.

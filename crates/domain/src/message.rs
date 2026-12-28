@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::Labels;
+use crate::{Id, Labels};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -41,12 +41,28 @@ pub enum PartKind {
     },
 }
 
+/// A piece of the visible text of a message, in characters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QuoteRange {
+    pub message_id: Id,
+    pub start: u32,
+    pub end: u32,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum PartBody {
     Text(String),
     Reasoning(String),
     Refusal(String),
-    Unknown { provider: String, kind: String },
+    Unknown {
+        provider: String,
+        kind: String,
+    },
+    /// The core copied the text from its source.
+    Quote {
+        text: String,
+        source: QuoteRange,
+    },
 }
 
 impl PartBody {
@@ -59,11 +75,11 @@ impl PartBody {
         }
     }
 
-    /// An unknown part has no text.
+    /// An unknown part has no text, and a quote is never written little by little.
     pub fn push_str(&mut self, more: &str) {
         match self {
             Self::Text(text) | Self::Reasoning(text) | Self::Refusal(text) => text.push_str(more),
-            Self::Unknown { .. } => {}
+            Self::Unknown { .. } | Self::Quote { .. } => {}
         }
     }
 }
@@ -76,6 +92,7 @@ impl fmt::Debug for PartBody {
             Self::Reasoning(text) => ("Reasoning", text.len()),
             Self::Refusal(text) => ("Refusal", text.len()),
             Self::Unknown { .. } => ("Unknown", 0),
+            Self::Quote { text, .. } => ("Quote", text.len()),
         };
         write!(formatter, "{name}({length} bytes)")
     }
@@ -91,7 +108,7 @@ pub struct Part {
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("only the user and the harness give instructions")]
+#[error("only the user and the harness give instructions, and never in a quote")]
 pub struct Forged;
 
 impl Part {
@@ -113,6 +130,16 @@ impl Part {
         }
     }
 
+    /// `origin` and `labels` are the ones of the source. It is data, also if the user wrote it.
+    pub fn quote(text: String, source: QuoteRange, origin: Origin, labels: Labels) -> Self {
+        Self {
+            body: PartBody::Quote { text, source },
+            origin,
+            authority: Authority::Data,
+            labels,
+        }
+    }
+
     /// Reads a saved part. It refuses an instruction of anyone who cannot give them.
     pub fn restore(
         body: PartBody,
@@ -120,7 +147,8 @@ impl Part {
         authority: Authority,
         labels: Labels,
     ) -> Result<Self, Forged> {
-        let commands = matches!(origin, Origin::User | Origin::Harness);
+        let commands = matches!(origin, Origin::User | Origin::Harness)
+            && !matches!(body, PartBody::Quote { .. });
         if authority == Authority::Instruction && !commands {
             return Err(Forged);
         }
@@ -199,6 +227,21 @@ mod tests {
             let allowed = matches!(origin, Origin::User | Origin::Harness);
             assert_eq!(part.is_ok(), allowed, "{origin:?}");
         }
+    }
+
+    #[test]
+    fn a_quote_is_never_an_instruction() {
+        let source = QuoteRange {
+            message_id: Id::new(),
+            start: 0,
+            end: 6,
+        };
+        let part = Part::quote("SECRET".into(), source, Origin::User, Labels::default());
+        assert_eq!(part.authority(), Authority::Data);
+        assert!(!format!("{part:?}").contains("SECRET"));
+        let body = part.body().clone();
+        let forged = Part::restore(body, Origin::User, Authority::Instruction, part.labels());
+        assert_eq!(forged, Err(Forged));
     }
 
     #[test]

@@ -232,11 +232,7 @@ async fn a_panic_leaves_no_reply_behind() {
     let app = App::new([]).await;
     let engine = Engine::new(app.store.clone(), Arc::new(Broken), Updates::default());
     let mut window = engine.updates().subscribe();
-    let message = NewMessage {
-        id: Id::new(),
-        instance_id: app.chat.id,
-        text: "Hola".into(),
-    };
+    let message = NewMessage::new(Id::new(), app.chat.id, "Hola".into());
     let turn_id = turn_of(engine.send(message).await);
     until_the_end(&mut window, turn_id).await;
     assert!(engine.updates().running(app.chat.id).is_none());

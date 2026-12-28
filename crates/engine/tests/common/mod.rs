@@ -40,11 +40,7 @@ impl App {
     }
 
     pub async fn try_send(&self, text: &str) -> Result<Started, SendError> {
-        let message = NewMessage {
-            id: Id::new(),
-            instance_id: self.chat.id,
-            text: text.into(),
-        };
+        let message = NewMessage::new(Id::new(), self.chat.id, text.into());
         self.engine.send(message).await
     }
 
@@ -76,8 +72,12 @@ impl App {
     }
 
     pub async fn wait_for_text(&self, text: &str) {
+        self.wait_for(1, text).await;
+    }
+
+    pub async fn wait_for(&self, position: usize, text: &str) {
         let wait = async {
-            while self.messages().await.get(1).map(shown).as_deref() != Some(text) {
+            while self.messages().await.get(position).map(shown).as_deref() != Some(text) {
                 pause().await;
             }
         };

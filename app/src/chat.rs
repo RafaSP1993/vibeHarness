@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use domain::{ErrorKind, Id, Origin, Part, PartBody, PartKind, Usage};
+use domain::{ErrorKind, Id, PartBody, PartKind, Role, Usage};
 use engine::{
     Engine, MAX_MESSAGE, NewMessage, Refusal, SendError, Subscription, SubscriptionId, Update,
     Updates,
@@ -182,6 +182,7 @@ pub(crate) enum PartType {
     Reasoning,
     Refusal,
     Unknown,
+    Quote,
 }
 
 #[derive(Clone, Copy, Serialize, TS)]
@@ -398,11 +399,8 @@ pub(crate) async fn messages_send(
     if text.len() > MAX_MESSAGE {
         return Err(AppError::refused("message_too_large", &MAX_MESSAGE));
     }
-    let message = NewMessage {
-        id: parse(&id, "id")?,
-        instance_id: parse(&instance_id, "instance_id")?,
-        text,
-    };
+    let (id, instance_id) = (parse(&id, "id")?, parse(&instance_id, "instance_id")?);
+    let message = NewMessage::new(id, instance_id, text);
     let started = chat.engine(&database)?.send(message).await;
     match started.map_err(|error| not_sent(&database, error))? {
         Started::New { turn_id } | Started::Repeated { turn_id } => Ok(turn_id.to_string()),
@@ -580,12 +578,10 @@ impl Chat {
 
 impl Message {
     fn new(message: StoredMessage) -> Self {
-        let origin = message.parts.first().map(Part::origin);
-        let author = match (origin, &message.call) {
-            (Some(Origin::User), _) => Author::User,
-            // A reply without anything yet.
-            (Some(Origin::Model), _) | (None, Some(_)) => Author::Model,
-            _ => Author::Other,
+        let author = match message.role {
+            Role::User => Author::User,
+            Role::Assistant => Author::Model,
+            Role::Tool | Role::Harness => Author::Other,
         };
         let call = message.call.map(|call| CallInfo {
             model: call.model,
@@ -619,6 +615,7 @@ impl MessagePart {
             PartBody::Reasoning(text) => (PartType::Reasoning, text.as_str()),
             PartBody::Refusal(text) => (PartType::Refusal, text.as_str()),
             PartBody::Unknown { .. } => (PartType::Unknown, ""),
+            PartBody::Quote { text, .. } => (PartType::Quote, text.as_str()),
         };
         let text = text.into();
         Self { kind, text }
@@ -725,6 +722,8 @@ fn refusal(database: &Database, error: ConversationError) -> AppError {
         ConversationError::NotFound => "not_found",
         ConversationError::NotTheLast | ConversationError::NothingToRetry => "turn_not_retryable",
         ConversationError::VersionConflict => "version_conflict",
+        ConversationError::BadQuote => return AppError::invalid("quotes"),
+        ConversationError::UnknownModel => "model_not_available",
         ConversationError::BadTitle => return AppError::invalid("title"),
         ConversationError::Changed => return AppError::invalid("id"),
         ConversationError::Store(error) => return database.failed(error),
@@ -1029,7 +1028,7 @@ mod tests {
             let store = database.store().unwrap();
             // As if the app had been killed.
             let id = chat.parse().unwrap();
-            block_on(store.start_turn(Id::new(), id, "Hola".into())).unwrap();
+            block_on(store.start_turn(NewMessage::new(Id::new(), id, "Hola".into()))).unwrap();
             block_on(store.close());
             chat
         };

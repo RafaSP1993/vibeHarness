@@ -7,8 +7,8 @@ use domain::{
 };
 use rusqlite::Connection;
 use store::{
-    BudgetError, Call, CallEnd, ConversationError, Instance, Limits, Scope, Started, Status, Store,
-    StoredMessage,
+    BudgetError, Call, CallEnd, ConversationError, Instance, Limits, NewMessage, Scope, Setup,
+    Started, Status, Store, StoredMessage,
 };
 use tempfile::{TempDir, tempdir};
 
@@ -37,15 +37,26 @@ async fn chat(store: &Store) -> Instance {
 }
 
 async fn send(store: &Store, instance: &Instance, text: &str) -> Id {
-    match store.start_turn(Id::new(), instance.id, text.into()).await {
+    match store
+        .start_turn(NewMessage::new(Id::new(), instance.id, text.into()))
+        .await
+    {
         Ok(Started::New { turn_id }) => turn_id,
         other => panic!("{other:?}"),
     }
 }
 
+fn setup() -> Setup {
+    Setup {
+        model_id: "01980000-0000-7000-8000-000000000201".parse().unwrap(),
+        prompt_version: 1,
+        instruction_version: None,
+    }
+}
+
 async fn start_call(store: &Store, turn_id: Id) -> Call {
     store
-        .start_call(turn_id, micros(9_000), 1, NOW)
+        .start_call(turn_id, micros(9_000), setup(), NOW)
         .await
         .unwrap()
 }
@@ -126,7 +137,7 @@ async fn sending_twice_makes_one_turn() {
     let (_dir, store) = new_store();
     let instance = chat(&store).await;
     let id = Id::new();
-    let send = || store.start_turn(id, instance.id, "Hola".into());
+    let send = || store.start_turn(NewMessage::new(id, instance.id, "Hola".into()));
     let (first, second) = tokio::join!(send(), send());
     let (Started::New { turn_id }, Started::Repeated { turn_id: again }) =
         (first.unwrap(), second.unwrap())
@@ -149,9 +160,14 @@ async fn an_id_is_not_reused_for_another_text() {
     let (_dir, store) = new_store();
     let (one, two) = (chat(&store).await, chat(&store).await);
     let id = Id::new();
-    store.start_turn(id, one.id, "Hola".into()).await.unwrap();
+    store
+        .start_turn(NewMessage::new(id, one.id, "Hola".into()))
+        .await
+        .unwrap();
     for (instance, text) in [(&one, "Adiós"), (&two, "Hola")] {
-        let result = store.start_turn(id, instance.id, text.into()).await;
+        let result = store
+            .start_turn(NewMessage::new(id, instance.id, text.into()))
+            .await;
         assert!(matches!(result, Err(ConversationError::Changed)));
     }
     assert_eq!(count(&store, "turns").await, 1);
@@ -171,7 +187,9 @@ async fn a_conversation_is_created_once() {
         let result = store.create_instance(Id::new(), project, model).await;
         assert!(matches!(result, Err(ConversationError::NotFound)));
     }
-    let lost = store.start_turn(Id::new(), Id::new(), "x".into()).await;
+    let lost = store
+        .start_turn(NewMessage::new(Id::new(), Id::new(), "x".into()))
+        .await;
     assert!(matches!(lost, Err(ConversationError::NotFound)));
 }
 
@@ -180,7 +198,9 @@ async fn one_turn_runs_at_a_time() {
     let (_dir, store) = new_store();
     let instance = chat(&store).await;
     let turn = send(&store, &instance, "one").await;
-    let second = store.start_turn(Id::new(), instance.id, "two".into()).await;
+    let second = store
+        .start_turn(NewMessage::new(Id::new(), instance.id, "two".into()))
+        .await;
     assert!(matches!(second, Err(ConversationError::Running)));
     // Another conversation does not wait.
     send(&store, &chat(&store).await, "other").await;
@@ -405,7 +425,7 @@ async fn a_refused_reservation_leaves_no_call() {
         ..store.limits().await.unwrap()
     };
     store.save_limits(limits).await.unwrap();
-    let result = store.start_call(turn, micros(9_000), 1, NOW).await;
+    let result = store.start_call(turn, micros(9_000), setup(), NOW).await;
     assert!(matches!(
         result,
         Err(BudgetError::Exceeded {
@@ -425,7 +445,12 @@ async fn a_call_needs_a_running_turn() {
     let turn = send(&store, &instance, "Hola").await;
     store.finish_turn(turn, Status::Stopped).await.unwrap();
     for turn in [turn, Id::new()] {
-        assert!(store.start_call(turn, micros(1), 1, NOW).await.is_err());
+        assert!(
+            store
+                .start_call(turn, micros(1), setup(), NOW)
+                .await
+                .is_err()
+        );
     }
     // Nothing is reserved either.
     assert_eq!(count(&store, "spending").await, 0);
