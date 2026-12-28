@@ -101,17 +101,31 @@ async function listen() {
     answer.end();
   });
   server.on('connection', () => arrived++);
-  await new Promise((done) => server.listen(0, '127.0.0.1', done));
-  const { port } = server.address();
-  const socket = createSocket('udp4');
+  const { port, socket } = await openBoth(server);
   socket.on('message', () => arrived++);
-  await new Promise((done) => socket.bind(port, '127.0.0.1', done));
   const close = () => {
     server.close();
     server.closeAllConnections();
     socket.close();
   };
   return { url: `http://127.0.0.1:${port}`, arrived: () => arrived > 0, close };
+}
+
+/** Opens the same port for TCP and UDP. Windows may refuse one by UDP, and then it tries another. */
+async function openBoth(server) {
+  for (let left = 20; ; left--) {
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    const { port } = server.address();
+    const socket = createSocket('udp4');
+    const error = await new Promise((done) => {
+      socket.once('error', done);
+      socket.bind(port, '127.0.0.1', done);
+    });
+    if (!error) return { port, socket };
+    socket.close();
+    await new Promise((done) => server.close(done));
+    if (left === 0) throw error;
+  }
 }
 
 /** Sends something out from a page with `code`, and says if it arrived. */
