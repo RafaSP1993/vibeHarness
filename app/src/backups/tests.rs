@@ -4,13 +4,15 @@ use domain::Host;
 use rusqlite::Connection;
 use security::{MemoryKeys, Secret};
 use serde_json::json;
+use store::Retention;
 use tauri::Manager;
 use tempfile::{TempDir, tempdir};
 
 use super::*;
+use crate::chat::Chat;
 use crate::status::Database;
-use crate::testing::{app, app_in, call};
-use crate::windows::{PROTECTED, Section, open_protected};
+use crate::testing::{app, app_in, call, main, new_chat, send};
+use crate::windows::{MAIN, PROTECTED, Section, open_protected};
 
 const DAY: Millis = 24 * 60 * 60 * 1000;
 const NOW: Millis = 1_798_489_800_000;
@@ -138,12 +140,15 @@ fn never_touches_the_files_of_others() {
     let data = Data::new();
     let backups = data.backups();
     let disk = tempdir().unwrap();
-    let old = names::name(Kind::Daily, NOW - 100 * DAY);
+    backups.set_folder(disk.path().into()).unwrap();
+    let old = backups
+        .make(Kind::Daily, &data.store, NOW - 100 * DAY)
+        .unwrap()
+        .name;
     let others = ["notes.txt", "vibeharness.vhb", &format!("{old}.bak")];
-    for name in others.into_iter().chain([old.as_str()]) {
+    for name in others {
         fs::write(disk.path().join(name), "x").unwrap();
     }
-    backups.set_folder(disk.path().into()).unwrap();
     assert!(backups.daily(&data.store, NOW));
     let left = names(disk.path());
     assert!(
@@ -153,6 +158,117 @@ fn never_touches_the_files_of_others() {
     );
     assert!(!left.contains(&old));
     assert_eq!(left.len(), others.len() + 1);
+}
+
+#[test]
+fn never_deletes_the_copies_of_another_computer() {
+    let disk = tempdir().unwrap();
+    let first = Data::new();
+    let backups = first.backups();
+    backups.set_folder(disk.path().into()).unwrap();
+    for day in [50, 49, 1] {
+        assert!(backups.daily(&first.store, NOW - day * DAY));
+    }
+    let copies = names(disk.path());
+    let recovery = backups.recovery().unwrap();
+
+    let second = Data::new();
+    let backups = second.backups();
+    backups.set_folder(disk.path().into()).unwrap();
+    // Its own copy is missing, even if the other computer made one that day.
+    assert!(backups.daily(&second.store, NOW - DAY + 1000));
+    assert!(backups.daily(&second.store, NOW));
+    let newest = &backups
+        .list()
+        .into_iter()
+        .find(|copy| copies.contains(&copy.name));
+    let name = &newest.as_ref().unwrap().name;
+    backups
+        .restore(name, Some(&recovery), &second.store, NOW)
+        .unwrap();
+    let left = names(disk.path());
+    assert!(copies.iter().all(|name| left.contains(name)), "{left:?}");
+    assert_eq!(left.len(), copies.len() + 2);
+}
+
+#[test]
+fn a_restore_deletes_no_copy() {
+    let data = Data::new();
+    let backups = data.backups();
+    let copy = backups.make(Kind::Manual, &data.store, NOW).unwrap();
+    let later = NOW + 100 * DAY;
+    backups
+        .restore(&copy.name, None, &data.store, later)
+        .unwrap();
+    assert!(backups.list().contains(&copy));
+}
+
+#[test]
+fn the_copies_of_an_earlier_folder_also_grow_old() {
+    let data = Data::new();
+    let backups = data.backups();
+    let (before, after) = (tempdir().unwrap(), tempdir().unwrap());
+    backups.set_folder(before.path().into()).unwrap();
+    let old = backups
+        .make(Kind::Manual, &data.store, NOW - 27 * DAY)
+        .unwrap();
+    backups.set_folder(after.path().into()).unwrap();
+    let backups = data.backups();
+    assert!(backups.list().contains(&old));
+    assert!(backups.daily(&data.store, NOW));
+    assert_eq!(names(before.path()), [old.name]);
+    assert!(backups.daily(&data.store, NOW + 2 * DAY));
+    assert!(names(before.path()).is_empty());
+}
+
+#[test]
+fn a_cut_leaves_nothing_behind() {
+    let data = Data::new();
+    let restored = data.dir.path().join("restore.part");
+    let wal = data.dir.path().join("restore.part-wal");
+    fs::write(&restored, "the whole database").unwrap();
+    fs::write(&wal, "x").unwrap();
+    let backups = data.backups();
+    assert!(!restored.exists() && !wal.exists());
+
+    fs::create_dir_all(backups.folder()).unwrap();
+    let part = |at| format!("{}.part", names::name(Kind::Daily, at));
+    let (old, recent) = (part(NOW - 2 * DAY), part(NOW - DAY / 24));
+    for name in [&old, &recent, "other.vhb.part"] {
+        fs::write(backups.folder().join(name), "x").unwrap();
+    }
+    assert!(backups.daily(&data.store, NOW));
+    let left = names(&backups.folder());
+    assert!(!left.contains(&old));
+    // It can be of another computer, which is making it now.
+    assert!(left.contains(&recent) && left.contains(&"other.vhb.part".into()));
+}
+
+#[test]
+fn what_a_restore_brings_back_is_not_deleted_at_once() {
+    let data = Data::new();
+    block_on(data.store.save_retention(Retention::Days(30))).unwrap();
+    let backups = data.backups();
+    let copy = backups.make(Kind::Manual, &data.store, NOW).unwrap();
+    backups.restore(&copy.name, None, &data.store, NOW).unwrap();
+    let data = data.start_again();
+    let retention = block_on(data.store.retention()).unwrap();
+    assert_eq!(retention, Retention::Forever);
+}
+
+#[test]
+fn a_restore_keeps_the_spending_of_today() {
+    let data = Data::new();
+    let now = store::now();
+    let backups = data.backups();
+    let copy = backups.make(Kind::Manual, &data.store, now).unwrap();
+    let cost = domain::Micros::new(7).unwrap();
+    let spent = block_on(data.store.reserve(domain::Id::new(), cost, now)).unwrap();
+    block_on(data.store.settle(spent, cost)).unwrap();
+    backups.restore(&copy.name, None, &data.store, now).unwrap();
+    let data = data.start_again();
+    let day = block_on(data.store.day_spending(now)).unwrap();
+    assert_eq!(day.used, cost);
 }
 
 #[test]
@@ -372,6 +488,9 @@ fn a_restored_database_that_does_not_open_is_undone() {
             .read(|connection| Ok(dump(connection))),
     );
     assert!(rows.unwrap().iter().any(|row| row.contains("mine")));
+    let window = app.get_webview_window(MAIN).unwrap();
+    let notice = call(&window, "backups_notice", json!({})).unwrap();
+    assert_eq!(notice, "restore_undone");
     block_on(database.close());
 }
 
@@ -406,6 +525,17 @@ fn the_commands_copy_and_restore() {
     );
     // Another question follows without a pause, because the answer was "yes".
     std::thread::sleep(Duration::from_millis(10));
+    let main = main(&app);
+    let chat = new_chat(&main);
+    send(&main, &chat, &"una respuesta larga ".repeat(50)).unwrap();
+    let refused = restore(&copies[0]["name"]).unwrap_err();
+    assert_eq!(refused["code"], "turn_running");
+    let running = call(&main, "messages_list", json!({ "instanceId": chat })).unwrap();
+    let turn = json!({ "turnId": running["items"][0]["turn_id"] });
+    call(&main, "turns_stop", turn).unwrap();
+    while app.state::<Chat>().started().unwrap().is_busy() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
     restore(&copies[0]["name"]).unwrap();
     assert!(dir.path().join("restore.db").exists());
     block_on(app.state::<Database>().close());

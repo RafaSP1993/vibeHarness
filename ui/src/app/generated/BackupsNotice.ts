@@ -3,4 +3,4 @@
 /**
  * What the user has to do about the copies.
  */
-export type BackupsNotice = "old" | "key_not_saved";
+export type BackupsNotice = "old" | "restore_undone" | "key_not_saved";

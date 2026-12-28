@@ -90,6 +90,7 @@ Changing a provider's address asks for its key again. Deletions run in the backg
 - `messages_send` answers with the turn, or with `null` if the message waits. Files are not built yet.
 - What can be edited has a `version`. An edit sends the one that the user was seeing, and gets `version_conflict` if there is a newer one.
 - `projects_delete` and `instances_delete` open a question of the core, one at a time, with the name and the notice about the copies. They answer `false` if the user says no.
+- `backups_restore` is refused with `turn_running` while a reply is written: its end would be in no copy.
 
 **Sending a message**
 
@@ -119,6 +120,7 @@ messages_send {
 | **Stop** | Stops the reply. Waiting messages are then sent at once |
 | The app closes or crashes | Waiting messages are kept, and are not sent until the user confirms |
 
+- A waiting message that no longer fits in the model stays in the queue, where the user can change it.
 - A waiting message can be edited or removed until the model has read it. Up to 10 can wait.
 - A waiting message that changes the model is held until the turn ends.
 - While an approval is pending, messages wait too. *Send now* cancels the pending action.

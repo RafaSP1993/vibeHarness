@@ -87,6 +87,23 @@ impl Store {
         .await
     }
 
+    pub async fn waiting_message(&self, id: Id) -> Result<Option<NewMessage>, StoreError> {
+        self.read(move |connection| Ok(read(connection, id)?.map(|(message, _, _)| message)))
+            .await
+    }
+
+    /// The one that goes when the reply that is being written ends.
+    pub async fn next_waiting(&self, instance_id: Id) -> Result<Option<NewMessage>, StoreError> {
+        self.read(move |connection| first(connection, instance_id))
+            .await
+    }
+
+    /// Until the user sends them.
+    pub async fn hold_waiting(&self, instance_id: Id) -> Result<(), StoreError> {
+        self.write(move |connection| set_all(connection, instance_id, "held"))
+            .await
+    }
+
     /// `version` is the one that the user was seeing. It returns the conversation.
     pub async fn edit_waiting(
         &self,

@@ -235,6 +235,7 @@ fn open_database(folder: &Path, backups: &Backups) -> Database {
     match backups::undo(folder) {
         Ok(true) => {
             log::write(log::Level::Error, "restore_undone", &[]);
+            backups.set_undone();
             block_on(Database::open(&path))
         }
         _ => database,

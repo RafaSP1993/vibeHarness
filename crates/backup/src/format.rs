@@ -38,8 +38,29 @@ pub fn seal(key: &Key, from: &mut impl Read, to: &mut impl Write) -> Result<(), 
     })
 }
 
+/// If this key made the copy. It only reads the header.
+pub fn is_of(key: &Key, from: &mut impl Read) -> Result<bool, BackupError> {
+    match read_header(from).and_then(|header| Keys::of(key, &header)) {
+        Ok(_) => Ok(true),
+        Err(BackupError::Io(error)) => Err(BackupError::Io(error)),
+        Err(_) => Ok(false),
+    }
+}
+
 /// Decrypts a copy. After an error, what was written is not complete: delete it.
 pub fn open(key: &Key, from: &mut impl Read, to: &mut impl Write) -> Result<(), BackupError> {
+    let header = read_header(from)?;
+    let keys = Keys::of(key, &header)?;
+    each_chunk(from, CHUNK + TAG, |number, last, chunk| {
+        let content = keys
+            .file
+            .open_in_place(nonce(number, last), Aad::from(&header), chunk)
+            .map_err(|_| BackupError::Damaged)?;
+        Ok(to.write_all(content)?)
+    })
+}
+
+fn read_header(from: &mut impl Read) -> Result<Header, BackupError> {
     let mut header: Header = [0; HEADER];
     from.read_exact(&mut header)
         .map_err(|error| match error.kind() {
@@ -52,15 +73,7 @@ pub fn open(key: &Key, from: &mut impl Read, to: &mut impl Write) -> Result<(), 
     if header[8..12] != VERSION.to_be_bytes() {
         return Err(BackupError::NewerFormat);
     }
-    let keys = Keys::new(key, &header[12..44])?;
-    verify_slices_are_equal(&keys.id, &header[44..]).map_err(|_| BackupError::WrongKey)?;
-    each_chunk(from, CHUNK + TAG, |number, last, chunk| {
-        let content = keys
-            .file
-            .open_in_place(nonce(number, last), Aad::from(&header), chunk)
-            .map_err(|_| BackupError::Damaged)?;
-        Ok(to.write_all(content)?)
-    })
+    Ok(header)
 }
 
 /// What comes from the key of the user and the salt of one file.
@@ -70,6 +83,13 @@ struct Keys {
 }
 
 impl Keys {
+    /// The ones of a copy, if this key made it.
+    fn of(key: &Key, header: &Header) -> Result<Self, BackupError> {
+        let keys = Self::new(key, &header[12..44])?;
+        verify_slices_are_equal(&keys.id, &header[44..]).map_err(|_| BackupError::WrongKey)?;
+        Ok(keys)
+    }
+
     fn new(key: &Key, salt: &[u8]) -> Result<Self, BackupError> {
         let base = Salt::new(HKDF_SHA256, salt).extract(&*key.0);
         let mut file = Zeroizing::new([0; KEY]);

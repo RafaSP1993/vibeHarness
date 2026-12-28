@@ -18,6 +18,9 @@ pub const POLICY_VERSION: u32 = 2;
 /// Tokens that a message can add around its text.
 const FRAME: u64 = 16;
 const MARGIN: u64 = 1_000;
+/// How many times more tokens another model can need for the same text. If it needs even more, the
+/// provider refuses the call.
+const OTHER_MODEL: u64 = 2;
 
 /// What a turn uses in all its calls.
 pub struct Context {
@@ -47,7 +50,7 @@ impl Context {
 
 pub struct Prompt {
     pub sent: Vec<Sent>,
-    /// The most that it can be. A token is never less than one byte.
+    /// About the most that it can be. A token is never less than one byte.
     pub tokens: u64,
     /// Of all that the model will read.
     pub labels: Labels,
@@ -64,9 +67,10 @@ pub fn to_answer(mut turns: Vec<PastTurn>) -> Vec<PastTurn> {
 impl Context {
     pub fn prompt(&self, turns: &[PastTurn]) -> Prompt {
         let system = providers::system(POLICY, self.instructions.as_deref());
+        let system = size(system.len());
         let mut prompt = Prompt {
             sent: Vec::new(),
-            tokens: size(system.len()),
+            tokens: system,
             labels: self.labels,
         };
         for turn in turns {
@@ -86,9 +90,18 @@ impl Context {
                 prompt.sent.push(sent);
                 prompt.see(&reply.parts);
             }
-            // The provider already counted up to here. Another model counts in another way.
-            if let Some(counted) = counted(reply).filter(|_| reply.setup == self.setup) {
-                prompt.tokens = counted.saturating_add(FRAME);
+            // The provider already counted up to here.
+            if let Some(counted) = counted(reply) {
+                let counted = counted.saturating_add(FRAME);
+                prompt.tokens = if reply.setup == self.setup {
+                    counted
+                } else if reply.setup.model_id == self.setup.model_id {
+                    // Only the instructions are new.
+                    prompt.tokens.min(counted.saturating_add(system))
+                } else {
+                    let more = counted.saturating_mul(OTHER_MODEL).saturating_add(system);
+                    prompt.tokens.min(more)
+                };
             }
         }
         prompt.tokens = prompt.tokens.saturating_add(MARGIN);
@@ -312,6 +325,30 @@ mod tests {
         known.setup = setup();
         known.usage.input_uncached = Some(u64::MAX);
         assert_eq!(tokens(&[turn("x", Some(known))]), u64::MAX);
+    }
+
+    #[test]
+    fn a_count_still_helps_after_a_change() {
+        let instructions = "x".repeat(500);
+        let long = "x".repeat(300_000);
+        let mut known = reply(true, &[PartBody::Text("x".into())]);
+        known.usage.input_uncached = Some(60_000);
+        known.usage.output = Some(1_000);
+        let turns = [turn(&long, Some(known))];
+        let mut changed = context("x.v1");
+        changed.setup.instruction_version = Some(2);
+        changed.instructions = Some(instructions);
+        // What was counted, and all that is new.
+        let count = changed.prompt(&turns).tokens;
+        let system = POLICY.len() as u64 + 500;
+        assert!(
+            (61_000 + system..64_000 + system).contains(&count),
+            "{count}"
+        );
+        // Another model can need more for the same text.
+        changed.setup.model_id = Id::new();
+        let count = changed.prompt(&turns).tokens;
+        assert!((122_000..126_000 + system).contains(&count), "{count}");
     }
 
     #[test]

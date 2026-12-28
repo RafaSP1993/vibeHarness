@@ -144,6 +144,8 @@ Backups keep deleted content until they expire. The UI must say so.
 ## 6. Backups and migrations
 
 - Daily backup with SQLite's backup API, never by copying the live file. Encrypted, with 7 daily and 4 weekly copies, together with the attachment files.
+- The app only deletes backups made with its own key: the ones of another computer can be all that is left of it. A restore deletes none.
+- A restore keeps the spending of the day, and turns off the automatic deletion of conversations until the user chooses it again.
 - Each backup is checked with `quick_check`, and restoring is part of the tests.
 - Schema changes are numbered migrations, each in one transaction, with a backup before.
 

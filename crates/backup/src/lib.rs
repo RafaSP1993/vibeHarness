@@ -8,7 +8,7 @@ use std::{fmt, io};
 use aws_lc_rs::rand;
 use zeroize::Zeroizing;
 
-pub use format::{open, seal};
+pub use format::{is_of, open, seal};
 
 const KEY: usize = 32;
 

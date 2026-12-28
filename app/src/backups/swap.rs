@@ -71,7 +71,8 @@ fn next_step(data: &Path) -> Option<(PathBuf, PathBuf)> {
     Some((data.join(from), data.join(to)))
 }
 
-fn remove(data: &Path, name: &str) -> io::Result<()> {
+/// A database with its other files.
+pub(crate) fn remove(data: &Path, name: &str) -> io::Result<()> {
     for end in ["", "-wal", "-shm"] {
         delete(&data.join(format!("{name}{end}")))?;
     }

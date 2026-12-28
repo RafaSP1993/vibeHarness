@@ -25,7 +25,7 @@ use rusqlite::Connection;
 
 pub use approvals::{Approval, ApprovalError, Choice};
 pub use audit::now;
-pub use budgets::{BudgetError, DaySpending, Limits, Reservation, Scope};
+pub use budgets::{BudgetError, DaySpending, Limits, Reservation, Scope, Spent};
 pub use calls::{Call, CallEnd, Setup};
 pub use conversations::{
     ConversationError, Instance, Model, NewMessage, Page, PastReply, PastTurn, Started, Status,
