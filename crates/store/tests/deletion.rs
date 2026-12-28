@@ -319,6 +319,8 @@ async fn only_what_is_older_expires() {
         used_at(&store, chat, 0).await;
     }
 
+    assert_eq!(store.count_expired(30, now).await.unwrap(), 1);
+    assert_eq!(store.count_expired(90, now).await.unwrap(), 0);
     assert_eq!(store.retention().await.unwrap(), Retention::Forever);
     assert_eq!(store.mark_expired(now).await.unwrap(), 0);
     for (retention, expired) in [

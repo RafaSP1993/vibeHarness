@@ -20,6 +20,7 @@
     "allow-backup-key-show",
     "allow-backup-key-saved",
     "allow-retention-get",
-    "allow-retention-save"
+    "allow-retention-save",
+    "allow-retention-preview"
   ]
 }

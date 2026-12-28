@@ -111,6 +111,7 @@ export class FakeCore {
     Promise.resolve([]),
   );
   readonly spendingToday = vi.fn(() => Promise.resolve(this.spent));
+  readonly backupsNotice = vi.fn<CoreService['backupsNotice']>(() => Promise.resolve(null));
   readonly appStatus = vi.fn(() =>
     Promise.resolve({
       app_version: '1',

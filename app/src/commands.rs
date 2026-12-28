@@ -28,6 +28,7 @@ pub(crate) const COMMANDS: &[&str] = &[
     "queue_edit",
     "queue_remove",
     "queue_send_now",
+    "backups_notice",
     "approvals_list",
     "approvals_decide",
     "provider_keys_list",
@@ -46,4 +47,5 @@ pub(crate) const COMMANDS: &[&str] = &[
     "backup_key_saved",
     "retention_get",
     "retention_save",
+    "retention_preview",
 ];

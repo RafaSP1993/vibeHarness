@@ -84,7 +84,7 @@ Changing a provider's address asks for its key again. Deletions run in the backg
 
 **Built in milestone 2:** `models_list`, `instances_list`, `instances_create`, `messages_list`, `messages_send`, `turns_stop`, `turns_retry`, `spending_today`, `updates_open`, `updates_watch` and `updates_read`. Fields such as an origin or labels are ignored: the core sets them.
 
-**Built in milestone 3.** Main window: `projects_list`, `projects_create`, `projects_update`, `projects_delete`, `instructions_get`, `instructions_save`, `instructions_history`, `instances_update` (the title), `instances_delete`, `instances_search`, `queue_list`, `queue_edit`, `queue_remove` and `queue_send_now`. Protected window: `retention_get`, `retention_save` and those of the copies.
+**Built in milestone 3.** Main window: `projects_list`, `projects_create`, `projects_update`, `projects_delete`, `instructions_get`, `instructions_save`, `instructions_history`, `instances_update` (the title), `instances_delete`, `instances_search`, `queue_list`, `queue_edit`, `queue_remove`, `queue_send_now` and `backups_notice` (what to do about the copies, without their folder or names). Protected window: `retention_get`, `retention_save`, `retention_preview` (how many conversations it would delete) and those of the copies.
 
 - `instances_list` and `instances_create` take the project.
 - `messages_send` answers with the turn, or with `null` if the message waits. Files are not built yet.

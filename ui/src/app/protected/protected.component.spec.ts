@@ -3,7 +3,14 @@ import { CoreService } from '../core/core.service';
 import { ProtectedComponent } from './protected.component';
 
 const never = () => new Promise<never>(() => undefined);
-const core = { approvals: never, providerKeys: never, domains: never, budgets: never };
+const core = {
+  approvals: never,
+  providerKeys: never,
+  domains: never,
+  budgets: never,
+  backups: never,
+  retention: never,
+};
 
 async function show(section: string): Promise<HTMLElement> {
   TestBed.configureTestingModule({ providers: [{ provide: CoreService, useValue: core }] });
@@ -19,6 +26,7 @@ describe('ProtectedComponent', () => {
     ['keys', 'Claves de los proveedores'],
     ['domains', 'Sitios permitidos'],
     ['limits', 'Límites de gasto'],
+    ['backups', 'Copias y borrado'],
   ])('shows only the section %s', async (section, title) => {
     const page = await show(section);
     const titles = [...page.querySelectorAll('h1')].map((heading) => heading.textContent.trim());

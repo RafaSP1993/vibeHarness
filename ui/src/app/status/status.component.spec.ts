@@ -1,12 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { CoreService } from '../core/core.service';
 import type { AppStatus } from '../generated/AppStatus';
-import { button, refusal, render } from '../testing';
+import { button, expectAccessible, refusal, render } from '../testing';
 import { StatusComponent } from './status.component';
 
 async function show(appStatus: () => Promise<AppStatus>): Promise<HTMLElement> {
   TestBed.configureTestingModule({
-    providers: [{ provide: CoreService, useValue: { appStatus } }],
+    providers: [
+      { provide: CoreService, useValue: { appStatus, backupsNotice: () => Promise.resolve(null) } },
+    ],
   });
   const fixture = TestBed.createComponent(StatusComponent);
   await fixture.whenStable();
@@ -83,15 +85,59 @@ describe('StatusComponent', () => {
         demo: false,
       });
     const openProtected = vi.fn(() => Promise.resolve());
-    const { page, fixture } = await render(StatusComponent, { appStatus, openProtected });
-    for (const text of ['Acciones por aprobar', 'Claves', 'Sitios permitidos', 'Límites']) {
+    const { page, fixture } = await render(StatusComponent, {
+      appStatus,
+      openProtected,
+      backupsNotice: () => Promise.resolve(null),
+    });
+    for (const text of [
+      'Acciones por aprobar',
+      'Claves',
+      'Sitios permitidos',
+      'Límites',
+      'Copias',
+    ]) {
       button(page, text).click();
     }
-    expect(openProtected.mock.calls).toEqual([['approvals'], ['keys'], ['domains'], ['limits']]);
+    expect(openProtected.mock.calls).toEqual([
+      ['approvals'],
+      ['keys'],
+      ['domains'],
+      ['limits'],
+      ['backups'],
+    ]);
 
     openProtected.mockRejectedValueOnce(refusal('window_unavailable'));
     button(page, 'Claves').click();
     await fixture.whenStable();
     expect(page.querySelector('[role=alert]')?.textContent).toContain('ventana protegida');
+  });
+
+  it('warns about the copies until the user solves it', async () => {
+    const backupsNotice = vi.fn<CoreService['backupsNotice']>(() => Promise.resolve('old'));
+    const openProtected = vi.fn(() => Promise.resolve());
+    const status = { app_version: '1', sqlite_version: '1', starts: 1, audit_intact: true };
+    const { page, fixture } = await render(StatusComponent, {
+      appStatus: () => Promise.resolve({ ...status, demo: false }),
+      backupsNotice,
+      openProtected,
+    });
+    const back = async (notice: 'key_not_saved' | null) => {
+      backupsNotice.mockResolvedValueOnce(notice);
+      window.dispatchEvent(new Event('focus'));
+      await fixture.whenStable();
+    };
+    expect(page.textContent).toContain('de los últimos 3 días');
+    button(page, 'Ver las copias').click();
+    await back('key_not_saved');
+    expect(page.textContent).toContain('Guarda la clave de recuperación');
+    await expectAccessible(page);
+    button(page, 'Ver la clave').click();
+    expect(openProtected.mock.calls).toEqual([['backups'], ['backups']]);
+    await back(null);
+    expect(page.querySelector('.alert')).toBeNull();
+    fixture.destroy();
+    window.dispatchEvent(new Event('focus'));
+    expect(backupsNotice).toHaveBeenCalledTimes(3);
   });
 });

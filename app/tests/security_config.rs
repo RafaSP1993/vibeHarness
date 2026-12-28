@@ -72,7 +72,8 @@ fn each_window_has_exactly_its_commands() {
                 "allow-queue-list",
                 "allow-queue-edit",
                 "allow-queue-remove",
-                "allow-queue-send-now"
+                "allow-queue-send-now",
+                "allow-backups-notice"
             ]),
         ),
         (
@@ -95,7 +96,8 @@ fn each_window_has_exactly_its_commands() {
                 "allow-backup-key-show",
                 "allow-backup-key-saved",
                 "allow-retention-get",
-                "allow-retention-save"
+                "allow-retention-save",
+                "allow-retention-preview"
             ]),
         ),
     ];

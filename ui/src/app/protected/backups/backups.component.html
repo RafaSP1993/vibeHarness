@@ -1,0 +1,128 @@
+<h1 class="h3">Copias y borrado</h1>
+<p>
+  La app hace cada día una copia cifrada de todos tus datos. Las claves de los proveedores no están
+  dentro.
+</p>
+@if (locked() === null && problem(); as problem) {
+  <app-problem [problem]="problem" />
+}
+<p role="status" class="fw-semibold">{{ done() }}</p>
+
+@if (state(); as state) {
+  <h2 class="h5">Copias</h2>
+  <p class="mb-2">
+    Carpeta: <span class="text-break" [textContent]="state.folder"></span>
+    <button type="button" class="btn btn-sm btn-link" [disabled]="working()" (click)="pickFolder()">
+      Cambiar
+    </button>
+  </p>
+  <button type="button" class="btn btn-primary mb-3" [disabled]="working()" (click)="copyNow()">
+    Copiar ahora
+  </button>
+  @if (state.copies.length) {
+    <table class="table table-sm align-middle">
+      <thead>
+        <tr>
+          <th scope="col">Día</th>
+          <th scope="col">Tipo</th>
+          <th scope="col">Tamaño</th>
+          <th scope="col"><span class="visually-hidden">Restaurar</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (copy of state.copies; track copy.name) {
+          <tr>
+            <td>{{ when(copy) }}</td>
+            <td>{{ kind(copy) }}</td>
+            <td>{{ size(copy) }}</td>
+            <td class="text-end">
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-secondary"
+                [disabled]="working()"
+                [attr.aria-label]="'Restaurar la copia del ' + when(copy)"
+                (click)="restore(copy.name, null)"
+              >
+                Restaurar
+              </button>
+            </td>
+          </tr>
+          @if (locked() === copy.name) {
+            <tr>
+              <td colspan="4">
+                @if (problem(); as problem) {
+                  <app-problem [problem]="problem" />
+                }
+                <form
+                  autocomplete="off"
+                  (submit)="$event.preventDefault(); restore(copy.name, recovery.value)"
+                >
+                  <label class="form-label" for="recovery">Clave de recuperación</label>
+                  <input
+                    #recovery
+                    id="recovery"
+                    type="text"
+                    class="form-control mb-2"
+                    spellcheck="false"
+                  />
+                  <button type="submit" class="btn btn-sm btn-primary" [disabled]="working()">
+                    Restaurar con esta clave
+                  </button>
+                </form>
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  } @else {
+    <p class="text-body-secondary">Todavía no hay copias.</p>
+  }
+
+  <h2 class="h5 mt-4">Clave de recuperación</h2>
+  <p>
+    Este ordenador abre las copias solo. Para abrirlas en otro, o si reinstalas Windows, necesitas
+    esta clave. Guárdala fuera de este ordenador, por ejemplo en papel.
+  </p>
+  @if (!state.recovery_saved) {
+    <p class="alert alert-warning">Todavía no has guardado la clave de recuperación.</p>
+  }
+  @if (key(); as key) {
+    <p class="fs-5 font-monospace text-break user-select-all" [textContent]="key"></p>
+    <p class="small text-body-secondary">Se oculta sola dentro de un minuto.</p>
+    <button type="button" class="btn btn-primary me-2" [disabled]="working()" (click)="keySaved()">
+      Ya la he guardado
+    </button>
+    <button type="button" class="btn btn-outline-secondary" (click)="hideKey()">Ocultar</button>
+  } @else {
+    <button type="button" class="btn btn-outline-secondary" (click)="showKey()">
+      Ver la clave de recuperación
+    </button>
+  }
+}
+
+@if (days() !== undefined) {
+  <h2 class="h5 mt-4">Borrado</h2>
+  <label class="form-label" for="days">Conservar las conversaciones</label>
+  <select #choice id="days" class="form-select mb-2 w-auto" (change)="choose(choice.value)">
+    <option value="" [selected]="chosen() === null">Siempre</option>
+    @for (one of times; track one.days) {
+      <option [value]="one.days" [selected]="chosen() === one.days">{{ one.name }}</option>
+    }
+  </select>
+  @if (deleted(); as count) {
+    <p class="alert alert-warning" role="status">
+      Si guardas, se
+      {{ count === 1 ? 'borrará 1 conversación' : 'borrarán ' + count + ' conversaciones' }}
+      después de la próxima copia. Las copias las conservan hasta 35 días.
+    </p>
+  }
+  <button
+    type="button"
+    class="btn btn-primary"
+    [disabled]="working() || chosen() === days() || deleted() === null"
+    (click)="saveDays()"
+  >
+    Guardar
+  </button>
+}

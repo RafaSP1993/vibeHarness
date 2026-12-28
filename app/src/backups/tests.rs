@@ -410,3 +410,25 @@ fn the_commands_copy_and_restore() {
     assert!(dir.path().join("restore.db").exists());
     block_on(app.state::<Database>().close());
 }
+
+#[test]
+fn says_when_the_copies_need_the_user() {
+    use super::commands::{BackupsNotice, notice};
+
+    let data = Data::new();
+    let backups = data.backups();
+    // The first copy is being made.
+    assert_eq!(notice(&backups, NOW), Some(BackupsNotice::KeyNotSaved));
+    backups.make(Kind::Daily, &data.store, NOW).unwrap();
+    backups.set_recovery_saved().unwrap();
+    assert_eq!(notice(&backups, NOW + 3 * DAY), None);
+    assert_eq!(
+        notice(&backups, NOW + 3 * DAY + 1),
+        Some(BackupsNotice::Old)
+    );
+    fs::remove_dir_all(backups.folder()).unwrap();
+    fs::write(backups.folder(), "not a folder").unwrap();
+    assert_eq!(notice(&backups, NOW), None);
+    assert!(!backups.daily(&data.store, NOW));
+    assert_eq!(notice(&backups, NOW), Some(BackupsNotice::Old));
+}

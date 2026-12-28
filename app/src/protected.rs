@@ -319,6 +319,16 @@ pub(crate) async fn retention_save(
     saved.map_err(|error| database.failed(&error))
 }
 
+/// How many conversations would be deleted now with so many days.
+#[tauri::command]
+pub(crate) async fn retention_preview(
+    database: State<'_, Database>,
+    days: u16,
+) -> Result<u32, AppError> {
+    let count = database.store()?.count_expired(days, store::now()).await;
+    count.map_err(|error| database.failed(&error))
+}
+
 #[tauri::command]
 pub(crate) async fn budgets_save(
     database: State<'_, Database>,
@@ -448,6 +458,8 @@ mod tests {
             call(&window, "retention_save", json!({ "days": days })).unwrap();
             assert_eq!(get(), days);
         }
+        let preview = call(&window, "retention_preview", json!({ "days": 30 }));
+        assert_eq!(preview, Ok(json!(0)));
         for days in [0, 1, 366] {
             let answer = call(&window, "retention_save", json!({ "days": days }));
             assert_eq!(code(answer), "validation_failed");
