@@ -91,7 +91,7 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 
 | ID | Threat | Where | Risk | Control |
 |---|---|---|---|---|
-| D1 | Loops or injected tasks burn tokens and money | Core | H | Hard limits in code: model calls per turn, cost per turn, node, run and day |
+| D1 | Loops or injected tasks burn tokens and money | Core | H | Hard limits in code: model calls per turn, always; cost per turn, node, run and day, if the user sets them |
 | D2 | A malicious file exhausts memory or CPU (zip or PDF bomb) | B6 | M | Parsers in a separate process with size, time and memory limits |
 | D3 | A provider fails or limits the rate | B2 | M | Timeouts, backoff, circuit breaker, allowed fallback |
 

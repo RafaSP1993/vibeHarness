@@ -9,9 +9,11 @@ use crate::{Millis, Store, StoreError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    pub turn_cost: Micros,
+    /// `None` is no limit. Zero stops every call that costs money.
+    pub turn_cost: Option<Micros>,
+    /// Always there: it stops loops.
     pub turn_calls: u32,
-    pub day_cost: Micros,
+    pub day_cost: Option<Micros>,
 }
 
 /// The limit that refused a call.
@@ -72,9 +74,9 @@ fn limits(connection: &Connection) -> Result<Limits, StoreError> {
                WHERE turn.scope = 'turn' AND day.scope = 'day'";
     let limits = connection.query_row(sql, [], |row| {
         Ok(Limits {
-            turn_cost: read_cost(row, 0)?,
+            turn_cost: read_limit(row, 0)?,
             turn_calls: row.get(1)?,
-            day_cost: read_cost(row, 2)?,
+            day_cost: read_limit(row, 2)?,
         })
     })?;
     Ok(limits)
@@ -82,11 +84,10 @@ fn limits(connection: &Connection) -> Result<Limits, StoreError> {
 
 fn save_limits(connection: &Connection, limits: Limits) -> Result<(), StoreError> {
     let sql = "INSERT OR REPLACE INTO budgets (scope, max_cost, max_calls) VALUES (?1, ?2, ?3)";
-    connection.execute(
-        sql,
-        params!["turn", limits.turn_cost.get(), limits.turn_calls],
-    )?;
-    connection.execute(sql, params!["day", limits.day_cost.get(), None::<u32>])?;
+    let turn_cost = limits.turn_cost.map(Micros::get);
+    connection.execute(sql, params!["turn", turn_cost, limits.turn_calls])?;
+    let day_cost = limits.day_cost.map(Micros::get);
+    connection.execute(sql, params!["day", day_cost, None::<u32>])?;
     let entry = Entry {
         actor: Actor::User,
         action: "limits_saved",
@@ -118,12 +119,17 @@ fn reserve(
         return exceeded(Scope::TurnCalls, limits.turn_calls.into(), turn.calls);
     }
     // A free call is only counted: no money can stop it.
-    let costs = max_cost > Micros::ZERO;
-    if costs && today.cost.saturating_add(max_cost) > limits.day_cost {
-        return exceeded(Scope::DayCost, limits.day_cost.get(), today.cost.get());
-    }
-    if costs && turn.cost.saturating_add(max_cost) > limits.turn_cost {
-        return exceeded(Scope::TurnCost, limits.turn_cost.get(), turn.cost.get());
+    if max_cost > Micros::ZERO {
+        for (scope, limit, used) in [
+            (Scope::DayCost, limits.day_cost, today.cost),
+            (Scope::TurnCost, limits.turn_cost, turn.cost),
+        ] {
+            if let Some(limit) = limit
+                && used.saturating_add(max_cost) > limit
+            {
+                return exceeded(scope, limit.get(), used.get());
+            }
+        }
     }
 
     let id = Id::new();
@@ -168,6 +174,14 @@ fn used(connection: &Connection, column: &'static str, value: &str) -> Result<Us
 }
 
 fn read_cost(row: &Row, index: usize) -> rusqlite::Result<Micros> {
-    let value = row.get(index)?;
+    to_micros(index, row.get(index)?)
+}
+
+fn read_limit(row: &Row, index: usize) -> rusqlite::Result<Option<Micros>> {
+    let value: Option<i64> = row.get(index)?;
+    value.map(|value| to_micros(index, value)).transpose()
+}
+
+fn to_micros(index: usize, value: i64) -> rusqlite::Result<Micros> {
     Micros::new(value).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(index, value))
 }

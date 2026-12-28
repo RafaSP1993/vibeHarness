@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Talk with one Mistral model in the app, see the reply as it is written, stop it and try again, without losing saved text or passing a spending limit.
+**Goal:** Talk with one Mistral model in the app, see the reply as it is written, stop it and try again, without losing saved text or passing a spending limit, if the user sets one.
 
 **Architecture:** Two new crates. `providers` turns our messages into Mistral requests and its stream into our events. `engine` runs each turn: it reserves the money, calls the provider, saves the text and publishes what happens. `engine` does not know Tauri or Mistral. The database is the truth, and the window only shows it, so it can be reloaded at any time.
 
@@ -10,7 +10,7 @@
 
 **Spec:** [roadmap.md](roadmap.md) (milestone 2), [message-format.md](../architecture/message-format.md), [api-contract.md](../architecture/api-contract.md), [database-schema.md](../architecture/database-schema.md), [ADR-0003](../decisions/0003-mistral-api.md).
 
-**Status:** proposal, 2026-12-28. Nothing is built until the user approves it, and this document is merged then.
+**Status:** approved by the user on 2026-12-28, with Large 4 as the default model. The user also made the limits of money optional, off at the start.
 
 ## Global Constraints
 
@@ -82,7 +82,7 @@ crates/domain/src/
 crates/store/src/
   conversations.rs  instances, turns and messages
   calls.rs          start, save, finish and recover model calls
-  migrations/003_conversations.sql
+  migrations/004_conversations.sql
 crates/providers/src/
   lib.rs            Provider
   sse.rs            lines of the stream → data of each event
@@ -139,9 +139,9 @@ impl Prices {
 
 ### Task 2: Save conversations and calls
 
-**Files:** Create `crates/store/src/{conversations.rs,calls.rs}`, `crates/store/src/migrations/003_conversations.sql`. Modify `crates/store/src/{lib.rs,open.rs}`.
+**Files:** Create `crates/store/src/{conversations.rs,calls.rs}`, `crates/store/src/migrations/004_conversations.sql`. Modify `crates/store/src/{lib.rs,open.rs}`.
 
-**Migration 003:**
+**Migration 004:**
 
 | Table | Columns |
 |---|---|
@@ -262,7 +262,7 @@ impl Engine {
 - **History:** for each turn, the user message and only its last call. A finished reply goes back as its replay record. A cut reply goes back as plain text, without reasoning. A reply without text is left out.
 - **Labels:** the reply gets the joined labels of all it read, and the conversation keeps them in `has_private` and `has_untrusted`.
 
-- [ ] **Step 1: Failing tests** with the simulated model and paused time: `a_reply_is_saved_as_it_arrives` (after 1 second of stream, the database has the text); `stopping_keeps_the_text` (at most 1 second after the order, and `stopped`); `stopping_as_it_ends_gives_one_state` (Review Focus 3); `the_limit_stops_the_call_before_it_leaves` (the simulated model receives 0 calls); `the_day_limit_also_stops_a_retry`; `temporary_errors_are_retried_twice`; `a_reply_that_started_is_not_retried`; `a_bad_key_is_not_retried`; `retry_after_is_respected`; `only_reasoning_until_the_limit_says_it_was_cut` (Review Focus 1); `a_cut_reply_goes_back_without_reasoning`; `labels_pass_to_the_reply`; `twenty_conversations_reply_at_once`.
+- [ ] **Step 1: Failing tests** with the simulated model and paused time: `a_reply_is_saved_as_it_arrives` (after 1 second of stream, the database has the text); `stopping_keeps_the_text` (at most 1 second after the order, and `stopped`); `stopping_as_it_ends_gives_one_state` (Review Focus 3); `the_limit_stops_the_call_before_it_leaves` (the simulated model receives 0 calls); `the_day_limit_also_stops_a_retry`; `without_a_limit_the_cost_is_still_counted`; `temporary_errors_are_retried_twice`; `a_reply_that_started_is_not_retried`; `a_bad_key_is_not_retried`; `retry_after_is_respected`; `only_reasoning_until_the_limit_says_it_was_cut` (Review Focus 1); `a_cut_reply_goes_back_without_reasoning`; `labels_pass_to_the_reply`; `twenty_conversations_reply_at_once`.
 - [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. Commit `feat(engine): run a turn with its limits`.
 
 ### Task 6: Live news for the window
@@ -323,6 +323,7 @@ New error codes: `turn_running`, `turn_not_retryable`, `message_too_large`. `bud
 
 - Enter sends, Shift+Enter adds a line. The text stays in the box until the core accepts the message.
 - The author comes from `origin`, never from the text. Reasoning is folded.
+- The spending of today is always shown. The limit appears only if there is one, and so do its warnings.
 - Under each reply: tokens, cost and time. "Como máximo" goes before a cost that is not the real one, and "sin datos" where the provider gave none.
 - A stopped, interrupted or failed reply says so and offers *Reintentar*. The earlier attempt stays, folded.
 - Each error has a sentence with the way out, for example *Falta la clave de Mistral* with a button that opens the protected window.
@@ -387,7 +388,9 @@ New error codes: `turn_running`, `turn_not_retryable`, `message_too_large`. `bud
 1. Mistral as the first provider, with **Large 4** as the default model. Medium 3.5 and Small 4 can also be chosen.
 2. Mistral 5 Flash and Nano wait until they leave the preview.
 3. If the app closes during a reply, it is not continued by itself: the user presses *Reintentar*.
-4. When Mistral does not say what a cut reply cost, the highest possible cost counts for the limits.
+4. When Mistral does not say what a cut reply cost, the highest possible cost counts for the limits, if there are any.
+
+All four were approved on 2026-12-28.
 
 ## Sources
 

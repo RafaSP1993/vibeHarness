@@ -12,6 +12,7 @@ use crate::StoreError;
 const MIGRATIONS: &[&str] = &[
     include_str!("migrations/001_init.sql"),
     include_str!("migrations/002_security.sql"),
+    include_str!("migrations/003_optional_limits.sql"),
 ];
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);

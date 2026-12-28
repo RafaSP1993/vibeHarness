@@ -17,7 +17,7 @@ export class LimitsComponent {
   protected readonly problem = signal<Problem | null>(null);
   protected readonly mistake = signal(false);
   protected readonly saved = signal(false);
-  protected readonly toDollars = toDollars;
+  protected readonly toDollars = (cost: number | null) => (cost === null ? '' : toDollars(cost));
 
   constructor() {
     this.core.budgets().then(
@@ -30,9 +30,12 @@ export class LimitsComponent {
     event.preventDefault();
     this.problem.set(null);
     this.saved.set(false);
-    const turn_cost = toMicros(turn);
-    const day_cost = toMicros(day);
-    const wrong = turn_cost === null || day_cost === null || !/^\d{1,5}$/.test(calls.trim());
+    // An empty box is no limit.
+    const read = (text: string) => (text.trim() === '' ? null : (toMicros(text) ?? undefined));
+    const turn_cost = read(turn);
+    const day_cost = read(day);
+    const wrong =
+      turn_cost === undefined || day_cost === undefined || !/^\d{1,5}$/.test(calls.trim());
     this.mistake.set(wrong);
     if (wrong) return;
     try {

@@ -15,7 +15,8 @@ serde_json = "1"
 store.workspace = true
 tauri = { version = "2.13", features = [] }
 tokio = { workspace = true, features = ["time"] }
-ts-rs = "12"
+# Without warnings for the attributes that do not change the types.
+ts-rs = { version = "12", features = ["no-serde-warnings"] }
 
 [target.'cfg(windows)'.dependencies]
 # Opens links. With this feature it calls Windows directly, without a command line.

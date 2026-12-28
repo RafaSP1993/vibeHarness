@@ -60,7 +60,7 @@ fn rejects_newer_schema() {
         error,
         StoreError::SchemaTooNew {
             found: 999,
-            supported: 2
+            supported: 3
         }
     ));
     assert_eq!(fs::read(&path).unwrap(), before);
@@ -234,4 +234,36 @@ fn a_milestone_0_database_is_migrated() {
         text(tables),
         "allowed_domains app_info approvals audit_log budgets projects spending tool_permissions"
     );
+}
+
+#[test]
+fn old_default_limits_disappear_and_chosen_ones_stay() {
+    // The app saved every limit together, with an entry in the audit log.
+    let saved = "UPDATE budgets SET max_cost = 250000, max_calls = 3 WHERE scope = 'turn';
+                 INSERT INTO audit_log VALUES
+                     (1, 0, 'user', 'limits_saved', NULL, NULL, zeroblob(32), zeroblob(32))";
+    for (change, expected) in [("", "- 25 -"), (saved, "250000 3 5000000")] {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("app.db");
+        let old = Connection::open(&path).unwrap();
+        for migration in [
+            include_str!("../src/migrations/001_init.sql"),
+            include_str!("../src/migrations/002_security.sql"),
+            change,
+        ] {
+            old.execute_batch(migration).unwrap();
+        }
+        old.pragma_update(None, "user_version", 2).unwrap();
+        drop(old);
+
+        open_and_close(&path).unwrap();
+
+        let connection = Connection::open(&path).unwrap();
+        let sql = "SELECT concat_ws(' ', ifnull(turn.max_cost, '-'), turn.max_calls,
+                                    ifnull(day.max_cost, '-'))
+                   FROM budgets AS turn, budgets AS day
+                   WHERE turn.scope = 'turn' AND day.scope = 'day'";
+        let found: String = connection.query_row(sql, [], |row| row.get(0)).unwrap();
+        assert_eq!(found, expected, "{change}");
+    }
 }
