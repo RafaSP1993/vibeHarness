@@ -1,6 +1,7 @@
 //! Runs the turns of the conversations: money, calls, saving and stopping.
 //! It does not know Tauri or any provider.
 
+mod deletion;
 mod history;
 #[cfg(feature = "simulated")]
 pub mod simulated;
@@ -18,7 +19,7 @@ pub use store::NewMessage;
 use store::{
     ConversationError, PastTurn, ProjectError, Scope, Setup, Started, Status, Store, StoreError,
 };
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 use history::{Context, POLICY_VERSION};
 pub use updates::{Fragment, Refusal, Snapshot, Subscription, SubscriptionId, Update, Updates};
@@ -57,6 +58,8 @@ pub struct Engine {
     state: Arc<Mutex<State>>,
     /// How many turns run.
     count: watch::Sender<usize>,
+    /// There can be something to delete.
+    marked: Arc<Notify>,
 }
 
 #[derive(Default)]
@@ -84,6 +87,7 @@ impl Engine {
             updates,
             state: Arc::default(),
             count: watch::Sender::new(0),
+            marked: Arc::default(),
         }
     }
 
@@ -298,6 +302,8 @@ impl Engine {
         }
         // The next one left the queue, or all are held.
         self.queue_changed(instance_id);
+        // Its conversation can be waiting to be deleted.
+        self.marked.notify_one();
         next
     }
 }

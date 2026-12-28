@@ -5,6 +5,7 @@ pub mod audit;
 mod budgets;
 mod calls;
 mod conversations;
+mod deletion;
 mod domains;
 mod error;
 mod names;
@@ -29,6 +30,7 @@ pub use conversations::{
     ConversationError, Instance, Model, NewMessage, Page, PastReply, PastTurn, Started, Status,
     StoredCall, StoredMessage,
 };
+pub use deletion::Retention;
 pub use error::StoreError;
 pub use projects::{Instructions, Project, ProjectError};
 use queue::Queue;

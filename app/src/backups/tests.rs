@@ -91,7 +91,7 @@ fn makes_one_copy_a_day() {
     let data = Data::new();
     let backups = data.backups();
     for hour in 0..72 {
-        backups.daily(&data.store, NOW + hour * DAY / 24);
+        assert!(backups.daily(&data.store, NOW + hour * DAY / 24));
     }
     // From 20:30 of the first day: four different days.
     let copies = backups.list();
@@ -110,7 +110,7 @@ fn makes_the_missing_copy_when_the_folder_returns() {
     fs::create_dir(&folder).unwrap();
     backups.set_folder(folder.clone()).unwrap();
     fs::remove_dir(&folder).unwrap();
-    backups.daily(&data.store, NOW);
+    assert!(!backups.daily(&data.store, NOW));
     assert_eq!(backups.problem(), Some("backup_folder_missing"));
     assert!(!folder.exists(), "it does not create the folder of a disk");
 
@@ -118,7 +118,7 @@ fn makes_the_missing_copy_when_the_folder_returns() {
     // Also after opening the app again.
     let backups = data.backups();
     assert_eq!(backups.folder(), folder);
-    backups.daily(&data.store, NOW + 1);
+    assert!(backups.daily(&data.store, NOW + 1));
     assert_eq!(backups.problem(), None);
     assert_eq!(names(&folder).len(), 1);
 }
@@ -144,7 +144,7 @@ fn never_touches_the_files_of_others() {
         fs::write(disk.path().join(name), "x").unwrap();
     }
     backups.set_folder(disk.path().into()).unwrap();
-    backups.daily(&data.store, NOW);
+    assert!(backups.daily(&data.store, NOW));
     let left = names(disk.path());
     assert!(
         others
@@ -163,7 +163,7 @@ fn a_failed_copy_deletes_no_old_one() {
         .make(Kind::Daily, &data.store, NOW - 100 * DAY)
         .unwrap();
     block_on(data.store.close());
-    backups.daily(&data.store, NOW);
+    assert!(!backups.daily(&data.store, NOW));
     assert_eq!(backups.problem(), Some("backup_failed"));
     assert_eq!(backups.list(), [first]);
 }

@@ -46,6 +46,8 @@ pub enum ProjectError {
     VersionConflict,
     #[error("the text is too long")]
     TooLong,
+    #[error("it is the only project")]
+    LastProject,
     #[error("the name is empty")]
     EmptyName,
     #[error("the identifier is already used for something else")]

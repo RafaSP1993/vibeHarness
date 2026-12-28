@@ -129,11 +129,12 @@ Statistics are calculated from `model_calls` and `tool_calls`. `usage_history` h
 
 ## 5. Deletion
 
-1. Totals are added to `usage_history`, if the user keeps metrics.
-2. The user chooses whether to delete memories created by the conversation. Kept memories lose their link to it.
-3. Deleting the instance removes everything below it.
-4. Files with no remaining references are removed by a cleanup task.
-5. The audit log keeps IDs and hashes only, never content.
+1. The conversation is marked and disappears from every list. Its reply stops. A background task deletes what is marked, also after a restart, and then empties the write-ahead log, which can still have the text.
+2. Totals are added to `usage_history`.
+3. The user chooses whether to delete memories created by the conversation. Kept memories lose their link to it.
+4. Deleting the instance removes everything below it.
+5. Files with no remaining references are removed by a cleanup task.
+6. The audit log keeps IDs and hashes only, never content.
 
 In the test, deleting one 200-turn conversation took 0.1 s and left no orphan rows. Deleting a project with 100,000 turns in one step took 14 s and would block other writes, so **projects are deleted one conversation at a time** in the background.
 
