@@ -16,7 +16,7 @@
             dir="auto"
             [value]="editing()?.text"
             (input)="write(box.value)"
-            (keydown.escape)="editing.set(null)"
+            (keydown.escape)="change(null)"
           ></textarea>
           <button
             type="button"
@@ -26,9 +26,7 @@
           >
             Guardar
           </button>
-          <button type="button" class="btn btn-sm btn-link" (click)="editing.set(null)">
-            Cancelar
-          </button>
+          <button type="button" class="btn btn-sm btn-link" (click)="change(null)">Cancelar</button>
         } @else {
           <p class="text" dir="auto" [textContent]="one.text"></p>
           @if (newModel(one); as name) {

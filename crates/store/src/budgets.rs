@@ -25,6 +25,17 @@ pub struct DaySpending {
     pub limit: Option<Micros>,
 }
 
+/// The cost of one call, as it is saved.
+#[derive(Clone, Debug)]
+pub struct Spent {
+    id: String,
+    turn_id: String,
+    day: String,
+    state: String,
+    cost: i64,
+    created_at: Millis,
+}
+
 /// The limit that refused a call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
@@ -62,6 +73,51 @@ impl Store {
                 limit: limits(connection)?.day_cost,
                 date,
             })
+        })
+        .await
+    }
+
+    /// All that was spent on the day of `now`, to join it with other data.
+    pub async fn spent_on(&self, now: Millis) -> Result<Vec<Spent>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT id, turn_id, day, state, cost, created_at FROM spending
+                       WHERE day = ?1";
+            let day = local_day(connection, now)?;
+            let mut statement = connection.prepare(sql)?;
+            let read = |row: &Row<'_>| {
+                Ok(Spent {
+                    id: row.get(0)?,
+                    turn_id: row.get(1)?,
+                    day: row.get(2)?,
+                    state: row.get(3)?,
+                    cost: row.get(4)?,
+                    created_at: row.get(5)?,
+                })
+            };
+            let rows = statement.query_map([day], read)?;
+            Ok(rows.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
+    /// Adds what is missing. The same call is never counted twice.
+    pub async fn add_spent(&self, spent: Vec<Spent>) -> Result<(), StoreError> {
+        self.write(move |connection| {
+            let sql = "INSERT INTO spending (id, turn_id, day, state, cost, created_at)
+                       VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                       ON CONFLICT (id) DO UPDATE SET state = ?4, cost = ?5";
+            let mut statement = connection.prepare(sql)?;
+            for one in &spent {
+                statement.execute(params![
+                    one.id,
+                    one.turn_id,
+                    one.day,
+                    one.state,
+                    one.cost,
+                    one.created_at
+                ])?;
+            }
+            Ok(())
         })
         .await
     }

@@ -7,7 +7,15 @@ describe('WaitingComponent', () => {
   const save = vi.fn<(id: string, version: number, text: string) => Promise<boolean>>();
   const show = async (messages: WaitingMessage[], more = {}) => {
     const models = [{ id: 'small', name: 'Small 4' }];
-    const inputs = { messages, models, model: 'large', last: null, save, ...more };
+    const inputs = {
+      conversation: 'chat',
+      messages,
+      models,
+      model: 'large',
+      last: null,
+      save,
+      ...more,
+    };
     const { page, fixture } = await render(WaitingComponent, {}, undefined, { inputs });
     const outputs = { sentNow: vi.fn(), removed: vi.fn(), late: vi.fn() };
     fixture.componentInstance.sentNow.subscribe(outputs.sentNow);
@@ -22,7 +30,8 @@ describe('WaitingComponent', () => {
       box.value = text;
       box.dispatchEvent(new Event('input'));
     };
-    const receive = async (messages: WaitingMessage[]) => {
+    const receive = async (messages: WaitingMessage[], conversation: string | null = 'chat') => {
+      fixture.componentRef.setInput('conversation', conversation);
       fixture.componentRef.setInput('messages', messages);
       await fixture.whenStable();
     };
@@ -83,6 +92,23 @@ describe('WaitingComponent', () => {
     await click('Cancelar');
     expect(page.querySelector('textarea')).toBeNull();
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps an edit in its conversation while the user looks at another', async () => {
+    const { page, click, write, receive, late } = await show([waiting('a')]);
+    await click('Editar');
+    write('Private');
+    await receive([], null);
+    await receive([waiting('b')], 'other');
+    expect(page.querySelector('textarea')).toBeNull();
+    // It is being read.
+    await receive([], null);
+    await receive([waiting('a')]);
+    expect(field(page, 'Mensaje en espera').value).toBe('Private');
+    await receive([], null);
+    expect(late).not.toHaveBeenCalled();
+    await receive([]);
+    expect(late.mock.calls).toEqual([['Private']]);
   });
 
   it('gives back what was written if the message is sent meanwhile', async () => {

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { CoreService } from '../core/core.service';
 import type { AppStatus } from '../generated/AppStatus';
+import type { BackupsNotice } from '../generated/BackupsNotice';
 import { button, expectAccessible, refusal, render } from '../testing';
 import { StatusComponent } from './status.component';
 
@@ -122,9 +123,11 @@ describe('StatusComponent', () => {
       backupsNotice,
       openProtected,
     });
-    const back = async (notice: 'key_not_saved' | null) => {
+    const back = async (notice: BackupsNotice | null) => {
       backupsNotice.mockResolvedValueOnce(notice);
       window.dispatchEvent(new Event('focus'));
+      // The answer comes before the change of the screen.
+      await new Promise((done) => setTimeout(done));
       await fixture.whenStable();
     };
     expect(page.textContent).toContain('de los últimos 3 días');
@@ -134,10 +137,12 @@ describe('StatusComponent', () => {
     await expectAccessible(page);
     button(page, 'Ver la clave').click();
     expect(openProtected.mock.calls).toEqual([['backups'], ['backups']]);
+    await back('restore_undone');
+    expect(page.textContent).toContain('no se pudo abrir');
     await back(null);
     expect(page.querySelector('.alert')).toBeNull();
     fixture.destroy();
     window.dispatchEvent(new Event('focus'));
-    expect(backupsNotice).toHaveBeenCalledTimes(3);
+    expect(backupsNotice).toHaveBeenCalledTimes(4);
   });
 });

@@ -16,7 +16,7 @@ const START: &str = if cfg!(feature = "demo") {
 };
 const END: &str = ".vhb";
 
-const DAY: Millis = 24 * 60 * 60 * 1000;
+pub(crate) const DAY: Millis = 24 * 60 * 60 * 1000;
 const DAYS: usize = 7;
 const WEEKS: usize = 4;
 /// The screens promise that nothing deleted stays longer.

@@ -353,4 +353,19 @@ describe('ChatComponent', () => {
     expect(page.querySelector('app-waiting li')).toBeNull();
     expect(page.querySelector('textarea')?.value).toBe('Changed');
   });
+
+  it('does not take an edit to another conversation', async () => {
+    core.page = messages([question('t', 'Hola', 'running')]);
+    core.queue = [waiting('w')];
+    await start();
+    await click('Hola');
+    await click('Editar');
+    const box = field(page, 'Mensaje en espera');
+    box.value = 'Private';
+    box.dispatchEvent(new Event('input'));
+    await click('Nueva conversación');
+    expect(page.querySelector('textarea')?.value).toBe('');
+    await click('Hola');
+    expect(field(page, 'Mensaje en espera').value).toBe('Private');
+  });
 });

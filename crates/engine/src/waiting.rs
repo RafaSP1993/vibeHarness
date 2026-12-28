@@ -1,7 +1,7 @@
 //! The messages that wait until the reply before them ends.
 
 use domain::Id;
-use store::{Hurried, Waiting};
+use store::{Hurried, NewMessage, Waiting};
 
 use crate::updates::Update;
 use crate::{Engine, MAX_MESSAGE, SendError, whole};
@@ -16,6 +16,10 @@ impl Engine {
     pub async fn edit_waiting(&self, id: Id, version: u32, text: &str) -> Result<(), SendError> {
         if text.trim().is_empty() || text.len() > MAX_MESSAGE {
             return Err(SendError::Invalid);
+        }
+        if let Some(message) = self.store.waiting_message(id).await? {
+            let text = text.into();
+            self.check_fits(&NewMessage { text, ..message }).await?;
         }
         let edited = self.store.edit_waiting(id, version, text.into()).await?;
         self.queue_changed(edited);
@@ -35,6 +39,12 @@ impl Engine {
         let engine = self.clone();
         whole(async move {
             engine.check_open()?;
+            if let Some(message) = engine.store.waiting_message(id).await? {
+                // With a reply in the middle, its end checks it.
+                if !engine.is_running(message.instance_id) {
+                    engine.check_fits(&message).await?;
+                }
+            }
             match engine.store.hurry(id).await? {
                 Hurried::Started {
                     turn_id,

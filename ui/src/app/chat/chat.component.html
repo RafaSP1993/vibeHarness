@@ -76,6 +76,7 @@
     }
     <!-- Always there, to give back an edit when its message goes away. -->
     <app-waiting
+      [conversation]="open.loaded() ? open.id() : null"
       [messages]="open.waiting()"
       [models]="models()"
       [model]="current()?.model_id ?? ''"
