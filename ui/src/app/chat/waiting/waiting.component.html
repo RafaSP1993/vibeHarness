@@ -1,0 +1,48 @@
+@if (messages().length) {
+  <ul class="list-unstyled mb-3" aria-label="Mensajes en espera">
+    @for (one of messages(); track one.id) {
+      <li>
+        <p class="state">{{ one.held ? held() : 'En espera' }}</p>
+        @for (quote of one.quotes; track $index) {
+          <app-quoted class="mb-1" [text]="quote.text" [author]="quote.source?.author ?? 'other'" />
+        }
+        @if (editing()?.id === one.id) {
+          <label class="visually-hidden" for="waiting">Mensaje en espera</label>
+          <textarea
+            #box
+            id="waiting"
+            class="form-control mb-2"
+            rows="2"
+            dir="auto"
+            [value]="editing()?.text"
+            (input)="write(box.value)"
+            (keydown.escape)="editing.set(null)"
+          ></textarea>
+          <button
+            type="button"
+            class="btn btn-sm btn-primary me-2"
+            [disabled]="saving() || !editing()?.text?.trim()"
+            (click)="submit(one)"
+          >
+            Guardar
+          </button>
+          <button type="button" class="btn btn-sm btn-link" (click)="editing.set(null)">
+            Cancelar
+          </button>
+        } @else {
+          <p class="text" dir="auto" [textContent]="one.text"></p>
+          @if (newModel(one); as name) {
+            <p class="small text-body-secondary mb-0">Con {{ name }}</p>
+          }
+          <button type="button" class="now btn btn-sm btn-link" (click)="sentNow.emit(one.id)">
+            Enviar ahora
+          </button>
+          <button type="button" class="edit btn btn-sm btn-link" (click)="edit(one)">Editar</button>
+          <button type="button" class="remove btn btn-sm btn-link" (click)="removed.emit(one.id)">
+            Quitar
+          </button>
+        }
+      </li>
+    }
+  </ul>
+}

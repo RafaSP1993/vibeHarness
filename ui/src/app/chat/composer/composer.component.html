@@ -1,4 +1,20 @@
 <form (submit)="$event.preventDefault(); submit()">
+  @if (draft().quotes.length) {
+    <ul class="list-unstyled mb-2" aria-label="Citas del mensaje">
+      @for (one of draft().quotes; track one) {
+        <li class="quoted">
+          <app-quoted [text]="one.text" [author]="one.author" />
+          <button
+            type="button"
+            class="btn-close"
+            aria-label="Quitar la cita"
+            (click)="unquote(one)"
+          ></button>
+        </li>
+      }
+    </ul>
+  }
+  <p class="small mb-1" role="status">{{ draft().note }}</p>
   <label class="visually-hidden" for="message">Escribe un mensaje</label>
   <textarea
     #box
@@ -7,24 +23,23 @@
     rows="2"
     placeholder="Escribe un mensaje"
     aria-describedby="keys"
-    [value]="text()"
+    [value]="draft().text"
     (input)="write(box.value)"
     (keydown)="press($event)"
   ></textarea>
-  <div class="d-flex justify-content-between align-items-center mt-2">
-    <span id="keys" class="small text-body-secondary">
-      Intro envía. Mayús + Intro añade una línea.
-    </span>
+  <div class="d-flex justify-content-between align-items-center gap-3 mt-2">
+    <div class="d-flex align-items-center flex-wrap column-gap-3 row-gap-1">
+      <ng-content />
+      <span id="keys" class="small text-body-secondary">
+        Intro envía. Mayús + Intro añade una línea.
+      </span>
+    </div>
     <!-- Each button has its own place, so that a late click does not press the other one. -->
     <div class="d-flex gap-2">
       @if (running()) {
         <button type="button" class="btn btn-outline-danger stop" (click)="stop()">Detener</button>
       }
-      <button
-        type="submit"
-        class="btn btn-primary"
-        [disabled]="running() || sending() || !text().trim()"
-      >
+      <button type="submit" class="btn btn-primary" [disabled]="sending() || !draft().text.trim()">
         Enviar
       </button>
     </div>

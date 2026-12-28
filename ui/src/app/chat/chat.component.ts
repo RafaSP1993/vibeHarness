@@ -17,6 +17,7 @@ import { Problem, explain } from '../core/errors';
 import { UpdatesService } from '../core/updates.service';
 import type { Conversation } from '../generated/Conversation';
 import type { ModelChoice } from '../generated/ModelChoice';
+import type { QuotePlace } from '../generated/QuotePlace';
 import type { Section } from '../generated/Section';
 import type { TodaySpending } from '../generated/TodaySpending';
 import { InstructionsComponent } from '../projects/instructions.component';
@@ -26,7 +27,9 @@ import { ProblemComponent } from '../shared/problem.component';
 import { StatusComponent } from '../status/status.component';
 import { ComposerComponent } from './composer/composer.component';
 import { OpenConversation } from './open-conversation';
+import { Quoted, quoteOf } from './quote/quote';
 import { TurnComponent } from './turn/turn.component';
+import { WaitingComponent } from './waiting/waiting.component';
 import { endingOf, money, waitingFor } from './words';
 
 /** Closer than this to the end, the view follows the text. */
@@ -42,6 +45,7 @@ const NEAR = 40;
     SidebarComponent,
     StatusComponent,
     TurnComponent,
+    WaitingComponent,
   ],
   providers: [OpenConversation, Workspace],
   templateUrl: './chat.component.html',
@@ -54,7 +58,8 @@ export class ChatComponent {
   protected readonly workspace = inject(Workspace);
 
   protected readonly models = signal<ModelChoice[]>([]);
-  protected readonly model = signal('');
+  /** What the user chose in each conversation, or in a new one. */
+  private readonly chosen = signal<Partial<Record<string, string>>>({});
   /** The screen of the instructions is open. */
   protected readonly instructing = signal(false);
   /** It can be outside the part of the list that was read. */
@@ -74,10 +79,15 @@ export class ChatComponent {
     const listed = this.workspace.conversations().find((one) => one.id === id);
     return listed ?? (opened?.id === id ? opened : null);
   });
-  protected readonly modelName = computed(() => {
-    const id = this.current()?.model_id;
-    return this.models().find((model) => model.id === id)?.name ?? '';
+  /** Empty if the one of the conversation can no longer be chosen. */
+  protected readonly model = computed(() => {
+    const id = this.open.id();
+    const model = this.chosen()[id ?? ''] ?? (id === null ? null : this.current()?.model_id);
+    if (model === null || model === undefined) return this.models().at(0)?.id ?? '';
+    return this.models().some((one) => one.id === model) ? model : '';
   });
+  /** What can be quoted of the selected text, and where to offer it. */
+  protected readonly selection = signal<{ quoted: Quoted; top: number; left: number } | null>(null);
   protected readonly waiting = computed(() => {
     const retrying = this.open.retrying();
     return retrying && waitingFor(retrying);
@@ -104,10 +114,16 @@ export class ChatComponent {
       if (update.type === 'reset') this.lost = true;
       if (['reset', 'changed', 'limit_warning'].includes(update.type)) void this.refresh();
     });
-    inject(DestroyRef).onDestroy(stop);
+    const select = () => this.select();
+    document.addEventListener('selectionchange', select);
+    inject(DestroyRef).onDestroy(() => {
+      stop();
+      document.removeEventListener('selectionchange', select);
+    });
     afterRenderEffect(() => {
       this.open.turns();
       this.waiting();
+      this.open.waiting();
       if (this.atEnd) this.toEnd();
     });
     let running: string | null = null;
@@ -126,12 +142,12 @@ export class ChatComponent {
     void this.start();
   }
 
-  protected readonly send = async (text: string): Promise<string | null> => {
+  protected readonly send = async (text: string, quotes: QuotePlace[]): Promise<string | null> => {
     this.atEnd = true;
     this.refused.set(null);
     // If they could not be read at the start.
     if (!this.models().length || !this.workspace.id()) await this.refresh();
-    return this.open.send(text, this.workspace.id(), this.model());
+    return this.open.send(text, this.workspace.id(), this.model(), quotes);
   };
 
   protected choose(one: Conversation | null): void {
@@ -165,6 +181,40 @@ export class ChatComponent {
     void this.open.open(one?.id ?? null);
   }
 
+  protected chooseModel(id: string): void {
+    this.chosen.update((chosen) => ({ ...chosen, [this.open.id() ?? '']: id }));
+  }
+
+  protected quote(quoted: Quoted): void {
+    document.getSelection()?.removeAllRanges();
+    this.selection.set(null);
+    this.composer().quote(quoted);
+  }
+
+  protected readonly editWaiting = (id: string, version: number, text: string) =>
+    this.open.edit(id, version, text);
+
+  protected takeBack(text: string): void {
+    this.composer().takeBack(text);
+  }
+
+  protected async showSource(messageId: string): Promise<void> {
+    this.atEnd = false;
+    if (!(await this.open.bring(messageId))) return;
+    const write = () => {
+      const source = this.view().nativeElement.querySelector<HTMLElement>(
+        `[data-message="${CSS.escape(messageId)}"]`,
+      );
+      if (!source) return;
+      source.scrollIntoView({ block: 'center' });
+      // Only now: a click on a message must not take the focus.
+      source.tabIndex = -1;
+      source.addEventListener('blur', () => source.removeAttribute('tabindex'), { once: true });
+      source.focus({ preventScroll: true });
+    };
+    afterNextRender({ write }, { injector: this.injector });
+  }
+
   protected retry(turnId: string): void {
     void this.open.retry(turnId);
     // The button goes away.
@@ -189,6 +239,20 @@ export class ChatComponent {
 
   protected async openProtected(section: Section): Promise<void> {
     await this.attempt(this.refused, () => this.core.openProtected(section));
+  }
+
+  private select(): void {
+    const view = this.view().nativeElement;
+    const selection = document.getSelection();
+    const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null;
+    const inside = range && view.contains(range.commonAncestorContainer);
+    const quoted = inside && quoteOf(range, (id) => this.open.message(id));
+    if (!quoted) return this.selection.set(null);
+    const lines = range.getClientRects();
+    const last = [...lines].at(-1) ?? view.getBoundingClientRect();
+    const frame = view.getBoundingClientRect();
+    const left = Math.min(last.right, frame.right - 90) - frame.left;
+    this.selection.set({ quoted, top: last.bottom - frame.top + view.scrollTop + 4, left });
   }
 
   private toEnd(): void {
@@ -221,7 +285,6 @@ export class ChatComponent {
   private async loadModels(): Promise<void> {
     const models = await this.core.models();
     this.models.set(models);
-    this.model.set(models.at(0)?.id ?? '');
   }
 
   private async attempt(

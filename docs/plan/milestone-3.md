@@ -471,11 +471,11 @@ indexes_the_conversations_that_already_exist()
 - The model is a list next to the writing box, during the whole conversation. Each reply already says which model wrote it.
 - With 10 waiting, the text stays in the box and a line says why.
 
-- [ ] **Step 1: Write the failing tests** for each point above, and: a selection that covers two messages offers no quote; the position of the quote is right after Markdown was applied to the text; an edit that arrives late keeps what the user wrote; reloading in the middle shows the same queue; no accessibility violation of axe.
-- [ ] **Step 2:** `npm test`. Expected: the new ones fail.
-- [ ] **Step 3:** Implement. The position in the source text comes from the same parser that shows the Markdown. If it cannot be known, the whole block is quoted.
-- [ ] **Step 4:** `npm test`, `npm run lint` and screenshots. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(ui): wait, quote and change the model`.
+- [x] **Step 1: Write the failing tests** for each point above, and: a selection that covers two messages offers no quote; the position of the quote is right after Markdown was applied to the text; an edit that arrives late keeps what the user wrote; reloading in the middle shows the same queue; no accessibility violation of axe.
+- [x] **Step 2:** `npm test`. Expected: the new ones fail.
+- [x] **Step 3:** Implement. The position in the source text comes from the same parser that shows the Markdown. If it cannot be known, the whole block is quoted.
+- [x] **Step 4:** `npm test`, `npm run lint` and screenshots. Expected: all pass.
+- [x] **Step 5:** Commit `feat(ui): wait, quote and change the model`.
 
 ---
 

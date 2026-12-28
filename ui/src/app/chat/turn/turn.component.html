@@ -3,22 +3,32 @@
   <p class="instructed">Instrucciones actualizadas</p>
 }
 @if (turn.question; as question) {
-  <article class="question" aria-label="Tú">
+  <article class="question" aria-label="Tú" [attr.data-message]="question.id">
     <h2 class="author">Tú</h2>
     @for (part of question.parts; track $index) {
-      <p class="written" dir="auto" [textContent]="part.text"></p>
+      @if (part.source; as source) {
+        <button type="button" class="quoted" (click)="sourceAsked.emit(source.message_id)">
+          <app-quoted [text]="part.text" [author]="source.author" />
+        </button>
+      } @else {
+        <p class="written" dir="auto" [attr.data-part]="$index" [textContent]="part.text"></p>
+      }
     }
   </article>
 }
 
 @for (reply of turn.earlier; track reply.id) {
-  <details class="earlier">
+  <details class="earlier" [attr.data-message]="reply.id">
     <summary>Intento anterior</summary>
     <ng-container [ngTemplateOutlet]="parts" [ngTemplateOutletContext]="{ $implicit: reply }" />
   </details>
 }
 
-<article class="reply" [attr.aria-label]="turn.reply?.call?.model ?? 'Respuesta'">
+<article
+  class="reply"
+  [attr.aria-label]="turn.reply?.call?.model ?? 'Respuesta'"
+  [attr.data-message]="turn.reply?.id"
+>
   @if (turn.reply; as reply) {
     <h2 class="author">{{ reply.call?.model }}</h2>
     <ng-container [ngTemplateOutlet]="parts" [ngTemplateOutletContext]="{ $implicit: reply }" />
@@ -60,7 +70,7 @@
         <p class="text-body-secondary">Aquí hay algo que esta versión no sabe mostrar.</p>
       }
       @default {
-        <app-safe-text [text]="part.text" />
+        <app-safe-text [attr.data-part]="$index" [text]="part.text" />
       }
     }
   }

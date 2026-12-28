@@ -1,9 +1,12 @@
 import type { ComponentFixture } from '@angular/core/testing';
-import { button, render } from '../../testing';
+import type { QuotePlace } from '../../generated/QuotePlace';
+import { button, expectAccessible, render } from '../../testing';
 import { ComposerComponent } from './composer.component';
 
 describe('ComposerComponent', () => {
-  const send = vi.fn<(text: string) => Promise<string | null>>(() => Promise.resolve('1'));
+  const send = vi.fn<(text: string, quotes: QuotePlace[]) => Promise<string | null>>(() =>
+    Promise.resolve('1'),
+  );
   const show = async (running = false) => {
     const { page, fixture } = await render(ComposerComponent, {}, (created) => {
       created.componentRef.setInput('conversation', '1');
@@ -40,7 +43,7 @@ describe('ComposerComponent', () => {
     expect(await enter({ repeat: true })).toBe(true);
     expect(send).not.toHaveBeenCalled();
     expect(await enter()).toBe(true);
-    expect(send.mock.calls).toEqual([['Hola']]);
+    expect(send.mock.calls).toEqual([['Hola', []]]);
     expect(box.value).toBe('');
   });
 
@@ -69,22 +72,21 @@ describe('ComposerComponent', () => {
     expect(box.value).toBe('Hola, otra vez');
   });
 
-  it('sends nothing without text or during a reply', async () => {
-    const { page, fixture, write, enter } = await show();
+  it('sends also during a reply, but nothing without text', async () => {
+    const { page, fixture, write, enter } = await show(true);
     await write(' \n ');
     await enter();
     expect(button(page, 'Enviar').disabled).toBe(true);
-    await write('Hola');
-    fixture.componentRef.setInput('running', true);
-    await fixture.whenStable();
-    await enter();
     expect(send).not.toHaveBeenCalled();
+    await write('Hola');
+    await enter();
+    expect(send).toHaveBeenCalledOnce();
+    await write('Later');
     const stopped = vi.fn();
     fixture.componentInstance.stopped.subscribe(stopped);
-    // A late click on it must not send what is written.
-    expect(button(page, 'Enviar').disabled).toBe(true);
     button(page, 'Detener').click();
     expect(stopped).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it('paints the stop button apart, so that it goes away whole', async () => {
@@ -110,6 +112,47 @@ describe('ComposerComponent', () => {
     expect(box.value).toBe('And more');
     await move(fixture, null);
     expect(box.value).toBe('');
+  });
+
+  it('sends the quotes, which can be removed', async () => {
+    const { page, fixture, write, enter } = await show();
+    const quoted = (id: string) => ({
+      place: { message_id: id, start: 0, end: 3 },
+      text: `Text of ${id}`,
+      author: 'model' as const,
+    });
+    const composer = fixture.componentInstance;
+    composer.quote(quoted('a'));
+    composer.quote(quoted('b'));
+    await fixture.whenStable();
+    expect(page.querySelectorAll('.quoted').length).toBe(2);
+    await expectAccessible(page);
+    page.querySelector<HTMLButtonElement>('[aria-label="Quitar la cita"]')?.click();
+    await write('¿Seguro?');
+    let accept: (accepted: string) => void = () => undefined;
+    send.mockReturnValueOnce(new Promise((done) => (accept = done)));
+    await enter();
+    expect(send.mock.lastCall).toEqual(['¿Seguro?', [quoted('b').place]]);
+    // This one is for the next message.
+    composer.quote(quoted('c'));
+    accept('1');
+    await new Promise((done) => setTimeout(done));
+    await fixture.whenStable();
+    expect(page.querySelector('.quoted')?.textContent).toContain('Text of c');
+    expect(page.textContent).not.toContain('Text of b');
+    for (let i = 0; i < 12; i++) composer.quote(quoted(`${i}`));
+    await fixture.whenStable();
+    expect(page.querySelectorAll('.quoted').length).toBe(10);
+    expect(page.textContent).toContain('10 citas');
+  });
+
+  it('takes back a text without losing what is written', async () => {
+    const { page, fixture, box, write } = await show();
+    await write('New');
+    fixture.componentInstance.takeBack('Edited');
+    await fixture.whenStable();
+    expect(box.value).toBe('New\n\nEdited');
+    expect(page.textContent).toContain('ya se había enviado');
   });
 
   it('keeps the text of each conversation', async () => {
