@@ -204,6 +204,7 @@ pub struct Decoder;      // push(&[u8], &mut Vec<Event>) -> Result<(), CallError
 
 - The body has `model`, `messages`, `stream`, `max_tokens`, `service_tier: standard_only` and `prompt_cache_key`, a hash of the conversation's ID, so that Mistral does not get our identifier.
 - The replay record is the assistant message exactly as it must be sent back, reasoning included, with its neighboring pieces joined.
+- The record only keeps text and reasoning. Mistral refuses a conversation with an empty reply (checked on 2026-12-28), so those are not sent.
 - `Replay` lives in `domain`, because `store` and `providers` both use it. A record is only accepted back if it is a reply of the model.
 - A wrong key cannot be recorded here: the network of the development machine adds the right one. That error is written by hand in Task 4.
 - A stream that closes without `[DONE]` or a reason to finish is a `Network` error, never a success.
@@ -214,22 +215,21 @@ pub struct Decoder;      // push(&[u8], &mut Vec<Event>) -> Result<(), CallError
 
 ### Task 4: Call Mistral through the network exit
 
-**Files:** Create `crates/providers/src/mistral/errors.rs`. Modify `crates/providers/src/{lib.rs,mistral/mod.rs}`, `crates/security/src/network/exit.rs` only if a test needs it.
+**Files:** Create `crates/providers/src/mistral/errors.rs`. Modify `crates/providers/src/{lib.rs,mistral/mod.rs}`. Move the test server of `crates/security/src/network/exit.rs` to `testing.rs`, so that other crates can use it; a release that includes it does not compile.
 
 **Interfaces — consumes:** `security::Exit::send`, `Purpose::Provider`. **Produces:**
 
 ```rust
-pub trait Provider: Send + Sync {
-    fn call(&self, input: CallInput) -> Pin<Box<dyn Future<Output = Result<Stream, CallError>> + Send + '_>>;
-}
-pub struct Stream;       // next(&mut self) -> Result<Option<Event>, CallError>;  replay(self) -> Replay
+pub type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, CallError>> + Send + 'a>>;
+pub trait Provider: Send + Sync { fn call(&self, input: CallInput) -> Answer<'_, Box<dyn Stream>>; }
+pub trait Stream: Send { fn next(&mut self) -> Answer<'_, Option<Event>>; fn replay(self: Box<Self>) -> Result<Replay, CallError>; }
 pub struct Mistral;      // new(exit: Arc<Exit>)
 ```
 
 | Answer | `ErrorKind` | Charged |
 |---|---|---|
 | 401, 403 | `Auth` | No |
-| 402, or 429 with a limit of 0 | `Billing` | No |
+| 402, 403 with a code `23xx`, or 429 with a limit of 0 | `Billing` | No |
 | 429 | `RateLimit`, with `Retry-After` | No |
 | 400 with code `3059` | `ContextTooLong` | No |
 | 400, 404, 422 | `InvalidRequest` | No |
@@ -239,8 +239,8 @@ pub struct Mistral;      // new(exit: Arc<Exit>)
 
 The table follows Mistral's list of errors [4].
 
-- [ ] **Step 1: Failing tests** against the local HTTPS server of milestone 1: `each_error_has_its_kind` (one row per line of the table); `the_error_text_is_not_shown_or_logged` (the server returns part of the prompt in its error); `dropping_the_stream_closes_the_connection`; `a_missing_key_never_connects`.
-- [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. Commit `feat(providers): call Mistral`.
+- [x] **Step 1: Failing tests** against the local HTTPS server of milestone 1: `each_error_has_its_kind` (one row per line of the table); `the_error_text_is_not_shown_or_logged` (the server returns part of the prompt in its error); `dropping_the_stream_closes_the_connection`; `a_missing_key_never_connects`.
+- [x] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. Commit `feat(providers): call Mistral`.
 
 ### Task 5: The engine: one turn
 
