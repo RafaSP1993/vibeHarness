@@ -180,6 +180,28 @@ async fn a_read_sees_a_single_moment() {
 }
 
 #[tokio::test]
+async fn close_leaves_everything_in_the_main_file() {
+    let (_dir, path, store) = new_store();
+    store.write(|c| insert(c, "saved")).await.unwrap();
+    let (started, reading) = tokio::sync::oneshot::channel();
+    let slow = store.clone();
+    let slow = tokio::spawn(async move {
+        slow.read(move |c| {
+            let result = list(c);
+            started.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(300));
+            result
+        })
+        .await
+    });
+    reading.await.unwrap();
+    store.close().await;
+
+    assert_eq!(slow.await.unwrap().unwrap(), ["saved"]);
+    assert!(!path.with_extension("db-wal").exists());
+}
+
+#[tokio::test]
 async fn close_finishes_pending_writes() {
     let (_dir, path, store) = new_store();
     let release = hold_writer(&store).await;
