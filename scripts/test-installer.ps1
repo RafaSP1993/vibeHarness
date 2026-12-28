@@ -75,10 +75,10 @@ $null = New-ItemProperty $options -Name 'vibeharness.exe' -Value '--remote-debug
 $third = Start-Process $app -PassThru
 node "$PSScriptRoot\inspect-app.mjs" $data
 Assert ($LASTEXITCODE -eq 0) 'each window does only what it can'
-$protected = [Window]::FindWindow($null, 'vibeHarness: ventana protegida')
+$protected = [Window]::FindWindow([NullString]::Value, 'vibeHarness: ventana protegida')
 Assert ($protected -ne [IntPtr]::Zero) 'the protected window has its fixed title'
 $owner = [Window]::GetWindow($protected, 4)
-Assert ($owner -eq [Window]::FindWindow($null, 'vibeHarness')) 'the main window owns the protected one'
+Assert ($owner -eq [Window]::FindWindow([NullString]::Value, 'vibeHarness')) 'the main window owns the protected one'
 $null = [Window]::PostMessage($protected, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
 Assert (Wait-Until 15 { -not (Get-ChildItem "$data\protected" -ErrorAction Ignore) }) 'the protected profile is deleted'
 Assert (-not $third.HasExited) 'closing the protected window keeps the app open'
