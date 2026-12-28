@@ -12,7 +12,8 @@ on:
       - .github/workflows/installer.yml
       - Cargo.lock
       - app/**
-      - scripts/inspect-app.mjs
+      - crates/**
+      - scripts/*.mjs
       - scripts/test-installer.ps1
       - ui/**
 

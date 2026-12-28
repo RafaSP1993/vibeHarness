@@ -78,11 +78,15 @@ fn delete_later(profile: PathBuf) {
     });
 }
 
+/// The security policy of the page does not stop calls between computers, which could send data out.
+const NO_CALLS: &str = "delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection;";
+
 /// Nothing but the app is ever loaded: no other pages, windows or downloads.
 fn only_the_app<'a, R: Runtime, M: Manager<R>>(
     builder: WebviewWindowBuilder<'a, R, M>,
 ) -> WebviewWindowBuilder<'a, R, M> {
     builder
+        .initialization_script_for_all_frames(NO_CALLS)
         .on_navigation(navigation::is_app_url)
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_download(|_, _| false)

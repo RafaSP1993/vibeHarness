@@ -1,59 +1,13 @@
 // Checks both windows of the installed app from the inside, through the browser's test port.
 // Usage: node inspect-app.mjs <data folder of the app>
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { connect, invoke, until } from './webview.mjs';
 
 const data = process.argv[2];
 
-async function until(what, action) {
-  let last;
-  for (let i = 0; i < 40; i++) {
-    try {
-      const result = await action();
-      if (result) return result;
-    } catch (error) {
-      last = error;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  throw new Error(`${what} takes too long`, { cause: last });
-}
-
-/** Opens a connection to the only page of a browser profile. */
-async function connect(profile) {
-  const page = await until(`the page of ${profile}`, async () => {
-    const port = readFileSync(join(profile, 'EBWebView', 'DevToolsActivePort'), 'utf8');
-    const pages = await fetch(`http://127.0.0.1:${port.split('\n')[0]}/json`);
-    return (await pages.json()).find((target) => target.type === 'page');
-  });
-  const socket = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    socket.onopen = resolve;
-    socket.onerror = () => reject(new Error('no connection with the page'));
-  });
-  let next = 0;
-  const evaluate = (expression) =>
-    new Promise((resolve, reject) => {
-      const id = ++next;
-      const listen = ({ data: text }) => {
-        const answer = JSON.parse(text);
-        if (answer.id !== id) return;
-        socket.removeEventListener('message', listen);
-        const failed = answer.error ?? answer.result.exceptionDetails;
-        if (failed) reject(new Error(JSON.stringify(failed)));
-        else resolve(answer.result.result.value);
-      };
-      socket.addEventListener('message', listen);
-      const params = { expression, awaitPromise: true, returnByValue: true };
-      socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params }));
-    });
-  return { evaluate, close: () => socket.close() };
-}
-
-const invoke = (command, input = {}) =>
-  `__TAURI_INTERNALS__.invoke('${command}', ${JSON.stringify(input)})
-    .then(() => 'ok', (error) => 'refused: ' + JSON.stringify(error))`;
 const htmlFromText = `(() => {
   try { document.createElement('div').innerHTML = '<b>x</b>'; return 'accepted'; }
   catch (error) { return error.name; }
