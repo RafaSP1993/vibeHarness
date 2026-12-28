@@ -2,13 +2,13 @@ use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 
 use domain::{
-    Authority, Charged, ErrorKind, Id, Labels, Micros, Origin, Part, PartBody, Role, StopReason,
-    Usage,
+    Authority, Charged, ErrorKind, Id, Labels, Micros, Origin, Part, PartBody, Replay, Role,
+    StopReason, Usage,
 };
 use rusqlite::Connection;
 use store::{
-    BudgetError, Call, CallEnd, ConversationError, Instance, Limits, Replay, Scope, Started,
-    Status, Store, StoredMessage,
+    BudgetError, Call, CallEnd, ConversationError, Instance, Limits, Scope, Started, Status, Store,
+    StoredMessage,
 };
 use tempfile::{TempDir, tempdir};
 

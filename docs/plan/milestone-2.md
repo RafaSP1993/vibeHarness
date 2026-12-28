@@ -199,16 +199,18 @@ pub enum Sent { User(String), Reply(String), Replay(Vec<u8>) }
 
 pub struct SseReader;    // push(&[u8]) -> Result<Vec<Vec<u8>>, TooLong>
 pub fn request_body(input: &CallInput) -> Result<Vec<u8>, ReplayError>
-pub struct Decoder;      // push(&[u8]) -> Result<Vec<Event>, CallError>;  end() -> Result<Replay, CallError>
+pub struct Decoder;      // push(&[u8], &mut Vec<Event>) -> Result<(), CallError>;  end() -> Result<Replay, CallError>
 ```
 
 - The body has `model`, `messages`, `stream`, `max_tokens`, `service_tier: standard_only` and `prompt_cache_key`, a hash of the conversation's ID, so that Mistral does not get our identifier.
 - The replay record is the assistant message exactly as it must be sent back, reasoning included, with its neighboring pieces joined.
+- `Replay` lives in `domain`, because `store` and `providers` both use it. A record is only accepted back if it is a reply of the model.
+- A wrong key cannot be recorded here: the network of the development machine adds the right one. That error is written by hand in Task 4.
 - A stream that closes without `[DONE]` or a reason to finish is a `Network` error, never a success.
 
-- [ ] **Step 1: Record** real streams with `scripts/record-mistral.mjs`: text, reasoning and text, cut by length, and each error of the table in Task 4 that we can cause. Invented data, less than 0.05 USD.
-- [ ] **Step 2: Failing tests:** `any_split_gives_the_same_events` (each recording cut at every byte: Review Focus 2); `reasoning_and_text_are_two_parts`; `usage_separates_the_cached_tokens`; `a_stream_without_end_is_not_a_success`; `an_unknown_piece_is_kept_as_unknown`; `an_event_that_is_too_long_ends_the_call`; `an_error_inside_the_stream_is_an_error`; `the_same_history_gives_the_same_bytes`; `a_reply_goes_back_with_its_reasoning`; `text_cannot_add_a_message` (a user text with JSON and `"role":"system"` stays one string: S2).
-- [ ] **Step 3:** FAIL. **Step 4:** Implement. **Step 5:** PASS. Commit `feat(providers): read and write the Mistral format`.
+- [x] **Step 1: Record** real streams with `scripts/record-mistral.mjs`: text, reasoning and text, cut by length, and each error of the table in Task 4 that we can cause. Invented data, less than 0.05 USD.
+- [x] **Step 2: Failing tests:** `any_split_gives_the_same_events` (each recording cut at every byte: Review Focus 2); `reasoning_and_text_are_two_parts`; `usage_separates_the_cached_tokens`; `a_stream_without_end_is_not_a_success`; `an_unknown_piece_is_kept_as_unknown`; `an_event_that_is_too_long_ends_the_call`; `an_error_inside_the_stream_is_an_error`; `the_same_history_gives_the_same_bytes`; `a_reply_goes_back_with_its_reasoning`; `text_cannot_add_a_message` (a user text with JSON and `"role":"system"` stays one string: S2).
+- [x] **Step 3:** FAIL. **Step 4:** Implement. **Step 5:** PASS. Commit `feat(providers): read and write the Mistral format`.
 
 ### Task 4: Call Mistral through the network exit
 

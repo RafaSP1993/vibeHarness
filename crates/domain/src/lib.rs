@@ -11,7 +11,7 @@ mod micros;
 mod permissions;
 
 pub use action::{Action, ActionHash, Effect, InvalidHash};
-pub use call::{CallError, Charged, ErrorKind, Event, Prices, StopReason, Usage};
+pub use call::{CallError, Charged, ErrorKind, Event, Prices, Replay, StopReason, Usage};
 pub use hash::hash_fields;
 pub use host::{Host, InvalidHost};
 pub use id::{Id, InvalidId};

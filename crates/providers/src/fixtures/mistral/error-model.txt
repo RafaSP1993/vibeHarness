@@ -1,0 +1,2 @@
+400
+{"object":"error","message":"Invalid model: mistral-no-such-model","type":"invalid_model","param":null,"code":"1500","raw_status_code":400}

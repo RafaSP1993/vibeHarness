@@ -2,14 +2,16 @@
 
 use std::fmt;
 
-use domain::{ErrorKind, Id, Labels, Micros, Part, PartBody, Prices, Role, StopReason, Usage};
+use domain::{
+    ErrorKind, Id, Labels, Micros, Part, PartBody, Prices, Replay, Role, StopReason, Usage,
+};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::audit;
 use crate::budgets::read_cost;
 use crate::names::Name;
-use crate::{Millis, Replay, Store, StoreError};
+use crate::{Millis, Store, StoreError};
 
 const PAGE: usize = 50;
 /// Letters of a title.

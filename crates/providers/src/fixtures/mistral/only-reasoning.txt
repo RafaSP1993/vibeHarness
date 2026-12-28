@@ -1,0 +1,18 @@
+data: {"id":"fdffa10e2c044d298fdccdea587104ec","object":"chat.completion.chunk","created":1798422058,"model":"mistral-large-4-0","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}
+
+data: {"id":"fdffa10e2c044d298fdccdea587104ec","object":"chat.completion.chunk","created":1798422058,"model":"mistral-large-4-0","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"El usuario me pide"}]}]},"finish_reason":null}],"p":"abcdefghijklmnopqrstuvwxyz012345"}
+
+data: {"id":"fdffa10e2c044d298fdccdea587104ec","object":"chat.completion.chunk","created":1798422058,"model":"mistral-large-4-0","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":" que demuest"}]}]},"finish_reason":null}],"p":"abcdefghi"}
+
+data: {"id":"fdffa10e2c044d298fdccdea587104ec","object":"chat.completion.chunk","created":1798422058,"model":"mistral-large-4-0","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"re"}]}]},"finish_reason":null}],"p":"abcdefghijklmnopqrstuvwxyz01234567"}
+
+data: {"id":"fdffa10e2c044d298fdccdea587104ec","object":"chat.completion.chunk","created":1798422058,"model":"mistral-large-4-0","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":" que la raíz cuadr"}]}]},"finish_reason":null}],"p":"abcdefghij"}
+
+data: {"id":"fdffa10e2c044d298fdccdea587104ec","object":"chat.completion.chunk","created":1798422058,"model":"mistral-large-4-0","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"ada"}]}]},"finish_reason":null}],"p":"abcdefghijklmnopqrstuvwxyz012345"}
+
+data: {"id":"fdffa10e2c044d298fdccdea587104ec","object":"chat.completion.chunk","created":1798422058,"model":"mistral-large-4-0","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":" de 2 es"}]}]},"finish_reason":null}],"p":"abcdefghijklmnopqrstuv"}
+
+data: {"id":"fdffa10e2c044d298fdccdea587104ec","object":"chat.completion.chunk","created":1798422058,"model":"mistral-large-4-0","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":" irracional"}]}]},"finish_reason":"length"}],"usage":{"prompt_tokens":28,"total_tokens":48,"completion_tokens":20,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":19},"service_tier":"standard"},"p":"abcdefghijklmn"}
+
+data: [DONE]
+

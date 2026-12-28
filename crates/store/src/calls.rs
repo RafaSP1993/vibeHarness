@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use domain::{Charged, ErrorKind, Id, Micros, Part, Prices, Role, StopReason, Usage};
+use domain::{Charged, ErrorKind, Id, Micros, Part, Prices, Replay, Role, StopReason, Usage};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::audit::{self, Actor, Entry};
@@ -48,25 +48,6 @@ impl fmt::Debug for CallEnd {
         shown.field("status", &self.status);
         shown.field("error", &self.error);
         shown.finish_non_exhaustive()
-    }
-}
-
-/// What goes back to the provider in the next calls.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Replay {
-    pub format: String,
-    pub body: Vec<u8>,
-}
-
-/// Without the body, which holds the text of the reply.
-impl fmt::Debug for Replay {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "Replay({}, {} bytes)",
-            self.format,
-            self.body.len()
-        )
     }
 }
 
