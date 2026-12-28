@@ -505,9 +505,9 @@ indexes_the_conversations_that_already_exist()
 - *Salir* asks only if a reply is being written or messages wait. When Windows shuts down it does not ask: everything is saved, as now.
 - A notification when a reply ends or fails, only if the window is not in front. Its text is fixed, *"Ha terminado una respuesta"*, without the title or the content, which can be seen on a locked screen. A click opens that conversation. Several in 5 seconds become a single one.
 
-- [ ] **Step 1: Write the failing tests:** what each event does with the window in front, behind and hidden; the grouping, with the paused clock; the text never contains a title; and in the installed app: closing keeps the process and the reply ends, opening again shows it, *Salir* ends the process with the database closed.
-- [ ] **Step 2:** Run them. Expected: they fail; the process ends when the window closes.
-- [ ] **Step 3:** Implement. Windows only shows notifications of an app with an identifier. Check first whether the shortcut of our installer has it; if not, write it in the registry of the user during the installation and remove it on uninstall.
+- [x] **Step 1: Write the failing tests:** what each event does with the window in front, behind and hidden; the grouping, with the paused clock; the text never contains a title; and in the installed app: closing keeps the process and the reply ends, opening again shows it, *Salir* ends the process with the database closed.
+- [x] **Step 2:** Run them. Expected: they fail; the process ends when the window closes.
+- [x] **Step 3:** Implement. Windows only shows notifications of an app with an identifier. Check first whether the shortcut of our installer has it; if not, write it in the registry of the user during the installation and remove it on uninstall. The shortcut has it: the installer of Tauri writes it.
 - [ ] **Step 4:** Compare the memory with the window open and hidden. Write the numbers here.
 - [ ] **Step 5:** Commit `feat(app): go on working with the window closed`.
 

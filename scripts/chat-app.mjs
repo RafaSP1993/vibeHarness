@@ -123,6 +123,20 @@ const steps = {
     await keepWhatIsShown();
   },
   "after quitting": () => compare(0, 2),
+  "after the closed window": async () => {
+    const id = await newest();
+    const { items } = await messages(id);
+    assert.deepEqual(
+      items.map((one) => one.turn_status),
+      ["completed", "completed"],
+    );
+    // The page was hidden and shows the end too.
+    await until("the whole reply", async () =>
+      page.evaluate(`!document.querySelector('app-turn:last-of-type .ending')
+        && ![...document.querySelectorAll('button')].some((one) => one.textContent.includes('Detener'))`),
+    );
+    assert.ok((await reply()).length > readFileSync(file, "utf8").length);
+  },
   "the limit": async () => {
     await limitOfToday(0);
     await write("Hola");

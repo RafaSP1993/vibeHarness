@@ -38,6 +38,8 @@ pub(crate) struct Chat {
 struct Window {
     id: SubscriptionId,
     task: JoinHandle<()>,
+    #[cfg(any(windows, test))]
+    channel: Channel<ChatUpdate>,
     /// How many updates it has read.
     read: watch::Sender<u64>,
 }
@@ -80,6 +82,11 @@ impl Chat {
         }
     }
 
+    #[cfg(windows)]
+    pub(crate) fn updates(&self) -> &Updates {
+        &self.updates
+    }
+
     pub(crate) fn started(&self) -> Option<Engine> {
         self.engine.clone()
     }
@@ -102,7 +109,7 @@ pub(crate) struct ModelChoice {
     name: String,
 }
 
-#[derive(Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub(crate) struct Conversation {
     id: String,
@@ -301,6 +308,11 @@ pub(crate) struct TodaySpending {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export)]
 pub(crate) enum ChatUpdate {
+    /// The user clicked its notification.
+    #[cfg(any(windows, test))]
+    Open {
+        conversation: Conversation,
+    },
     /// Read again all that is shown.
     Reset,
     /// Read again the messages of this conversation.
@@ -503,8 +515,15 @@ pub(crate) async fn updates_open(
     let subscription = chat.updates.subscribe();
     let id = subscription.id();
     let (read, reading) = watch::channel(0);
-    let task = tauri::async_runtime::spawn(forward(subscription, channel, reading));
-    if let Some(old) = chat.window().replace(Window { id, task, read }) {
+    let task = tauri::async_runtime::spawn(forward(subscription, channel.clone(), reading));
+    let window = Window {
+        id,
+        task,
+        #[cfg(any(windows, test))]
+        channel,
+        read,
+    };
+    if let Some(old) = chat.window().replace(window) {
         old.task.abort();
     }
     Ok(())
@@ -627,6 +646,21 @@ impl Chat {
             title: instance.title.clone(),
             version: instance.version,
             running: (self.engine.as_ref()).is_some_and(|engine| engine.is_running(instance.id)),
+        }
+    }
+
+    /// Opens the conversation in the main window, if it still exists.
+    #[cfg(any(windows, test))]
+    pub(crate) async fn bring(&self, database: &Database, id: Id) {
+        let Ok(store) = database.store() else {
+            return;
+        };
+        let Ok(Some(instance)) = store.instance(id).await else {
+            return;
+        };
+        let conversation = self.show(&instance);
+        if let Some(window) = &*self.window() {
+            let _ = window.channel.send(ChatUpdate::Open { conversation });
         }
     }
 
@@ -814,35 +848,14 @@ mod tests {
     use tauri::async_runtime::block_on;
     use tauri::ipc::InvokeResponseBody;
     use tauri::test::MockRuntime;
-    use tauri::{App, Manager, WebviewWindow};
+    use tauri::{Manager, WebviewWindow};
     use tempfile::tempdir;
 
     use super::*;
-    use crate::testing::{app, app_in, call};
-    use crate::windows::MAIN;
-
-    fn main(app: &App<MockRuntime>) -> WebviewWindow<MockRuntime> {
-        app.get_webview_window(MAIN).unwrap()
-    }
+    use crate::testing::{PERSONAL, app, app_in, call, main, new_chat, send};
 
     fn code(answer: Result<Value, Value>) -> String {
         answer.unwrap_err()["code"].as_str().unwrap().into()
-    }
-
-    const PERSONAL: &str = "01980000-0000-7000-8000-000000000001";
-
-    fn new_chat(window: &WebviewWindow<MockRuntime>) -> String {
-        let models = call(window, "models_list", json!({})).unwrap();
-        let id = Id::new().to_string();
-        let body = json!({ "id": id, "projectId": PERSONAL, "modelId": models[0]["id"] });
-        let made = call(window, "instances_create", body).unwrap();
-        made["id"].as_str().unwrap().into()
-    }
-
-    fn send(window: &WebviewWindow<MockRuntime>, chat: &str, text: &str) -> Result<Value, Value> {
-        let id = Id::new().to_string();
-        let body = json!({ "id": id, "instanceId": chat, "text": text });
-        call(window, "messages_send", body)
     }
 
     fn messages(window: &WebviewWindow<MockRuntime>, chat: &str) -> Value {
@@ -1280,6 +1293,32 @@ mod tests {
             sleep(Duration::from_millis(10));
         }
         panic!("no reason");
+    }
+
+    #[test]
+    fn a_notification_opens_its_conversation() {
+        let (app, _dir) = app();
+        let window = main(&app);
+        let chat = new_chat(&window);
+        let state = app.state::<Chat>();
+        let database = app.state::<Database>();
+        let id = chat.parse().unwrap();
+        // Without a page there is nobody to tell.
+        block_on(state.bring(&database, id));
+        let (sender, received) = std::sync::mpsc::channel();
+        let channel = Channel::new(move |body| {
+            if let InvokeResponseBody::Json(text) = body {
+                let _ = sender.send(serde_json::from_str::<Value>(&text).unwrap());
+            }
+            Ok(())
+        });
+        block_on(updates_open(app.state::<Chat>(), channel)).unwrap();
+        block_on(state.bring(&database, Id::new()));
+        block_on(state.bring(&database, id));
+        let update = received.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(update["type"], "open");
+        assert_eq!(update["conversation"]["id"], json!(chat));
+        assert_eq!(update["conversation"]["project_id"], PERSONAL);
     }
 
     #[test]

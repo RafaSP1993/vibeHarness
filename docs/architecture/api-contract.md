@@ -20,7 +20,7 @@
 - The engine does not depend on Tauri. A local service could be added later without changing it.
 
 **Principles**
-1. The core holds the truth. The window can be closed or reloaded and work continues.
+1. The core holds the truth. The window can be closed or reloaded and work continues: closing it only hides it, and *Salir*, in the menu of the icon next to the clock, ends the app.
 2. Long work never blocks a command. It returns at once, and progress arrives by the channel.
 3. Sending something twice never runs it twice.
 4. UI types are generated from the Rust types, so both sides cannot drift apart.
@@ -132,7 +132,7 @@ messages_send {
 
 The UI opens one Tauri *channel* per window. Channels are fast and keep the order; Tauri's *events* are not meant for high volume [3].
 
-**Built in milestone 2** (`ChatUpdate`): `reset`; `changed` (a conversation has news, read it again); `limit_warning`; `retrying` (the problem and the wait); `part_started` and `part_delta`. The table below is the whole design.
+**Built in milestone 2** (`ChatUpdate`): `reset`; `changed` (a conversation has news, read it again); `limit_warning`; `retrying` (the problem and the wait); `part_started` and `part_delta`. **Milestone 3** adds `queue_changed`, and `open` (the user clicked the notification of this conversation). The table below is the whole design.
 
 **Two levels of detail:**
 - State changes arrive for **all** conversations: running, waiting for approval, finished, failed.
