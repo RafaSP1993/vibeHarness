@@ -68,6 +68,39 @@ describe('SafeTextComponent', () => {
     expect(page.textContent).toBe('Imagen: a cat (https://evil.example/pixel.png)');
   });
 
+  it.each([
+    ['[a]: https://evil.example "HIDDEN"\n\nb', 'HIDDEN'],
+    ['[a](https://ok.example "HIDDEN")', 'HIDDEN'],
+    ['![a](https://ok.example "HIDDEN")', 'HIDDEN'],
+    ['```sh HIDDEN\nls\n```', 'sh HIDDEN'],
+    ['| a |\n|---|\n| b | HIDDEN |', 'HIDDEN'],
+    ['| a |\n|---|\n| b \\| c |', 'b | c'],
+    ['<!-- HIDDEN -->', 'HIDDEN'],
+  ])('leaves nothing of %j out', async (text, expected) => {
+    const { page } = await show(text);
+    expect(page.textContent).toContain(expected);
+  });
+
+  it.each(['\u202Ex', '\u2069\u202Ex', '&#x2069;&#x202e;x', '`\u2069\u202E`', '\u200F1'])(
+    'does not let the link text %j change the order of the host',
+    async (text) => {
+      const { page } = await show(`[${text}](https://evil.example)`);
+      expect(page.querySelector('button')?.textContent).toMatch(
+        /U\+[\dA-F]{4}.*\(evil\.example\)$/,
+      );
+      expect(page.textContent).not.toMatch(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/);
+    },
+  );
+
+  it('does not open a link while Enter is held', async () => {
+    const { page } = await show('[a](https://ok.example)');
+    for (const repeat of [false, true]) {
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', repeat, cancelable: true });
+      page.querySelector('button')?.dispatchEvent(enter);
+      expect(enter.defaultPrevented).toBe(repeat);
+    }
+  });
+
   it('shows normal text, marks and code', async () => {
     const text =
       '# Title\n\nOne *two* **three** ~~four~~ `five`\n\n```js\na < b\n```\n\n> six\n\n---';
@@ -102,7 +135,7 @@ describe('SafeTextComponent', () => {
     );
     expect(page.textContent).toContain('https://bank.example (evil.example)');
     expect(page.textContent).toContain('(xn--bnk-qla.example)');
-    expect(page.querySelectorAll('bdi').length).toBe(2);
+    expect(page.querySelectorAll('button > bdi').length).toBe(4);
     button(page, 'evil.example').click();
     await fixture.whenStable();
     expect(openLink.mock.calls).toEqual([['https://evil.example/a?b=1']]);

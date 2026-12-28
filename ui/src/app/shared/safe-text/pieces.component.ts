@@ -14,4 +14,8 @@ import type { Piece } from './pieces';
 export class PiecesComponent {
   readonly pieces = input.required<Piece[]>();
   readonly opened = output<string>();
+
+  protected ignoreRepeated(event: KeyboardEvent): void {
+    if (event.repeat) event.preventDefault();
+  }
 }

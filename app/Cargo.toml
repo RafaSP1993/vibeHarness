@@ -20,8 +20,8 @@ ts-rs = "12"
 [target.'cfg(windows)'.dependencies]
 # Opens links. With this feature it calls Windows directly, without a command line.
 open = { version = "5.4", features = ["shellexecute-on-windows"] }
-# Shows an error when there is no window to show it in.
-rfd = { version = "0.18", default-features = false }
+# Shows errors without a window, and asks before opening a link, with buttons of our own.
+rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"] }
 tokio = { workspace = true, features = ["macros", "net", "sync"] }
 
 [build-dependencies]
@@ -31,6 +31,12 @@ tauri-build = { version = "2.8", features = [] }
 tauri = { version = "2.13", features = ["test"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+
+# Its tests would need the manifest that gives Windows the new dialogs, and it has none.
+[[bin]]
+name = "vibeharness"
+path = "src/main.rs"
+test = false
 
 [features]
 # Set by the Tauri command line for released versions.

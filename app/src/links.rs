@@ -58,6 +58,9 @@ fn check(text: &str) -> Option<Url> {
 fn ask_and_open<R: Runtime>(window: &WebviewWindow<R>, url: &Url) -> bool {
     use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
 
+    const CLOSE: &str = "No abrir";
+    const OPEN: &str = "Abrir";
+
     // `Url` writes everything in ASCII, so nothing in it can hide or change its order.
     let answer = MessageDialog::new()
         .set_parent(window)
@@ -67,9 +70,10 @@ fn ask_and_open<R: Runtime>(window: &WebviewWindow<R>, url: &Url) -> bool {
             "¿Abrir esta dirección en tu navegador?\n\n{url}\n\nEl sitio es: {}",
             url.host_str().unwrap_or_default()
         ))
-        .set_buttons(MessageButtons::YesNo)
+        // The first button is the default one, so an Enter by accident opens nothing.
+        .set_buttons(MessageButtons::OkCancelCustom(CLOSE.into(), OPEN.into()))
         .show();
-    answer != MessageDialogResult::Yes || open::that_detached(url.as_str()).is_ok()
+    answer != MessageDialogResult::Custom(OPEN.into()) || open::that_detached(url.as_str()).is_ok()
 }
 
 #[cfg(any(not(windows), test))]

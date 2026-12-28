@@ -4,6 +4,8 @@ const tseslint = require('typescript-eslint');
 
 const NO_HTML = 'Text never becomes HTML. Use <app-safe-text>, or bind `textContent`.';
 
+const HTML_SINKS = String.raw`/^\[?((inner|outer)HTML|insertAdjacentHTML|srcdoc|setHTML(Unsafe)?|parseHTMLUnsafe|createContextualFragment|DOMParser|bypassSecurityTrust.*)\]?$/`;
+
 module.exports = tseslint.config(
   { ignores: ['src/app/generated/**'] },
   {
@@ -19,9 +21,12 @@ module.exports = tseslint.config(
       'no-restricted-syntax': [
         'error',
         {
-          selector:
-            ':matches(MemberExpression > Identifier.property, MemberExpression > Literal.property, Property > Identifier.key, Property > Literal.key)' +
-            ':matches([name=/^(inner|outer)HTML$|^(insertAdjacentHTML|srcdoc|bypassSecurityTrust.*)$/], [value=/^\\[?((inner|outer)HTML|insertAdjacentHTML|srcdoc|bypassSecurityTrust.*)\\]?$/])',
+          // Everything that turns text into HTML, named as a property or in a text.
+          selector: `:matches(Identifier[name=${HTML_SINKS}], Literal[value=${HTML_SINKS}], TemplateElement[value.raw=${HTML_SINKS}])`,
+          message: NO_HTML,
+        },
+        {
+          selector: 'MemberExpression[object.name="document"][property.name=/^write(ln)?$/]',
           message: NO_HTML,
         },
       ],

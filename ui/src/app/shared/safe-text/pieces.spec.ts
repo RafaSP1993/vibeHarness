@@ -9,6 +9,14 @@ describe('toPieces', () => {
     ['nested lists', Array.from({ length: 300 }, (_, i) => ' '.repeat(2 * i) + '- a').join('\n')],
     ['nested marks', '*a **b '.repeat(3000)],
     ['too many pieces', '*a* '.repeat(30_000)],
+    ['one line of quotes', '>'.repeat(990_000)],
+    ['a list item with many lines', '- a\n' + '  b\n'.repeat(200_000)],
+    ['a list item that goes on', '- a\n' + 'b\n'.repeat(200_000)],
+    ['a list item with long lines', '- a\n' + `  ${'b'.repeat(60)}\n`.repeat(15_000)],
+    ['a quote with many lines', '> a\n'.repeat(200_000)],
+    ['a list item with empty lines', '- a\n' + '\n  b\n'.repeat(150_000)],
+    ['many short items', '- a\n'.repeat(200_000)],
+    ['several long items', ('- a\n' + '  b\n'.repeat(2500) + '\nx\n\n').repeat(60)],
     ['too much text', '# a\n'.repeat(300_000)],
   ])('answers soon and keeps the text of %s', (_, text) => {
     const start = performance.now();
@@ -23,6 +31,15 @@ describe('toPieces', () => {
     for (const text of ['> '.repeat(21) + '*a*', '*a* '.repeat(30_000), rows, long]) {
       expect(toPieces(text)).toEqual(plain(text));
     }
+  });
+
+  it('reads long answers', () => {
+    const answer = ('## Title\n\n' + 'Some words. '.repeat(40) + '\n\n- one\n- two\n\n').repeat(
+      300,
+    );
+    expect(toPieces(answer).length).toBe(900);
+    const [code] = toPieces('```\n' + '  line of code\n'.repeat(2000) + '```');
+    expect(code.kind).toBe('codeblock');
   });
 
   it('reads entities once', () => {

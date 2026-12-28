@@ -7,6 +7,9 @@
       <code class="text-break" [textContent]="piece.text"></code>
     }
     @case ('codeblock') {
+      @if (piece.info) {
+        <div class="small text-body-secondary" [textContent]="piece.info"></div>
+      }
       <pre
         class="p-3 bg-body-tertiary"
       ><code class="text-body" [textContent]="piece.text"></code></pre>
@@ -49,14 +52,15 @@
       </div>
     }
     @case ('link') {
-      <!-- `bdi` keeps the direction of the text away from the host. -->
+      <!-- A held Enter does nothing, because it could also answer the question of the core. -->
       <button
         type="button"
         class="btn btn-link d-inline p-0 align-baseline text-start text-break"
         (click)="opened.emit(piece.url)"
+        (keydown)="ignoreRepeated($event)"
       >
-        <bdi><app-pieces [pieces]="piece.pieces" (opened)="opened.emit($event)" /></bdi
-        ><span [textContent]="' (' + piece.host + ')'"></span>
+        <bdi><app-pieces [pieces]="piece.pieces" /></bdi>
+        <bdi [textContent]="' (' + piece.host + ')'"></bdi>
       </button>
     }
     @case ('list') {
