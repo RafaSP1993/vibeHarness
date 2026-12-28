@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use domain::{Action, CallError, Charged, Effect, ErrorKind, Event, Host, Id, Labels, PartKind};
-use engine::simulated::{Simulated, Step, reply};
+use engine::simulated::{Simulated, Step, question, reply};
+use providers::CallInput;
 use store::{Store, StoreError};
 
 /// Slow enough to stop it, or to close the app in the middle.
@@ -15,12 +16,22 @@ pub(crate) fn model() -> Simulated {
     Simulated::answering(answer)
 }
 
-fn answer(question: &str) -> Vec<Step> {
+fn answer(input: &CallInput) -> Vec<Step> {
+    let question = question(input);
+    let instructions = match &input.instructions {
+        Some(text) => format!("Las instrucciones del proyecto dicen:\n\n{text}"),
+        None => "El proyecto no tiene instrucciones.".into(),
+    };
+    let model = &input.model;
     let text = format!(
-        "Soy un **modelo simulado**: no gasto dinero ni uso internet. Has escrito:\n\n{question}\n\n\
+        "Soy un **modelo simulado**: no gasto dinero ni uso internet. Me llamas como `{model}`. \
+         {instructions}\n\nHas escrito:\n\n{question}\n\n\
          ## Qué puedes probar\n\n\
          - Pulsa *Detener* mientras escribo, y después *Reintentar*.\n\
-         - Cierra la app a mitad de una respuesta y vuelve a abrirla.\n\
+         - Escribe otro mensaje mientras contesto: espera su turno.\n\
+         - Selecciona una parte de este texto para citarla.\n\
+         - Cierra la ventana a mitad de una respuesta: sigo trabajando, y el icono junto al reloj \
+         vuelve a abrirla.\n\
          - Escribe un mensaje con la palabra `{CUT}` para ver una respuesta cortada.\n\
          - Pon un límite de gasto de 0 y envía otro mensaje.\n\n\
          ```rust\nlet total = 2 + 3; // Así se ve el código\n```\n\n\
@@ -105,6 +116,7 @@ pub(crate) async fn fill(store: &Store) -> Result<(), StoreError> {
 
 #[cfg(test)]
 mod tests {
+    use providers::Sent;
     use tempfile::tempdir;
 
     use super::*;
@@ -117,16 +129,37 @@ mod tests {
         steps.iter().filter_map(text).collect()
     }
 
+    fn input(message: &str, instructions: Option<&str>) -> CallInput {
+        CallInput {
+            call_id: Id::new(),
+            instance_id: Id::new(),
+            model: "large".into(),
+            policy: String::new(),
+            instructions: instructions.map(Into::into),
+            history: vec![Sent::User(message.into())],
+            max_output: 1,
+        }
+    }
+
+    #[test]
+    fn the_model_says_what_it_received() {
+        let told = text(&answer(&input("Hola", Some("Sé breve"))));
+        assert!(told.contains("Me llamas como `large`"));
+        assert!(told.contains("Las instrucciones del proyecto dicen:\n\nSé breve\n\n"));
+        let told = text(&answer(&input("Hola", None)));
+        assert!(told.contains("El proyecto no tiene instrucciones."));
+    }
+
     #[test]
     fn the_model_repeats_the_message_and_can_fail() {
         assert!(model().received().is_empty());
-        let steps = answer("Hola");
+        let steps = answer(&input("Hola", None));
         assert!(text(&steps).contains("Has escrito:\n\nHola\n\n"));
         assert!(matches!(
             steps.last(),
             Some(Step::Send(Event::Finished { .. }))
         ));
-        let steps = answer("un fallo");
+        let steps = answer(&input("un fallo", None));
         assert!(text(&steps).starts_with("Soy un **modelo simulado**"));
         assert!(matches!(steps.last(), Some(Step::Fail(_))));
     }
