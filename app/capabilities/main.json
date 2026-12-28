@@ -30,6 +30,7 @@
     "allow-queue-list",
     "allow-queue-edit",
     "allow-queue-remove",
-    "allow-queue-send-now"
+    "allow-queue-send-now",
+    "allow-backups-notice"
   ]
 }

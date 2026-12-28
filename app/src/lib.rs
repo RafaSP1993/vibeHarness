@@ -125,6 +125,7 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         waiting::queue_edit,
         waiting::queue_remove,
         waiting::queue_send_now,
+        backups::commands::backups_notice,
         protected::approvals_list,
         protected::approvals_decide,
         protected::provider_keys_list,
@@ -143,6 +144,7 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         backups::commands::backup_key_saved,
         protected::retention_get,
         protected::retention_save,
+        protected::retention_preview,
     ])
 }
 

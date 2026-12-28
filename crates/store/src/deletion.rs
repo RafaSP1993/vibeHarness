@@ -11,6 +11,10 @@ use crate::conversations::read_id;
 use crate::projects::record;
 use crate::{ConversationError, Millis, ProjectError, Store, StoreError};
 
+/// The ones that were last used before `?1`.
+const UNUSED: &str = "deleting = 0 AND kind = 'chat' AND updated_at < ?1
+    AND NOT EXISTS (SELECT 1 FROM turns WHERE instance_id = instances.id AND status = 'running')
+    AND NOT EXISTS (SELECT 1 FROM queued_messages WHERE instance_id = instances.id)";
 const DAY: Millis = 24 * 60 * 60 * 1000;
 /// Writes wait for as long as this at most.
 const LOG_WAIT: Duration = Duration::from_millis(200);
@@ -63,18 +67,22 @@ impl Store {
                 return Ok(0);
             };
             let limit = now - Millis::from(days) * DAY;
-            let sql = "UPDATE instances SET deleting = 1
-                       WHERE deleting = 0 AND kind = 'chat' AND updated_at < ?1
-                           AND NOT EXISTS (SELECT 1 FROM turns
-                                           WHERE instance_id = instances.id AND status = 'running')
-                           AND NOT EXISTS (SELECT 1 FROM queued_messages
-                                           WHERE instance_id = instances.id)
-                       RETURNING id";
-            let marked = read_ids(connection, sql, limit)?;
+            let sql = format!("UPDATE instances SET deleting = 1 WHERE {UNUSED} RETURNING id");
+            let marked = read_ids(connection, &sql, limit)?;
             for id in &marked {
                 record(connection, "conversation_expired", *id, None)?;
             }
             Ok(marked.len())
+        })
+        .await
+    }
+
+    /// How many conversations nobody has used for so many days.
+    pub async fn count_expired(&self, days: u16, now: Millis) -> Result<u32, StoreError> {
+        self.read(move |connection| {
+            let sql = format!("SELECT count(*) FROM instances WHERE {UNUSED}");
+            let limit = now - Millis::from(days) * DAY;
+            Ok(connection.query_row(&sql, [limit], |row| row.get(0))?)
         })
         .await
     }
