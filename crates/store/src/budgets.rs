@@ -28,7 +28,7 @@ pub enum Scope {
 #[derive(Debug)]
 #[must_use]
 pub struct Reservation {
-    id: Id,
+    pub(crate) id: Id,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -98,7 +98,7 @@ fn save_limits(connection: &Connection, limits: Limits) -> Result<(), StoreError
 }
 
 /// The check and the insertion share a transaction, so two calls cannot use the same money.
-fn reserve(
+pub(crate) fn reserve(
     connection: &Connection,
     turn_id: Id,
     max_cost: Micros,
@@ -141,7 +141,7 @@ fn reserve(
     Ok(Ok(Reservation { id }))
 }
 
-fn settle(connection: &Connection, id: Id, cost: Micros) -> Result<(), StoreError> {
+pub(crate) fn settle(connection: &Connection, id: Id, cost: Micros) -> Result<(), StoreError> {
     let changed = connection.execute(
         "UPDATE spending SET state = 'settled', cost = ?2 WHERE id = ?1 AND state = 'reserved'",
         params![id.to_string(), cost.get()],
@@ -173,7 +173,7 @@ fn used(connection: &Connection, column: &'static str, value: &str) -> Result<Us
     Ok(used)
 }
 
-fn read_cost(row: &Row, index: usize) -> rusqlite::Result<Micros> {
+pub(crate) fn read_cost(row: &Row, index: usize) -> rusqlite::Result<Micros> {
     to_micros(index, row.get(index)?)
 }
 

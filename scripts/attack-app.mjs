@@ -95,20 +95,25 @@ function add(tag, attributes) {
 /** Counts what arrives at a new address of this computer, by TCP and UDP. */
 async function listen() {
   let arrived = 0;
-  const server = createServer((_, answer) => {
+  const seen = [];
+  const server = createServer((request, answer) => {
+    seen.push(`${request.method} ${request.headers['user-agent']}`);
     // As a file to save, so that the attacks that follow it do not lose their page.
     answer.setHeader('content-disposition', 'attachment');
     answer.end();
   });
   server.on('connection', () => arrived++);
   const { port, socket } = await openBoth(server);
-  socket.on('message', () => arrived++);
+  socket.on('message', () => {
+    arrived++;
+    seen.push('UDP');
+  });
   const close = () => {
     server.close();
     server.closeAllConnections();
     socket.close();
   };
-  return { url: `http://127.0.0.1:${port}`, arrived: () => arrived > 0, close };
+  return { url: `http://127.0.0.1:${port}`, arrived: () => arrived > 0, seen, close };
 }
 
 /** Opens the same port for TCP and UDP. Windows may refuse one by UDP, and then it tries another. */
@@ -129,11 +134,12 @@ async function openBoth(server) {
 }
 
 /** Sends something out from a page with `code`, and says if it arrived. */
-async function sendOut(page, code) {
+async function sendOut(page, code, note) {
   const listener = await listen();
   await page.evaluate(`{ ${code(listener.url)}; undefined }`).catch(refused);
   for (let i = 0; i < 50 && !listener.arrived(); i++) await pause(100);
   listener.close();
+  if (listener.arrived()) note?.(`arrived: ${listener.seen.join(', ') || 'only a connection'}`);
   return listener.arrived();
 }
 
@@ -170,13 +176,23 @@ async function attack(page, other) {
   attacks.push(['shared storage', other.evaluate(`localStorage.getItem('attack') !== null`)]);
 
   const results = {};
+  const notes = [];
   for (const [name, result] of attacks) results[name] = await result;
   for (const [name, code] of Object.entries(leaving)) {
-    const arrived = await sendOut(page, code).catch(() => true);
-    const lost = !(await page.evaluate(`'pause' in window`).catch(() => false));
+    // Why it worked, to tell an attack from a problem of the page.
+    const note = (text) => notes.push(`${name}: ${text}`);
+    const fail = (error) => {
+      note(error.message);
+      return true;
+    };
+    const arrived = await sendOut(page, code, note).catch(fail);
+    const same = `'pause' in window || location.href`;
+    const lost = await page
+      .evaluate(same)
+      .then((value) => value !== true && fail(Error(value)), fail);
     results[name] = arrived || lost;
   }
-  return results;
+  return { results, notes };
 }
 
 /** The same attacks where nothing stops them. */
@@ -197,7 +213,7 @@ async function attackOpenPage() {
     await until('the open page', () => page.evaluate(`document.body?.innerText === 'open'`));
     const other = `window.open('/other') !== null`;
     await page.evaluate(other);
-    return await attack(page, await connect(folder, '/other'));
+    return (await attack(page, await connect(folder, '/other'))).results;
   } finally {
     child.kill();
     server.closeAllConnections();
@@ -225,7 +241,10 @@ async function attackApp() {
     return found.length === 1 && found;
   });
   const guarded = await connect(join(data, 'protected', profile));
-  return { ...(await attackCommands(main)), ...(await attack(main, guarded)) };
+  const commands = await attackCommands(main);
+  const { results, notes } = await attack(main, guarded);
+  for (const note of notes) console.log(note);
+  return { ...commands, ...results };
 }
 
 const [app, open] = await Promise.all([attackApp(), attackOpenPage()]);

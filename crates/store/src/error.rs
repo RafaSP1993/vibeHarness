@@ -13,6 +13,8 @@ pub enum StoreError {
     Io { path: PathBuf, source: io::Error },
     #[error("a database job failed unexpectedly")]
     Panicked,
+    #[error("a saved value is not valid")]
+    Invalid,
     #[error("the database is closed")]
     Closed,
     #[error(transparent)]
