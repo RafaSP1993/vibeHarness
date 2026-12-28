@@ -17,11 +17,18 @@ public static class Window {
 }
 '@
 
+function Get-Browsers {
+    # The browser processes of the app, without their children.
+    Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" |
+        Where-Object { $_.CommandLine -like '*com.vibeharness.desktop*' -and $_.CommandLine -notlike '*--type=*' }
+}
 function Assert($condition, $message) {
     if (-not $condition) {
         # The log holds no private data. The second list shows what was only late.
         Get-Content "$(Split-Path $database)\logs\app.log" -Tail 20 -ErrorAction Ignore | Out-Host
         Get-ChildItem (Split-Path $database) -ErrorAction Ignore | Out-Host
+        Get-ChildItem "$(Split-Path $database)\EBWebView" -ErrorAction Ignore | Out-Host
+        Get-Browsers | ForEach-Object { Write-Host $_.ProcessId $_.CommandLine }
         Start-Sleep 5
         Get-ChildItem (Split-Path $database) -ErrorAction Ignore | Out-Host
         throw "FAILED: $message"
@@ -59,6 +66,8 @@ Assert ($first.ExitCode -eq 0) 'the app ends without errors'
 Assert (-not (Test-Path "$database-wal")) 'the database was closed cleanly'
 
 $data = Split-Path $database
+# A new start would share the old browser, and its options.
+Assert (Wait-Until 30 { -not (Get-Browsers) }) 'the browser ends too'
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=0'
 $third = Start-Process $app -PassThru
 node "$PSScriptRoot\inspect-app.mjs" $data
