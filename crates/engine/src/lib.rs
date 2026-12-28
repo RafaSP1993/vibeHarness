@@ -64,8 +64,16 @@ pub struct Engine {
 struct State {
     closing: bool,
     warned: Warned,
-    /// To each turn, how it must end.
-    running: HashMap<Id, watch::Sender<Option<Status>>>,
+    /// By conversation.
+    running: HashMap<Id, Running>,
+    /// Why the last turn of a conversation made no call.
+    refusals: HashMap<Id, (Id, Refusal)>,
+}
+
+struct Running {
+    turn_id: Id,
+    /// How it must end.
+    end: watch::Sender<Option<Status>>,
 }
 
 impl Engine {
@@ -113,9 +121,13 @@ impl Engine {
         whole(async move {
             engine.check_open()?;
             let instance_id = engine.store.retry_turn(turn_id).await?;
-            let turns = history::to_answer(engine.store.history(instance_id).await?);
-            if let Err(error) = engine.check_size(instance_id, &turns, 0).await {
-                engine.store.finish_turn(turn_id, Status::Failed).await?;
+            let checked = async {
+                let turns = history::to_answer(engine.store.history(instance_id).await?);
+                engine.check_size(instance_id, &turns, 0).await
+            };
+            if let Err(error) = checked.await {
+                let save = || engine.store.finish_turn(turn_id, Status::Failed);
+                turn::insist(save).await?;
                 return Err(error);
             }
             engine.start(turn_id, instance_id).await;
@@ -131,9 +143,21 @@ impl Engine {
 
     /// Ends the reply and keeps its text. If it had already ended, it does nothing.
     pub fn stop(&self, turn_id: Id) {
-        if let Some(turn) = self.state().running.get(&turn_id) {
-            turn.send_replace(Some(Status::Stopped));
+        for turn in self.state().running.values() {
+            if turn.turn_id == turn_id {
+                turn.end.send_replace(Some(Status::Stopped));
+            }
         }
+    }
+
+    /// Also between two calls of the same turn.
+    pub fn is_running(&self, instance_id: Id) -> bool {
+        self.state().running.contains_key(&instance_id)
+    }
+
+    /// The last turn of the conversation, if something refused its call. A restart forgets it.
+    pub fn refusal(&self, instance_id: Id) -> Option<(Id, Refusal)> {
+        self.state().refusals.get(&instance_id).copied()
     }
 
     /// Ends every turn and saves its text. No other can start.
@@ -143,7 +167,7 @@ impl Engine {
             state.closing = true;
             for turn in state.running.values() {
                 // The user can have stopped it just before.
-                turn.send_if_modified(|end| {
+                turn.end.send_if_modified(|end| {
                     let changes = end.is_none();
                     end.get_or_insert(Status::Interrupted);
                     changes
@@ -192,8 +216,11 @@ impl Engine {
         let open = {
             let mut state = self.state();
             if !state.closing {
-                state.running.insert(turn_id, sender.clone());
+                let end = sender.clone();
+                state.running.insert(instance_id, Running { turn_id, end });
+                state.refusals.remove(&instance_id);
                 self.count.send_modify(|count| *count += 1);
+                self.turn_changed(instance_id, turn_id, Status::Running, None);
             }
             !state.closing
         };
@@ -202,7 +229,6 @@ impl Engine {
             let _ = self.store.finish_turn(turn_id, Status::Interrupted).await;
             return;
         }
-        self.turn_changed(instance_id, turn_id, Status::Running, None);
         let engine = self.clone();
         tokio::spawn(async move {
             let run = turn::run(engine.clone(), turn_id, instance_id, end);
@@ -215,13 +241,16 @@ impl Engine {
                 tokio::time::sleep(SLOW_RETRY).await;
             }
             let mut state = engine.state();
-            // The user can have asked again for the same turn by now.
-            let same = |turn: &watch::Sender<_>| turn.same_channel(&sender);
-            if state.running.get(&turn_id).is_some_and(same) {
-                state.running.remove(&turn_id);
+            // Another turn can have started by now, and its news must be the last.
+            let same = |turn: &Running| turn.end.same_channel(&sender);
+            if state.running.get(&instance_id).is_some_and(same) {
+                state.running.remove(&instance_id);
+                if let Some(refusal) = refusal {
+                    state.refusals.insert(instance_id, (turn_id, refusal));
+                }
+                engine.turn_changed(instance_id, turn_id, status, refusal);
             }
             drop(state);
-            engine.turn_changed(instance_id, turn_id, status, refusal);
             engine.count.send_modify(|count| *count -= 1);
         });
     }

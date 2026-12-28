@@ -506,7 +506,9 @@ async fn without_usage_the_highest_cost_stays() {
 #[tokio::test]
 async fn an_absurd_usage_does_not_lose_the_reply() {
     let (_dir, store) = new_store();
-    let absurd: [fn(&mut Usage); 2] = [
+    let absurd: [fn(&mut Usage); 3] = [
+        // JavaScript would round it.
+        |usage| usage.output = Some(1 << 60),
         |usage| usage.output = Some(u64::MAX),
         |usage| usage.cache_read = Some(u64::MAX),
     ];

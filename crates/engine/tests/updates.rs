@@ -1,11 +1,13 @@
 mod common;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use common::*;
-use domain::{Charged, ErrorKind, Id};
+use domain::{Charged, ErrorKind, Id, PartBody};
 use engine::simulated::{Step, reply};
-use engine::{Refusal, Subscription, Update};
+use engine::{Engine, NewMessage, Refusal, Subscription, Update, Updates};
+use providers::{Answer, CallInput, Provider, Stream};
 use store::{Scope, Status};
 use tokio::time::timeout;
 
@@ -170,4 +172,97 @@ async fn a_closed_window_does_not_stop_the_turn() {
     app.send("Hola").await;
     drop(window);
     assert_eq!(shown(&app.ended().await[1]), "One two");
+}
+
+#[tokio::test]
+async fn a_turn_runs_from_its_start_to_its_end() {
+    let retry = vec![Step::Fail(failure(ErrorKind::Overloaded))];
+    let app = App::new([retry]).await;
+    let mut window = app.engine.updates().subscribe();
+    let turn_id = app.send("Hola").await;
+    loop {
+        // Also between two calls.
+        assert!(app.engine.is_running(app.chat.id));
+        if let Update::CallFailed { .. } = window.next().await {
+            break;
+        }
+    }
+    assert!(app.engine.updates().running(app.chat.id).is_none());
+    assert!(app.engine.is_running(app.chat.id));
+    app.engine.stop(turn_id);
+    until_the_end(&mut window, turn_id).await;
+    assert!(!app.engine.is_running(app.chat.id));
+}
+
+#[tokio::test]
+async fn the_reason_of_a_refusal_is_kept_until_the_next_turn() {
+    let app = App::new([]).await;
+    let mut window = app.engine.updates().subscribe();
+    app.limit(None, Some(0)).await;
+    let turn_id = app.send("Hola").await;
+    until_the_end(&mut window, turn_id).await;
+    let (turn, refusal) = app.engine.refusal(app.chat.id).unwrap();
+    assert_eq!(turn, turn_id);
+    assert!(matches!(
+        refusal,
+        Refusal::Limit {
+            scope: Scope::DayCost,
+            ..
+        }
+    ));
+    app.limit(None, None).await;
+    app.engine.retry(turn_id).await.unwrap();
+    assert!(app.engine.refusal(app.chat.id).is_none());
+}
+
+struct Broken;
+
+impl Provider for Broken {
+    fn format(&self) -> &'static str {
+        "broken"
+    }
+
+    fn call(&self, _: CallInput) -> Answer<'_, Box<dyn Stream>> {
+        Box::pin(async { panic!("a mistake in the program") })
+    }
+}
+
+#[tokio::test]
+async fn a_panic_leaves_no_reply_behind() {
+    let app = App::new([]).await;
+    let engine = Engine::new(app.store.clone(), Arc::new(Broken), Updates::default());
+    let mut window = engine.updates().subscribe();
+    let message = NewMessage {
+        id: Id::new(),
+        instance_id: app.chat.id,
+        text: "Hola".into(),
+    };
+    let turn_id = turn_of(engine.send(message).await);
+    until_the_end(&mut window, turn_id).await;
+    assert!(engine.updates().running(app.chat.id).is_none());
+    assert!(!engine.is_running(app.chat.id));
+}
+
+#[tokio::test]
+async fn the_saved_text_is_never_newer_than_the_live_one() {
+    let long = "word ".repeat(3_000);
+    let app = App::new([reply(&long, QUICK)]).await;
+    app.send("Hola").await;
+    let mut compared = 0;
+    while compared < 50 {
+        let saved = app.messages().await.get(1).map(shown).unwrap_or_default();
+        let Some(live) = app.engine.updates().running(app.chat.id) else {
+            continue;
+        };
+        let PartBody::Text(text) = live
+            .parts
+            .first()
+            .cloned()
+            .unwrap_or(PartBody::Text(String::new()))
+        else {
+            panic!("another kind");
+        };
+        assert!(text.len() >= saved.len());
+        compared += usize::from(!saved.is_empty());
+    }
 }

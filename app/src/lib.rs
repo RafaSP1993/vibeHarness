@@ -98,6 +98,7 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         chat::spending_today,
         chat::updates_open,
         chat::updates_watch,
+        chat::updates_read,
         protected::approvals_list,
         protected::approvals_decide,
         protected::provider_keys_list,

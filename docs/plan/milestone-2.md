@@ -300,9 +300,9 @@ Text is grouped every 40 ms. A subscription holds up to 1,000 updates; beyond th
 
 **Files:** Create `app/src/chat.rs`, new files in `ui/src/app/generated/`. Modify `app/src/{commands.rs,lib.rs,windows.rs,status.rs}`, `app/capabilities/main.json`, `ui/src/app/protected/keys/`, `docs/architecture/api-contract.md`.
 
-**Interfaces — commands of the main window:** `instances_list { cursor }`, `instances_create { id, model_id }`, `messages_list { instance_id, cursor }`, `messages_send { id, instance_id, text }`, `turns_stop { turn_id }`, `turns_retry { turn_id }`, `models_list`, `updates_open { channel }`, `updates_watch { instance_ids }`, and `spending_today` for the total of the day. The protected window gets none of them, only `privacy_panel_open`, which opens one fixed address.
+**Interfaces — commands of the main window:** `instances_list { cursor }`, `instances_create { id, model_id }`, `messages_list { instance_id, cursor }`, `messages_send { id, instance_id, text }`, `turns_stop { turn_id }`, `turns_retry { turn_id }`, `models_list`, `updates_open { channel }`, `updates_watch { instance_ids }`, `updates_read { count }`, and `spending_today` for the total of the day. The protected window gets none of them, only `privacy_panel_open`, which opens one fixed address.
 
-New error codes: `turn_running`, `turn_not_retryable`, `message_too_large`. A limit that refuses a call arrives as an update, `limit_reached`, because the message is already saved.
+New error codes: `turn_running`, `turn_not_retryable`, `message_too_large`. A limit that refuses a call comes with `messages_list`, as `refusal`, because the message is already saved.
 
 - **Quitting** calls `shut_down` and waits up to 3 seconds before closing the database.
 - **The key screen** explains, before saving a Mistral key: Mistral may keep requests for a time, and using them for training is a setting of its own panel. It shows the address of that panel, which opens with `link_open`'s question.

@@ -1,7 +1,7 @@
 //! Commands of the conversations. They take only what the user can choose: who wrote a message and
 //! what it has seen are set by the core.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use domain::{ErrorKind, Id, Origin, Part, PartBody, PartKind, Usage};
@@ -15,6 +15,7 @@ use store::{ConversationError, Instance, Scope, Started, Status, StoreError, Sto
 use tauri::State;
 use tauri::async_runtime::JoinHandle;
 use tauri::ipc::Channel;
+use tokio::sync::watch;
 use ts_rs::TS;
 
 use crate::log;
@@ -22,13 +23,23 @@ use crate::status::{AppError, Database};
 
 /// Quitting does not wait longer than this for the replies to end.
 const STOP_LIMIT: Duration = Duration::from_secs(3);
+/// The most updates that the window can have without reading. The others wait in the engine, which
+/// has a limit.
+const UNREAD: u64 = 200;
 
 /// The conversations. Without a database there are none.
 pub(crate) struct Chat {
     engine: Option<Engine>,
     updates: Updates,
-    /// The channel of the main window.
-    window: Mutex<Option<(SubscriptionId, JoinHandle<()>)>>,
+    window: Mutex<Option<Window>>,
+}
+
+/// The channel of the main window.
+struct Window {
+    id: SubscriptionId,
+    task: JoinHandle<()>,
+    /// How many updates it has read.
+    read: watch::Sender<u64>,
 }
 
 impl Chat {
@@ -38,14 +49,16 @@ impl Chat {
         let mut engine = None;
         if let Ok(store) = database.store() {
             match store.recover().await {
-                Ok(0) => {}
                 Ok(turns) => {
-                    let fields = [("turns", log::Value::Number(turns as i64))];
-                    log::write(log::Level::Info, "turns_interrupted", &fields);
+                    if turns > 0 {
+                        let fields = [("turns", log::Value::Number(turns as i64))];
+                        log::write(log::Level::Info, "turns_interrupted", &fields);
+                    }
+                    engine = Some(Engine::new(store.clone(), provider, updates.clone()));
                 }
+                // With turns open for ever, it is better to say that something is wrong.
                 Err(error) => drop(database.failed(&error)),
             }
-            engine = Some(Engine::new(store.clone(), provider, updates.clone()));
         }
         Self {
             engine,
@@ -107,8 +120,28 @@ pub(crate) struct MessagePage {
     /// In order. `next_cursor` brings the ones before.
     items: Vec<Message>,
     next_cursor: Option<String>,
-    /// Newer than the same message in `items`.
+    /// Always replaces the parts of the same message in `items`.
     live: Option<LiveReply>,
+    refusal: Option<TurnRefusal>,
+}
+
+/// Why the last turn made no call. It is lost when the app closes.
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub(crate) struct TurnRefusal {
+    turn_id: String,
+    reason: RefusalReason,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub(crate) enum RefusalReason {
+    TurnCalls,
+    TurnCost,
+    DayCost,
+    /// The data could not be read or saved.
+    Storage,
 }
 
 #[derive(Serialize, TS)]
@@ -230,15 +263,6 @@ pub(crate) struct TodaySpending {
     limit: Option<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub(crate) enum LimitKind {
-    TurnCalls,
-    TurnCost,
-    DayCost,
-}
-
 /// News for the window. It ignores the ones that it does not know.
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -251,11 +275,6 @@ pub(crate) enum ChatUpdate {
         instance_id: String,
         running: bool,
     },
-    /// A limit refused the call.
-    LimitReached {
-        instance_id: String,
-        limit: LimitKind,
-    },
     /// It will be tried again.
     Retrying {
         instance_id: String,
@@ -266,7 +285,7 @@ pub(crate) enum ChatUpdate {
         message_id: String,
         position: u32,
         #[serde(serialize_with = "part_type")]
-        #[ts(type = "PartType")]
+        #[ts(as = "PartType")]
         kind: PartKind,
     },
     PartDelta {
@@ -348,8 +367,10 @@ pub(crate) async fn messages_list(
         .map_err(|_| AppError::invalid("cursor"))?;
     let page = database.store()?.messages(instance_id, before).await;
     let page = page.map_err(|error| database.failed(&error))?;
-    // After reading the messages, so that it is never older than them.
+    // After reading the messages, so that it never has less text than them.
     let live = chat.updates.running(instance_id);
+    let refusal = chat.engine.as_ref();
+    let refusal = refusal.and_then(|engine| engine.refusal(instance_id));
     Ok(MessagePage {
         items: page.items.into_iter().map(Message::new).collect(),
         next_cursor: page.next.map(|seq| seq.to_string()),
@@ -357,6 +378,10 @@ pub(crate) async fn messages_list(
             message_id: live.message_id.to_string(),
             parts: live.parts.iter().map(MessagePart::new).collect(),
             next_fragment: live.next_fragment,
+        }),
+        refusal: refusal.map(|(turn_id, refusal)| TurnRefusal {
+            turn_id: turn_id.to_string(),
+            reason: refusal.into(),
         }),
     })
 }
@@ -425,14 +450,24 @@ pub(crate) async fn updates_open(
 ) -> Result<(), AppError> {
     let subscription = chat.updates.subscribe();
     let id = subscription.id();
-    let task = tauri::async_runtime::spawn(forward(subscription, channel));
-    if let Some((_, old)) = chat.window().replace((id, task)) {
-        old.abort();
+    let (read, reading) = watch::channel(0);
+    let task = tauri::async_runtime::spawn(forward(subscription, channel, reading));
+    if let Some(old) = chat.window().replace(Window { id, task, read }) {
+        old.task.abort();
     }
     Ok(())
 }
 
-/// Chooses the conversations whose text arrives.
+/// The window says how many updates it has read since it opened the channel.
+#[tauri::command]
+pub(crate) async fn updates_read(chat: State<'_, Chat>, count: u32) -> Result<(), AppError> {
+    if let Some(window) = &*chat.window() {
+        window.read.send_replace(count.into());
+    }
+    Ok(())
+}
+
+/// Chooses the conversations whose text arrives. Open the channel before.
 #[tauri::command]
 pub(crate) async fn updates_watch(
     chat: State<'_, Chat>,
@@ -440,18 +475,30 @@ pub(crate) async fn updates_watch(
 ) -> Result<(), AppError> {
     let ids = instance_ids.iter().map(|id| parse(id, "instance_ids"));
     let ids = ids.collect::<Result<_, _>>()?;
-    if let Some((window, _)) = &*chat.window() {
-        chat.updates.watch(*window, ids);
+    match &*chat.window() {
+        Some(window) => chat.updates.watch(window.id, ids),
+        None => return Err(AppError::refused("not_found", &"channel")),
     }
     Ok(())
 }
 
-async fn forward(mut subscription: Subscription, channel: Channel<ChatUpdate>) {
+/// The channel has no limit of its own: a window that does not read would fill the memory.
+async fn forward(
+    mut subscription: Subscription,
+    channel: Channel<ChatUpdate>,
+    mut reading: watch::Receiver<u64>,
+) {
+    let mut sent: u64 = 0;
     loop {
+        let free = |read: &u64| sent.saturating_sub(*read) < UNREAD;
+        if reading.wait_for(free).await.is_err() {
+            return;
+        }
         for update in translate(subscription.next().await) {
             if channel.send(update).is_err() {
                 return;
             }
+            sent += 1;
         }
     }
 }
@@ -462,23 +509,11 @@ fn translate(update: Update) -> Vec<ChatUpdate> {
         Update::TurnChanged {
             instance_id,
             status,
-            refusal,
             ..
-        } => {
-            let instance_id = instance_id.to_string();
-            let mut updates = Vec::new();
-            if let Some(Refusal::Limit { scope, .. }) = refusal {
-                updates.push(ChatUpdate::LimitReached {
-                    instance_id: instance_id.clone(),
-                    limit: scope.into(),
-                });
-            }
-            updates.push(ChatUpdate::Changed {
-                instance_id,
-                running: status == Status::Running,
-            });
-            updates
-        }
+        } => vec![ChatUpdate::Changed {
+            instance_id: instance_id.to_string(),
+            running: status == Status::Running,
+        }],
         Update::CallStarted { instance_id, .. } | Update::CallFinished { instance_id, .. } => {
             vec![ChatUpdate::Changed {
                 instance_id: instance_id.to_string(),
@@ -534,11 +569,11 @@ impl Chat {
             id: instance.id.to_string(),
             model_id: instance.model_id.to_string(),
             title: instance.title.clone(),
-            running: self.updates.running(instance.id).is_some(),
+            running: (self.engine.as_ref()).is_some_and(|engine| engine.is_running(instance.id)),
         }
     }
 
-    fn window(&self) -> std::sync::MutexGuard<'_, Option<(SubscriptionId, JoinHandle<()>)>> {
+    fn window(&self) -> MutexGuard<'_, Option<Window>> {
         self.window.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -648,8 +683,12 @@ impl From<ErrorKind> for CallProblem {
     }
 }
 
-impl From<Scope> for LimitKind {
-    fn from(scope: Scope) -> Self {
+impl From<Refusal> for RefusalReason {
+    fn from(refusal: Refusal) -> Self {
+        let scope = match refusal {
+            Refusal::Limit { scope, .. } => scope,
+            Refusal::Storage => return Self::Storage,
+        };
         match scope {
             Scope::TurnCalls => Self::TurnCalls,
             Scope::TurnCost => Self::TurnCost,
@@ -798,6 +837,8 @@ mod tests {
         let chat = new_chat(&window);
         let turn = send(&window, &chat, &"word ".repeat(500)).unwrap();
         for _ in 0..500 {
+            let list = call(&window, "instances_list", json!({})).unwrap();
+            assert_eq!(list["items"][0]["running"], true);
             let live = &messages(&window, &chat)["live"];
             if live["next_fragment"].as_u64() > Some(0) {
                 break;
@@ -1044,28 +1085,75 @@ mod tests {
     }
 
     #[test]
-    fn limits_and_retries_are_translated() {
+    fn a_refused_turn_says_why() {
+        let (app, _dir) = app();
+        let window = main(&app);
+        let chat = new_chat(&window);
+        let limits = store::Limits {
+            turn_cost: None,
+            turn_calls: 25,
+            day_cost: Some(domain::Micros::ZERO),
+        };
+        let database = app.state::<Database>();
+        block_on(database.store().unwrap().save_limits(limits)).unwrap();
+        let turn = send(&window, &chat, "Hola").unwrap();
+        let page = wait_for(&window, &chat, "failed");
+        assert_eq!(page["items"].as_array().unwrap().len(), 1);
+        for _ in 0..500 {
+            let refusal = messages(&window, &chat)["refusal"].clone();
+            if refusal != Value::Null {
+                assert_eq!(refusal, json!({ "turn_id": turn, "reason": "day_cost" }));
+                return;
+            }
+            sleep(Duration::from_millis(10));
+        }
+        panic!("no reason");
+    }
+
+    #[test]
+    fn a_window_that_does_not_read_gets_no_more() {
+        let (sender, received) = std::sync::mpsc::channel();
+        let channel = Channel::new(move |_| {
+            let _ = sender.send(());
+            Ok(())
+        });
+        let (read, reading) = watch::channel(0);
+        let (app, _dir) = app();
+        let window = main(&app);
+        let updates = app.state::<Chat>().updates.subscribe();
+        let task = forward(updates, channel, reading);
+        let task = tauri::async_runtime::spawn(task);
+        let chat = new_chat(&window);
+        let arrived = || {
+            sleep(Duration::from_millis(100));
+            received.try_iter().count() as u64
+        };
+        // Each refused turn brings two updates.
+        let limits = store::Limits {
+            turn_cost: None,
+            turn_calls: 0,
+            day_cost: None,
+        };
+        let database = app.state::<Database>();
+        block_on(database.store().unwrap().save_limits(limits)).unwrap();
+        for _ in 0..UNREAD {
+            send(&window, &chat, "Hola").unwrap();
+            wait_for(&window, &chat, "failed");
+        }
+        assert_eq!(arrived(), UNREAD);
+        read.send_replace(10);
+        assert_eq!(arrived(), 10);
+        task.abort();
+    }
+
+    #[test]
+    fn retries_are_translated() {
         let id = Id::new();
         let instance_id = id.to_string();
-        let changed = |running| ChatUpdate::Changed {
+        let changed = ChatUpdate::Changed {
             instance_id: instance_id.clone(),
-            running,
+            running: true,
         };
-        let refused = Update::TurnChanged {
-            instance_id: id,
-            turn_id: id,
-            status: Status::Failed,
-            refusal: Some(Refusal::Limit {
-                scope: Scope::DayCost,
-                limit: 1,
-                used: 1,
-            }),
-        };
-        let reached = ChatUpdate::LimitReached {
-            instance_id: instance_id.clone(),
-            limit: LimitKind::DayCost,
-        };
-        assert_eq!(translate(refused), [reached, changed(false)]);
         let failed = |retry_in| Update::CallFailed {
             instance_id: id,
             turn_id: id,
@@ -1080,8 +1168,8 @@ mod tests {
         };
         assert_eq!(
             translate(failed(Some(Duration::from_secs(4)))),
-            [changed(true), retrying]
+            [changed.clone(), retrying]
         );
-        assert_eq!(translate(failed(None)), [changed(true)]);
+        assert_eq!(translate(failed(None)), [changed]);
     }
 }

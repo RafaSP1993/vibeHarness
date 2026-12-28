@@ -15,6 +15,7 @@
     "allow-turns-retry",
     "allow-spending-today",
     "allow-updates-open",
-    "allow-updates-watch"
+    "allow-updates-watch",
+    "allow-updates-read"
   ]
 }
