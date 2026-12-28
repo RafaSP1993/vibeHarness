@@ -179,7 +179,7 @@ async fn a_conversation_can_be_renamed() {
     assert!(matches!(nobody, Err(ConversationError::NotFound)));
     // The first message does not change it.
     let sent = store
-        .start_turn(NewMessage::new(Id::new(), chat.id, "Hola".into()))
+        .send(NewMessage::new(Id::new(), chat.id, "Hola".into()))
         .await;
     assert!(matches!(sent, Ok(Started::New { .. })));
     let found = store.instance(chat.id).await.unwrap().unwrap();

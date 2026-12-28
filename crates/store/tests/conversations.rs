@@ -38,7 +38,7 @@ async fn chat(store: &Store) -> Instance {
 
 async fn send(store: &Store, instance: &Instance, text: &str) -> Id {
     match store
-        .start_turn(NewMessage::new(Id::new(), instance.id, text.into()))
+        .send(NewMessage::new(Id::new(), instance.id, text.into()))
         .await
     {
         Ok(Started::New { turn_id }) => turn_id,
@@ -137,7 +137,7 @@ async fn sending_twice_makes_one_turn() {
     let (_dir, store) = new_store();
     let instance = chat(&store).await;
     let id = Id::new();
-    let send = || store.start_turn(NewMessage::new(id, instance.id, "Hola".into()));
+    let send = || store.send(NewMessage::new(id, instance.id, "Hola".into()));
     let (first, second) = tokio::join!(send(), send());
     let (Started::New { turn_id }, Started::Repeated { turn_id: again }) =
         (first.unwrap(), second.unwrap())
@@ -161,12 +161,12 @@ async fn an_id_is_not_reused_for_another_text() {
     let (one, two) = (chat(&store).await, chat(&store).await);
     let id = Id::new();
     store
-        .start_turn(NewMessage::new(id, one.id, "Hola".into()))
+        .send(NewMessage::new(id, one.id, "Hola".into()))
         .await
         .unwrap();
     for (instance, text) in [(&one, "Adiós"), (&two, "Hola")] {
         let result = store
-            .start_turn(NewMessage::new(id, instance.id, text.into()))
+            .send(NewMessage::new(id, instance.id, text.into()))
             .await;
         assert!(matches!(result, Err(ConversationError::Changed)));
     }
@@ -188,7 +188,7 @@ async fn a_conversation_is_created_once() {
         assert!(matches!(result, Err(ConversationError::NotFound)));
     }
     let lost = store
-        .start_turn(NewMessage::new(Id::new(), Id::new(), "x".into()))
+        .send(NewMessage::new(Id::new(), Id::new(), "x".into()))
         .await;
     assert!(matches!(lost, Err(ConversationError::NotFound)));
 }
@@ -199,15 +199,17 @@ async fn one_turn_runs_at_a_time() {
     let instance = chat(&store).await;
     let turn = send(&store, &instance, "one").await;
     let second = store
-        .start_turn(NewMessage::new(Id::new(), instance.id, "two".into()))
+        .send(NewMessage::new(Id::new(), instance.id, "two".into()))
         .await;
-    assert!(matches!(second, Err(ConversationError::Running)));
+    assert_eq!(second.unwrap(), Started::Waiting);
     // Another conversation does not wait.
+    let finish = |status| store.finish_turn(turn, status);
     send(&store, &chat(&store).await, "other").await;
-    assert!(store.finish_turn(turn, Status::Completed).await.unwrap());
+    let ended = finish(Status::Completed).await.unwrap();
+    assert!(ended.first && ended.next.is_some());
     // The first end is the one that counts.
-    assert!(!store.finish_turn(turn, Status::Stopped).await.unwrap());
-    send(&store, &instance, "two").await;
+    let again = finish(Status::Stopped).await.unwrap();
+    assert_eq!(again, store::Ended::default());
     let seen = messages(&store, &instance).await;
     assert_eq!(seen[0].turn_status, Status::Completed);
     assert_eq!(seen[1].turn_status, Status::Running);

@@ -26,6 +26,9 @@ const REFUSALS: Record<RefusalReason, Ending> = {
   turn_cost: { text: 'Pasaría tu límite de gasto por respuesta.', section: 'limits' },
   day_cost: { text: 'Has llegado a tu límite de gasto de hoy.', section: 'limits' },
   storage: { text: 'No se han podido guardar los datos. Comprueba que queda sitio en el disco.' },
+  context_too_large: {
+    text: 'La conversación no cabe en este modelo. Elige otro más grande o empieza una nueva.',
+  },
 };
 
 /** What the user has to know about the end of a turn, or `null` if it ended well. */

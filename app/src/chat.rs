@@ -142,6 +142,8 @@ pub(crate) enum RefusalReason {
     DayCost,
     /// The data could not be read or saved.
     Storage,
+    /// The conversation does not fit in the model.
+    ContextTooLarge,
 }
 
 #[derive(Serialize, TS)]
@@ -276,6 +278,10 @@ pub(crate) enum ChatUpdate {
         instance_id: String,
         running: bool,
     },
+    /// Read again the messages that wait.
+    QueueChanged {
+        instance_id: String,
+    },
     /// It will be tried again.
     Retrying {
         instance_id: String,
@@ -395,7 +401,7 @@ pub(crate) async fn messages_send(
     id: String,
     instance_id: String,
     text: String,
-) -> Result<String, AppError> {
+) -> Result<Option<String>, AppError> {
     if text.len() > MAX_MESSAGE {
         return Err(AppError::refused("message_too_large", &MAX_MESSAGE));
     }
@@ -403,7 +409,8 @@ pub(crate) async fn messages_send(
     let message = NewMessage::new(id, instance_id, text);
     let started = chat.engine(&database)?.send(message).await;
     match started.map_err(|error| not_sent(&database, error))? {
-        Started::New { turn_id } | Started::Repeated { turn_id } => Ok(turn_id.to_string()),
+        Started::New { turn_id } | Started::Repeated { turn_id } => Ok(Some(turn_id.to_string())),
+        Started::Waiting => Ok(None),
     }
 }
 
@@ -511,6 +518,9 @@ fn translate(update: Update) -> Vec<ChatUpdate> {
         } => vec![ChatUpdate::Changed {
             instance_id: instance_id.to_string(),
             running: status == Status::Running,
+        }],
+        Update::QueueChanged { instance_id } => vec![ChatUpdate::QueueChanged {
+            instance_id: instance_id.to_string(),
         }],
         Update::CallStarted { instance_id, .. } | Update::CallFinished { instance_id, .. } => {
             vec![ChatUpdate::Changed {
@@ -685,6 +695,7 @@ impl From<Refusal> for RefusalReason {
         let scope = match refusal {
             Refusal::Limit { scope, .. } => scope,
             Refusal::Storage => return Self::Storage,
+            Refusal::ContextTooLarge => return Self::ContextTooLarge,
         };
         match scope {
             Scope::TurnCalls => Self::TurnCalls,
@@ -722,6 +733,8 @@ fn refusal(database: &Database, error: ConversationError) -> AppError {
         ConversationError::NotFound => "not_found",
         ConversationError::NotTheLast | ConversationError::NothingToRetry => "turn_not_retryable",
         ConversationError::VersionConflict => "version_conflict",
+        ConversationError::QueueFull => "queue_full",
+        ConversationError::AlreadySent => "already_sent",
         ConversationError::BadQuote => return AppError::invalid("quotes"),
         ConversationError::UnknownModel => "model_not_available",
         ConversationError::BadTitle => return AppError::invalid("title"),
@@ -866,7 +879,6 @@ mod tests {
                 .unwrap()
                 .starts_with("Respuesta")
         );
-        assert_eq!(code(send(&window, &chat, "x")), "turn_running");
         call(&window, "turns_stop", json!({ "turnId": turn })).unwrap();
         let page = wait_for(&window, &chat, "stopped");
         assert_eq!(page["items"][1]["complete"], false);
@@ -1028,7 +1040,7 @@ mod tests {
             let store = database.store().unwrap();
             // As if the app had been killed.
             let id = chat.parse().unwrap();
-            block_on(store.start_turn(NewMessage::new(Id::new(), id, "Hola".into()))).unwrap();
+            block_on(store.send(NewMessage::new(Id::new(), id, "Hola".into()))).unwrap();
             block_on(store.close());
             chat
         };

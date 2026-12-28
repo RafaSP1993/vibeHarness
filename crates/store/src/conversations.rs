@@ -155,6 +155,8 @@ pub enum Started {
     Repeated {
         turn_id: Id,
     },
+    /// Another turn runs.
+    Waiting,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -173,6 +175,10 @@ pub enum ConversationError {
     VersionConflict,
     #[error("a quote is not of a complete message of the conversation")]
     BadQuote,
+    #[error("too many messages wait")]
+    QueueFull,
+    #[error("the message was already sent")]
+    AlreadySent,
     #[error("the model cannot be chosen")]
     UnknownModel,
     #[error("the title is empty or too long")]
@@ -243,9 +249,10 @@ impl Store {
             .await
     }
 
-    /// Whether a message with this identifier is saved.
+    /// Whether a message with this identifier is saved, also if it waits.
     pub async fn is_message(&self, id: Id) -> Result<bool, StoreError> {
-        let sql = "SELECT EXISTS (SELECT 1 FROM messages WHERE id = ?1)";
+        let sql = "SELECT EXISTS (SELECT 1 FROM messages WHERE id = ?1)
+                       OR EXISTS (SELECT 1 FROM queued_messages WHERE id = ?1)";
         self.read(move |connection| {
             Ok(connection.query_row(sql, [id.to_string()], |row| row.get(0))?)
         })
@@ -256,12 +263,6 @@ impl Store {
     pub async fn history(&self, instance_id: Id) -> Result<Vec<PastTurn>, StoreError> {
         self.read(move |connection| history(connection, instance_id))
             .await
-    }
-
-    /// Saves a message of the user and opens its turn, before anything is sent.
-    pub async fn start_turn(&self, message: NewMessage) -> Result<Started, ConversationError> {
-        self.write(move |connection| start(connection, message))
-            .await?
     }
 
     /// The parts that a message of the user will have.
@@ -275,20 +276,6 @@ impl Store {
     pub async fn retry_turn(&self, turn_id: Id) -> Result<Id, ConversationError> {
         self.write(move |connection| retry(connection, turn_id))
             .await?
-    }
-
-    /// Ends a turn, and any call of it that was lost. `false` if it had already ended: the first end counts.
-    pub async fn finish_turn(&self, turn_id: Id, status: Status) -> Result<bool, StoreError> {
-        self.write(move |connection| {
-            let calls = "UPDATE model_calls SET status = 'interrupted'
-                         WHERE turn_id = ?1 AND status = 'running'";
-            connection.execute(calls, [turn_id.to_string()])?;
-            let sql = "UPDATE turns SET status = ?2, finished_at = ?3
-                       WHERE id = ?1 AND status = 'running'";
-            let values = params![turn_id.to_string(), status.name(), audit::now()];
-            Ok(connection.execute(sql, values)? == 1)
-        })
-        .await
     }
 }
 
@@ -356,7 +343,7 @@ fn rename(connection: &Connection, id: Id, version: u32, title: &str) -> Answer<
 const INSTANCE: &str = "SELECT id, project_id, model_id, title, has_private, has_untrusted,
                                updated_at, version FROM instances";
 
-fn instance(connection: &Connection, id: Id) -> Result<Option<Instance>, StoreError> {
+pub(crate) fn instance(connection: &Connection, id: Id) -> Result<Option<Instance>, StoreError> {
     let mut statement =
         connection.prepare_cached(&format!("{INSTANCE} WHERE id = ?1 AND deleting = 0"))?;
     let mut rows = statement.query([id.to_string()])?;
@@ -625,7 +612,7 @@ pub(crate) fn save_parts(
 
 const MOST_QUOTES: usize = 10;
 
-fn question(connection: &Connection, message: &NewMessage) -> Answer<Vec<Part>> {
+pub(crate) fn question(connection: &Connection, message: &NewMessage) -> Answer<Vec<Part>> {
     if message.quotes.len() > MOST_QUOTES {
         return Ok(Err(ConversationError::BadQuote));
     }
@@ -669,12 +656,13 @@ fn quote(
     Ok(origin.map(|origin| Part::quote(text, range, origin, labels)))
 }
 
-fn start(connection: &Connection, message: NewMessage) -> Answer<Started> {
+/// Opens the turn of a message. With an error, nothing changes.
+pub(crate) fn start(connection: &Connection, message: &NewMessage) -> Answer<Started> {
     let (message_id, instance_id) = (message.id, message.instance_id);
     let sql = "SELECT turn_id, instance_id, role FROM messages WHERE id = ?1";
     let mut statement = connection.prepare_cached(sql)?;
     let mut rows = statement.query([message_id.to_string()])?;
-    let question = question(connection, &message)?;
+    let question = question(connection, message)?;
     if let Some(row) = rows.next()? {
         let saved = parts(connection, message_id)?;
         let same = read_id(row, 1)? == instance_id
