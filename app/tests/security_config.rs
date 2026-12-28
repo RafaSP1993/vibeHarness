@@ -112,4 +112,8 @@ fn the_installer_has_no_test_features() {
     assert!(!features.contains("default"), "nothing is on by default");
     let config = read("tauri.conf.json");
     assert_eq!(config["build"].get("features"), None);
+    // The simulated model comes only with the demo.
+    let normal = manifest.split("[dev-dependencies]").next().unwrap();
+    assert!(!normal.contains("simulated"), "{normal}");
+    assert!(features.contains(r#"demo = ["engine/simulated"]"#));
 }

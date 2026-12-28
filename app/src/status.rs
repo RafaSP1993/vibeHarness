@@ -17,6 +17,8 @@ pub struct AppStatus {
     pub starts: u32,
     /// False if someone changed the audit log outside the app.
     pub audit_intact: bool,
+    /// The version with a simulated model.
+    pub demo: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
@@ -56,6 +58,7 @@ impl Database {
                 sqlite_version: store::sqlite_version().into(),
                 starts,
                 audit_intact,
+                demo: cfg!(feature = "demo"),
             }),
         }
     }

@@ -2,15 +2,15 @@
 
 One row for each threat of the [threat model](../architecture/threat-model.md). The test `every_threat_is_covered` fails if a threat is missing here or a test does not exist.
 
-`scripts/attack-app.mjs` attacks the installed app from its main window, as injected code would do. CI runs it with each installer. It also tries each attack on a page without protections, because an attack that never works would prove nothing.
+`scripts/attack-app.mjs` attacks the installed app from its main window, as injected code would do. CI runs it with each installer. `scripts/chat-app.mjs` does the same with the conversations of the demo, and kills it in the middle of a reply. It also tries each attack on a page without protections, because an attack that never works would prove nothing.
 
 | Threat | Tests | Still to do, and its milestone |
 |---|---|---|
 | S1 | `scripts/attack-app.mjs`, `scripts/inspect-app.mjs`, `every_command_belongs_to_one_window`, `each_window_has_exactly_its_commands`, `the_policy_is_the_reviewed_one`, `only_the_app_can_be_opened`, `a_profile_is_never_used_twice` | |
-| S2 | `shows markup and false messages as they are`, `labels_never_clear` | Where each message comes from: 2 |
+| S2 | `shows markup and false messages as they are`, `labels_never_clear`, `origin_and_labels_cannot_be_sent`, `shows who wrote each message from its origin`, `scripts/chat-app.mjs` | |
 | S3 | `an_unknown_certificate_is_refused`, `a_key_only_goes_to_its_host`, `the_key_only_goes_to_its_provider` | |
 | S4 | `copies_started_together_leave_only_one`, `other_errors_are_reported` | Commands in the sandbox cannot reach the pipe: 7 |
-| T1 | `private_data_asks_before_leaving` | Labels saved with each message: 2. Untrusted content in tool results: 7 |
+| T1 | `private_data_asks_before_leaving`, `labels_and_origin_are_saved_with_each_part`, `labels_pass_to_the_reply` | Untrusted content in tool results: 7 |
 | T2 | | Memory: 8 |
 | T3 | | Versions of the instructions: 3 |
 | T4 | `paths_cannot_leave_the_root`, `links_cannot_leave_the_root`, `a_link_to_a_file_is_refused`, `writing_does_not_change_a_hard_link`, `network_folders_are_refused`, `windows_names_are_refused` | |

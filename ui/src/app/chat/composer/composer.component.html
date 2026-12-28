@@ -15,12 +15,18 @@
     <span id="keys" class="small text-body-secondary">
       Intro envía. Mayús + Intro añade una línea.
     </span>
-    @if (running()) {
-      <button type="button" class="btn btn-outline-danger" (click)="stopped.emit()">Detener</button>
-    } @else {
-      <button type="submit" class="btn btn-primary" [disabled]="sending() || !text().trim()">
+    <!-- Each button has its own place, so that a late click does not press the other one. -->
+    <div class="d-flex gap-2">
+      @if (running()) {
+        <button type="button" class="btn btn-outline-danger" (click)="stop()">Detener</button>
+      }
+      <button
+        type="submit"
+        class="btn btn-primary"
+        [disabled]="running() || sending() || !text().trim()"
+      >
         Enviar
       </button>
-    }
+    </div>
   </div>
 </form>

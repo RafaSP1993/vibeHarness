@@ -141,7 +141,12 @@ fn prepare<R: Runtime>(app: &AppHandle<R>, folder: &Path) -> tauri::Result<()> {
 }
 
 /// The demo and the tests have a model without network or cost.
-#[cfg(any(feature = "demo", test))]
+#[cfg(all(feature = "demo", not(test)))]
+fn provider(_keys: &Keys) -> tauri::Result<Arc<dyn Provider>> {
+    Ok(Arc::new(demo::model()))
+}
+
+#[cfg(test)]
 fn provider(_keys: &Keys) -> tauri::Result<Arc<dyn Provider>> {
     Ok(Arc::new(engine::simulated::Simulated::default()))
 }

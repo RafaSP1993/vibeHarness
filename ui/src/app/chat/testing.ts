@@ -73,7 +73,13 @@ export class FakeCore {
   );
   readonly spendingToday = vi.fn(() => Promise.resolve(this.spent));
   readonly appStatus = vi.fn(() =>
-    Promise.resolve({ app_version: '1', sqlite_version: '1', starts: 1, audit_intact: true }),
+    Promise.resolve({
+      app_version: '1',
+      sqlite_version: '1',
+      starts: 1,
+      audit_intact: true,
+      demo: false,
+    }),
   );
 
   readonly delta = (fragment: number, text: string, position = 0) =>

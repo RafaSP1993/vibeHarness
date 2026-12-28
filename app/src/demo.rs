@@ -1,7 +1,67 @@
-//! Simulated requests, to try the approval screen before there are models.
+//! The version to try the app without a key or cost: simulated requests and a simulated model.
 
-use domain::{Action, Effect, Host, Id, Labels};
+use std::time::Duration;
+
+use domain::{Action, CallError, Charged, Effect, ErrorKind, Event, Host, Id, Labels, PartKind};
+use engine::simulated::{Simulated, Step, reply};
 use store::{Store, StoreError};
+
+/// Slow enough to stop it, or to close the app in the middle.
+const WORD: Duration = Duration::from_millis(60);
+/// A message with this word gets a cut reply.
+const CUT: &str = "fallo";
+
+pub(crate) fn model() -> Simulated {
+    Simulated::answering(answer)
+}
+
+fn answer(question: &str) -> Vec<Step> {
+    let text = format!(
+        "Soy un **modelo simulado**: no gasto dinero ni uso internet. Has escrito:\n\n{question}\n\n\
+         ## Qué puedes probar\n\n\
+         - Pulsa *Detener* mientras escribo, y después *Reintentar*.\n\
+         - Cierra la app a mitad de una respuesta y vuelve a abrirla.\n\
+         - Escribe un mensaje con la palabra `{CUT}` para ver una respuesta cortada.\n\
+         - Pon un límite de gasto de 0 y envía otro mensaje.\n\n\
+         ```rust\nlet total = 2 + 3; // Así se ve el código\n```\n\n\
+         Los enlaces enseñan siempre a dónde van: [un ejemplo](https://example.com/)."
+    );
+    let mut steps = reply(&text, WORD);
+    if question.contains(CUT) {
+        steps.truncate(30);
+        steps.push(Step::Fail(CallError {
+            kind: ErrorKind::Network,
+            code: None,
+            retry_after: None,
+            charged: Charged::Unknown,
+        }));
+    }
+    let thought = "Esto es el razonamiento del modelo, que aparece plegado.";
+    let mut all = vec![Step::Send(Event::PartStarted {
+        position: 0,
+        kind: PartKind::Reasoning,
+    })];
+    for word in thought.split_inclusive(' ') {
+        all.push(Step::Wait(WORD));
+        all.push(Step::Send(Event::PartDelta {
+            position: 0,
+            text: word.into(),
+        }));
+    }
+    all.push(Step::Send(Event::PartFinished { position: 0 }));
+    for step in &mut steps {
+        if let Step::Send(
+            Event::PartStarted { position, .. }
+            | Event::PartDelta { position, .. }
+            | Event::PartFinished { position },
+        ) = step
+        {
+            *position += 1;
+        }
+    }
+    all.extend(steps);
+    all
+}
 
 /// Adds one request that sends data out and one that changes something, if nothing waits.
 pub(crate) async fn fill(store: &Store) -> Result<(), StoreError> {
@@ -48,6 +108,28 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
+
+    fn text(steps: &[Step]) -> String {
+        let text = |step: &Step| match step {
+            Step::Send(Event::PartDelta { position: 1, text }) => Some(text.clone()),
+            _ => None,
+        };
+        steps.iter().filter_map(text).collect()
+    }
+
+    #[test]
+    fn the_model_repeats_the_message_and_can_fail() {
+        assert!(model().received().is_empty());
+        let steps = answer("Hola");
+        assert!(text(&steps).contains("Has escrito:\n\nHola\n\n"));
+        assert!(matches!(
+            steps.last(),
+            Some(Step::Send(Event::Finished { .. }))
+        ));
+        let steps = answer("un fallo");
+        assert!(text(&steps).starts_with("Soy un **modelo simulado**"));
+        assert!(matches!(steps.last(), Some(Step::Fail(_))));
+    }
 
     #[tokio::test]
     async fn it_adds_requests_only_when_none_wait() {

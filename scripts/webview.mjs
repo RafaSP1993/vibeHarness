@@ -1,5 +1,5 @@
 // Talks to the windows of the app through the browser's test port.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Tries until there is a result, for 20 seconds. */
@@ -58,6 +58,18 @@ export async function connect(profile, path = '') {
       socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params }));
     });
   return { evaluate, close: () => socket.close() };
+}
+
+/** Opens the protected window from the main one, and connects with it. */
+export async function openKeys(main, data) {
+  const opened = await main.evaluate(invoke('protected_open', { section: 'keys' }));
+  if (opened !== 'ok') throw new Error(opened);
+  const profiles = join(data, 'protected');
+  const [profile] = await until('the protected profile', () => {
+    const found = readdirSync(profiles);
+    return found.length === 1 && found;
+  });
+  return connect(join(profiles, profile));
 }
 
 /** Calls a command of the core. The result is `ok` or the reason of the refusal. */
