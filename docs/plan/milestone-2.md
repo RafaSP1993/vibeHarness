@@ -347,8 +347,8 @@ New error codes: `turn_running`, `turn_not_retryable`, `message_too_large`. A li
 
 **Interfaces — produces:** `class GrowingText { append(text: string): readonly Piece[][]; }`. It reads again only the last unfinished block; the finished ones keep the same object, so Angular does not draw them again.
 
-- [ ] **Step 1: Failing tests:** `gives the same result as reading it whole` (every example of `pieces.spec.ts`, letter by letter); `does not read finished blocks again` (count the calls); `a link defined later changes nothing that was hidden`; `keeps the limits of the whole text`.
-- [ ] **Step 2:** FAIL. **Step 3:** Implement. If a text cannot be cut safely, such as a list or an open code block, the block stays open. **Step 4:** PASS. Measure a 100 KB reply in the browser and write the time in the pull request. Commit `perf(ui): read only the end of a growing reply`.
+- [x] **Step 1: Failing tests:** `gives the same result as reading it whole` (every example of `pieces.spec.ts`, letter by letter); `does not read finished blocks again` (count the calls); `a link defined later changes nothing that was hidden`; `keeps the limits of the whole text`.
+- [x] **Step 2:** FAIL. **Step 3:** Implement. If a text cannot be cut safely, such as a list or an open code block, the block stays open. **Step 4:** PASS. Measure a 100 KB reply in the browser and write the time in the pull request. Commit `perf(ui): read only the end of a growing reply`.
 
 ### Task 10: The real app, attacks and review
 
