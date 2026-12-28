@@ -75,7 +75,8 @@ async fn delete_all(store: &Store) {
 async fn rows(store: &Store) -> Vec<(String, i64)> {
     let read = store.read(|connection| {
         let sql = "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT IN
-                       ('audit_log', 'spending', 'usage_history')
+                       ('audit_log', 'spending', 'usage_history',
+                        'search_data', 'search_idx', 'search_docsize')
                    ORDER BY name";
         let mut statement = connection.prepare(sql)?;
         let names = statement.query_map([], |row| row.get::<_, String>(0))?;

@@ -93,6 +93,7 @@ Real agents wait seconds for the model, so real load should be far lower. This w
 | `parts` | message_id, position, type, origin, authority, untrusted, private, body, file_hash, and the source of a quote |
 | `queued_messages`, `queued_quotes` | instance_id, position, body, model_id, status (`waiting`, `held`), version |
 | `replay_records` | model_call_id, format, body (compressed provider output) |
+| `search_items`, `search` | Full-text index (FTS5) of titles and visible texts. Triggers keep it up to date |
 | `manifests` | model_call_id, body |
 | `tool_calls` | model_call_id, name, effect, status, duration |
 | `approvals` | project_id, instance_id, tool, arguments (erased when it ends), effect, host, private, action_hash, status, expires_at |
