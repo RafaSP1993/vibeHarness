@@ -431,16 +431,16 @@ indexes_the_conversations_that_already_exist()
 | Main | `projects_list`, `projects_create`, `projects_update`, `projects_delete`, `instructions_get`, `instructions_save`, `instructions_history`, `instances_update`, `instances_delete`, `instances_search`, `queue_list`, `queue_edit`, `queue_remove`, `queue_send_now` |
 | Protected | `retention_get`, `retention_save`, and those of Task 2 |
 
-`instances_list` and `instances_create` now take the project. `messages_send` takes `quotes` and `model_id`, and answers `started` or `waiting`.
+`instances_list` and `instances_create` now take the project. `messages_send` takes `quotes` and `model_id`, and answers with the turn, or with nothing if it waits.
 
 `projects_delete` and `instances_delete` open a system question from the core, with the name and the notice about the copies: *"Las copias de seguridad la conservan hasta 35 días"*. Only one such question can be open at a time.
 
-- [ ] **Step 1: Write the failing tests:** each command with a right input, an unknown ID, an ID of another project and an old version; saying "no" deletes nothing; the list of allowed commands of each window is exactly the expected one; no error contains a title, an instruction or a message.
-- [ ] **Step 2:** Run them. Expected: they fail with an unknown command.
-- [ ] **Step 3:** Implement, and generate the TypeScript types.
-- [ ] **Step 4:** Add to the attack kit: deleting without the question, restoring or reading the recovery key from the main window, changing the retention, a forged quote, and flooding the queue.
-- [ ] **Step 5:** `cargo test --workspace`, and the Installer job. Expected: all pass and all the attacks fail.
-- [ ] **Step 6:** Commit `feat(app): add the commands of projects and the queue`.
+- [x] **Step 1: Write the failing tests:** each command with a right input, an unknown ID, an ID of another project and an old version; saying "no" deletes nothing; the list of allowed commands of each window is exactly the expected one; no error contains a title, an instruction or a message.
+- [x] **Step 2:** Run them. Expected: they fail with an unknown command.
+- [x] **Step 3:** Implement, and generate the TypeScript types.
+- [x] **Step 4:** Add to the attack kit: deleting without the question, restoring or reading the recovery key from the main window, changing the retention, a forged quote, and flooding the queue.
+- [x] **Step 5:** `cargo test --workspace`, and the Installer job. Expected: all pass and all the attacks fail.
+- [x] **Step 6:** Commit `feat(app): add the commands of projects and the queue`.
 
 ---
 

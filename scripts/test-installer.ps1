@@ -155,6 +155,12 @@ if ($Demo) {
     $chat = Start-Process $app -PassThru
     Use-Chat 'after quitting'
     foreach ($step in 'the limit', 'false origin', 'many at once', 'network from a reply') { Use-Chat $step }
+    foreach ($step in 'a forged quote', 'a full queue', 'asking to delete') { Use-Chat $step }
+    $question = { [Window]::FindWindow([NullString]::Value, 'vibeHarness: borrar una conversación') }
+    Assert (Wait-Until 15 { (& $question) -ne [IntPtr]::Zero }) 'the core asks before it deletes'
+    $null = [Window]::PostMessage((& $question), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+    Assert (Wait-Until 15 { (& $question) -eq [IntPtr]::Zero }) 'the question is closed'
+    Use-Chat 'after the no'
     $null = $chat.CloseMainWindow()
     Assert ($chat.WaitForExit(15000)) 'the app ends after the conversations'
 }

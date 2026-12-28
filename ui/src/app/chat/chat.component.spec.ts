@@ -42,7 +42,7 @@ describe('ChatComponent', () => {
     core.page = messages([question('t', 'Hola', 'running')]);
     const box = await write('Hola');
     await click('Enviar');
-    expect(core.createConversation.mock.calls[0][1]).toBe('small');
+    expect(core.createConversation.mock.calls[0].slice(1)).toEqual(['home', 'small']);
     expect(box.value).toBe('');
     expect(page.querySelector('h1')?.textContent).toContain('Hola');
     expect(page.querySelector('app-turn')?.textContent).toContain('Hola');
@@ -98,7 +98,7 @@ describe('ChatComponent', () => {
     expect(page.querySelector('footer [role=alert]')?.textContent).toContain('base de datos');
     await write('Hola');
     await click('Enviar');
-    expect(core.createConversation.mock.calls[0][1]).toBe('large');
+    expect(core.createConversation.mock.calls[0].slice(1)).toEqual(['home', 'large']);
     expect(page.querySelector('footer [role=alert]')).toBeNull();
   });
 
@@ -179,7 +179,7 @@ describe('ChatComponent', () => {
     const old = { ...core.conversation, id: 'old', title: 'Old' };
     core.conversations.mockResolvedValueOnce({ items: [old], next_cursor: null });
     await click('Ver más');
-    expect(core.conversations.mock.lastCall).toEqual(['c']);
+    expect(core.conversations.mock.lastCall).toEqual(['home', 'c']);
     core.update({ type: 'reset' });
     await stable();
     const titles = [...page.querySelectorAll('.title')].map((title) => title.textContent);

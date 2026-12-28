@@ -156,25 +156,25 @@ describe('OpenConversation', () => {
   it('creates the conversation with its first message', async () => {
     await open.open(null);
     core.sendMessage.mockRejectedValueOnce(refusal('context_too_large'));
-    expect(await open.send('Hola', 'large')).toBeNull();
+    expect(await open.send('Hola', 'home', 'large')).toBeNull();
     expect(open.problem()?.explanation).toContain('ya no cabe');
-    expect(await open.send('Hola', 'large')).toBe('chat');
+    expect(await open.send('Hola', 'home', 'large')).toBe('chat');
     // The same identifiers, so that nothing is created twice.
     expect(core.createConversation.mock.calls[0]).toEqual(core.createConversation.mock.calls[1]);
     expect(core.sendMessage.mock.calls[0]).toEqual(core.sendMessage.mock.calls[1]);
     expect(core.sendMessage.mock.calls[0].slice(1)).toEqual(['chat', 'Hola']);
     expect(open.id()).toBe('chat');
-    expect(await open.send('Hola', 'large')).toBe('chat');
+    expect(await open.send('Hola', 'home', 'large')).toBe('chat');
     expect(core.sendMessage.mock.calls[2][0]).not.toBe(core.sendMessage.mock.calls[1][0]);
   });
 
   it('makes another conversation if the model changes', async () => {
     await open.open(null);
     core.sendMessage.mockRejectedValue(refusal('context_too_large'));
-    await open.send('Hola', 'small');
-    await open.send('Hola', 'large');
+    await open.send('Hola', 'home', 'small');
+    await open.send('Hola', 'home', 'large');
     const [first, second] = core.createConversation.mock.calls;
-    expect([first[1], second[1]]).toEqual(['small', 'large']);
+    expect([first[2], second[2]]).toEqual(['small', 'large']);
     expect(second[0]).not.toBe(first[0]);
   });
 
@@ -182,12 +182,12 @@ describe('OpenConversation', () => {
     await open.open(null);
     let created: (value: Conversation) => void = () => undefined;
     core.createConversation.mockReturnValueOnce(new Promise((done) => (created = done)));
-    const sending = open.send('Hola', 'large');
+    const sending = open.send('Hola', 'home', 'large');
     await open.open('other');
     created({ ...core.conversation, id: 'new' });
     expect(await sending).toBe('new');
     expect(open.id()).toBe('other');
-    await open.send('Hola', 'large');
+    await open.send('Hola', 'home', 'large');
     const [first, second] = core.sendMessage.mock.calls;
     expect([first[1], second[1]]).toEqual(['new', 'other']);
     expect(second[0]).not.toBe(first[0]);

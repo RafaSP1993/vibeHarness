@@ -16,6 +16,20 @@
     "allow-spending-today",
     "allow-updates-open",
     "allow-updates-watch",
-    "allow-updates-read"
+    "allow-updates-read",
+    "allow-projects-list",
+    "allow-projects-create",
+    "allow-projects-update",
+    "allow-projects-delete",
+    "allow-instructions-get",
+    "allow-instructions-save",
+    "allow-instructions-history",
+    "allow-instances-update",
+    "allow-instances-delete",
+    "allow-instances-search",
+    "allow-queue-list",
+    "allow-queue-edit",
+    "allow-queue-remove",
+    "allow-queue-send-now"
   ]
 }

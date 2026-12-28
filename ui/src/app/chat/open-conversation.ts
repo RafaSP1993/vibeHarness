@@ -52,7 +52,7 @@ export class OpenConversation {
   private held: PartUpdate[] = [];
   /** Sent, but not accepted yet. The same message again must have the same identifier. */
   private pending: { id: string; chat: string; text: string } | null = null;
-  private created: { id: string; model: string } | null = null;
+  private created: { id: string; project: string; model: string } | null = null;
   private retryingTurn = false;
 
   constructor() {
@@ -84,15 +84,18 @@ export class OpenConversation {
   }
 
   /** Says in which conversation the core accepted the message, if it did. */
-  async send(text: string, modelId: string): Promise<string | null> {
+  async send(text: string, projectId: string, modelId: string): Promise<string | null> {
     this.refused.set(null);
     const from = this.id();
     try {
       let id = from;
       if (id === null) {
-        // The core refuses the same identifier with another model.
-        if (this.created?.model !== modelId) this.created = { id: newId(), model: modelId };
-        id = (await this.core.createConversation(this.created.id, modelId)).id;
+        // The core refuses the same identifier in another project or with another model.
+        const { created } = this;
+        const same = created?.project === projectId && created.model === modelId;
+        const wanted = same ? created : { id: newId(), project: projectId, model: modelId };
+        this.created = wanted;
+        id = (await this.core.createConversation(wanted.id, projectId, modelId)).id;
       }
       let message = this.pending;
       if (message?.chat !== id || message.text !== text) message = { id: newId(), chat: id, text };
@@ -217,7 +220,7 @@ export class OpenConversation {
     if (update.type === 'part_started') {
       if (update.position < parts.length) return;
       if (update.position > parts.length) return void this.read();
-      this.live.set({ ...live, parts: [...parts, { kind: update.kind, text: '' }] });
+      this.live.set({ ...live, parts: [...parts, { kind: update.kind, text: '', source: null }] });
       return;
     }
     if (update.fragment < next_fragment) return;

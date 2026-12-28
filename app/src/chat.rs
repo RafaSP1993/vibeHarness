@@ -4,13 +4,13 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use domain::{ErrorKind, Id, PartBody, PartKind, Role, Usage};
+use domain::{ErrorKind, Id, Origin, Part, PartBody, PartKind, QuoteRange, Role, Usage};
 use engine::{
     Engine, MAX_MESSAGE, NewMessage, Refusal, SendError, Subscription, SubscriptionId, Update,
     Updates,
 };
 use providers::Provider;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use store::{ConversationError, Instance, Scope, Started, Status, StoreError, StoredMessage};
 use tauri::State;
 use tauri::async_runtime::JoinHandle;
@@ -84,7 +84,7 @@ impl Chat {
         self.engine.clone()
     }
 
-    fn engine(&self, database: &Database) -> Result<&Engine, AppError> {
+    pub(crate) fn engine(&self, database: &Database) -> Result<&Engine, AppError> {
         match &self.engine {
             Some(engine) => Ok(engine),
             None => Err(database
@@ -106,9 +106,12 @@ pub(crate) struct ModelChoice {
 #[ts(export)]
 pub(crate) struct Conversation {
     id: String,
+    project_id: String,
     model_id: String,
     /// Empty before the first message.
     title: String,
+    /// Edits of the title send the one that the user was seeing.
+    version: u32,
     /// A reply is being written.
     running: bool,
 }
@@ -180,6 +183,25 @@ pub(crate) enum Author {
 pub(crate) struct MessagePart {
     kind: PartType,
     text: String,
+    /// Only for a quote.
+    source: Option<QuoteSource>,
+}
+
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub(crate) struct QuoteSource {
+    message_id: String,
+    author: Author,
+}
+
+/// The place of a quote. Its text is copied by the core.
+#[derive(Deserialize, TS)]
+#[ts(export)]
+pub(crate) struct QuotePlace {
+    message_id: String,
+    /// In characters of the visible text.
+    start: u32,
+    end: u32,
 }
 
 #[derive(Clone, Copy, Serialize, TS)]
@@ -331,6 +353,7 @@ pub(crate) async fn models_list(
 pub(crate) async fn instances_list(
     database: State<'_, Database>,
     chat: State<'_, Chat>,
+    project_id: String,
     cursor: Option<String>,
 ) -> Result<ConversationPage, AppError> {
     let after = cursor.map(|cursor| {
@@ -341,7 +364,7 @@ pub(crate) async fn instances_list(
         Some(None) => return Err(AppError::invalid("cursor")),
         after => after.flatten(),
     };
-    let project = project(&database).await?;
+    let project = parse(&project_id, "project_id")?;
     let page = database.store()?.instances(project, after).await;
     let page = page.map_err(|error| database.failed(&error))?;
     Ok(ConversationPage {
@@ -356,11 +379,12 @@ pub(crate) async fn instances_create(
     database: State<'_, Database>,
     chat: State<'_, Chat>,
     id: String,
+    project_id: String,
     model_id: String,
 ) -> Result<Conversation, AppError> {
     let id = parse(&id, "id")?;
     let model_id = parse(&model_id, "model_id")?;
-    let project = project(&database).await?;
+    let project = parse(&project_id, "project_id")?;
     let created = database.store()?.create_instance(id, project, model_id);
     let created = created.await.map_err(|error| refusal(&database, error))?;
     Ok(chat.show(&created))
@@ -389,7 +413,7 @@ pub(crate) async fn messages_list(
         next_cursor: page.next.map(|seq| seq.to_string()),
         live: live.map(|live| LiveReply {
             message_id: live.message_id.to_string(),
-            parts: live.parts.iter().map(MessagePart::new).collect(),
+            parts: live.parts.iter().map(MessagePart::written).collect(),
             next_fragment: live.next_fragment,
         }),
         refusal: refusal.map(|(turn_id, refusal)| TurnRefusal {
@@ -399,7 +423,8 @@ pub(crate) async fn messages_list(
     })
 }
 
-/// Saves the message and answers at once. The reply comes through the updates.
+/// Saves the message and answers at once with its turn, or with nothing if it waits. The reply
+/// comes through the updates.
 #[tauri::command]
 pub(crate) async fn messages_send(
     database: State<'_, Database>,
@@ -407,12 +432,26 @@ pub(crate) async fn messages_send(
     id: String,
     instance_id: String,
     text: String,
+    quotes: Option<Vec<QuotePlace>>,
+    model_id: Option<String>,
 ) -> Result<Option<String>, AppError> {
     if text.len() > MAX_MESSAGE {
         return Err(AppError::refused("message_too_large", &MAX_MESSAGE));
     }
     let (id, instance_id) = (parse(&id, "id")?, parse(&instance_id, "instance_id")?);
-    let message = NewMessage::new(id, instance_id, text);
+    let quotes = quotes.unwrap_or_default().into_iter().map(|quote| {
+        Ok(QuoteRange {
+            message_id: parse(&quote.message_id, "quotes")?,
+            start: quote.start,
+            end: quote.end,
+        })
+    });
+    let model_id = model_id.map(|id| parse(&id, "model_id")).transpose()?;
+    let message = NewMessage {
+        quotes: quotes.collect::<Result<_, AppError>>()?,
+        model_id,
+        ..NewMessage::new(id, instance_id, text)
+    };
     let started = chat.engine(&database)?.send(message).await;
     match started.map_err(|error| not_sent(&database, error))? {
         Started::New { turn_id } | Started::Repeated { turn_id } => Ok(Some(turn_id.to_string())),
@@ -578,11 +617,13 @@ fn translate(update: Update) -> Vec<ChatUpdate> {
 }
 
 impl Chat {
-    fn show(&self, instance: &Instance) -> Conversation {
+    pub(crate) fn show(&self, instance: &Instance) -> Conversation {
         Conversation {
             id: instance.id.to_string(),
+            project_id: instance.project_id.to_string(),
             model_id: instance.model_id.to_string(),
             title: instance.title.clone(),
+            version: instance.version,
             running: (self.engine.as_ref()).is_some_and(|engine| engine.is_running(instance.id)),
         }
     }
@@ -616,16 +657,33 @@ impl Message {
             turn_status: message.turn_status.into(),
             author,
             complete: message.complete,
-            parts: (message.parts.iter())
-                .map(|part| MessagePart::new(part.body()))
-                .collect(),
+            parts: (message.parts.iter()).map(MessagePart::new).collect(),
             call,
         }
     }
 }
 
 impl MessagePart {
-    fn new(body: &PartBody) -> Self {
+    pub(crate) fn new(part: &Part) -> Self {
+        let source = match part.body() {
+            PartBody::Quote { source, .. } => Some(QuoteSource {
+                message_id: source.message_id.to_string(),
+                author: match part.origin() {
+                    Origin::User => Author::User,
+                    Origin::Model => Author::Model,
+                    _ => Author::Other,
+                },
+            }),
+            _ => None,
+        };
+        Self {
+            source,
+            ..Self::written(part.body())
+        }
+    }
+
+    /// A part of a reply that is being written.
+    fn written(body: &PartBody) -> Self {
         let (kind, text) = match body {
             PartBody::Text(text) => (PartType::Text, text.as_str()),
             PartBody::Reasoning(text) => (PartType::Reasoning, text.as_str()),
@@ -633,8 +691,11 @@ impl MessagePart {
             PartBody::Unknown { .. } => (PartType::Unknown, ""),
             PartBody::Quote { text, .. } => (PartType::Quote, text.as_str()),
         };
-        let text = text.into();
-        Self { kind, text }
+        Self {
+            kind,
+            text: text.into(),
+            source: None,
+        }
     }
 }
 
@@ -711,19 +772,11 @@ impl From<Refusal> for RefusalReason {
     }
 }
 
-fn parse(id: &str, field: &'static str) -> Result<Id, AppError> {
+pub(crate) fn parse(id: &str, field: &'static str) -> Result<Id, AppError> {
     id.parse().map_err(|_| AppError::invalid(field))
 }
 
-/// The only project, until milestone 3.
-async fn project(database: &Database) -> Result<Id, AppError> {
-    let projects = database.store()?.projects().await;
-    let projects = projects.map_err(|error| database.failed(&error))?;
-    let first = projects.first().map(|project| project.id);
-    first.ok_or_else(|| AppError::refused("not_found", &"project"))
-}
-
-fn not_sent(database: &Database, error: SendError) -> AppError {
+pub(crate) fn not_sent(database: &Database, error: SendError) -> AppError {
     let code = match error {
         SendError::Invalid => return AppError::invalid("text"),
         SendError::ContextTooLarge => "context_too_large",
@@ -733,7 +786,7 @@ fn not_sent(database: &Database, error: SendError) -> AppError {
     AppError::refused(code, &error)
 }
 
-fn refusal(database: &Database, error: ConversationError) -> AppError {
+pub(crate) fn refusal(database: &Database, error: ConversationError) -> AppError {
     let code = match &error {
         ConversationError::Running => "turn_running",
         ConversationError::NotFound => "not_found",
@@ -773,9 +826,12 @@ mod tests {
         answer.unwrap_err()["code"].as_str().unwrap().into()
     }
 
+    const PERSONAL: &str = "01980000-0000-7000-8000-000000000001";
+
     fn new_chat(window: &WebviewWindow<MockRuntime>) -> String {
         let models = call(window, "models_list", json!({})).unwrap();
-        let body = json!({ "id": Id::new().to_string(), "modelId": models[0]["id"] });
+        let id = Id::new().to_string();
+        let body = json!({ "id": id, "projectId": PERSONAL, "modelId": models[0]["id"] });
         let made = call(window, "instances_create", body).unwrap();
         made["id"].as_str().unwrap().into()
     }
@@ -834,7 +890,7 @@ mod tests {
         assert_eq!(question["call"], Value::Null);
         assert_eq!(
             question["parts"],
-            json!([{ "kind": "text", "text": "Hola" }])
+            json!([{ "kind": "text", "text": "Hola", "source": null }])
         );
         assert_eq!(
             (&reply["author"], &reply["complete"]),
@@ -856,7 +912,12 @@ mod tests {
         );
         assert!(info["duration_ms"].as_i64().unwrap() > 0);
 
-        let list = call(&window, "instances_list", json!({ "cursor": null })).unwrap();
+        let list = call(
+            &window,
+            "instances_list",
+            json!({ "projectId": PERSONAL, "cursor": null }),
+        )
+        .unwrap();
         assert_eq!(list["items"][0]["title"], "Hola");
         assert_eq!(list["items"][0]["running"], false);
         let today = call(&window, "spending_today", json!({})).unwrap();
@@ -870,7 +931,7 @@ mod tests {
         let chat = new_chat(&window);
         let turn = send(&window, &chat, &"word ".repeat(500)).unwrap();
         for _ in 0..500 {
-            let list = call(&window, "instances_list", json!({})).unwrap();
+            let list = call(&window, "instances_list", json!({ "projectId": PERSONAL })).unwrap();
             assert_eq!(list["items"][0]["running"], true);
             let live = &messages(&window, &chat)["live"];
             if live["next_fragment"].as_u64() > Some(0) {
@@ -930,6 +991,7 @@ mod tests {
         let id = Id::new().to_string();
         let send = |id: &str, chat: &str, text: &str| json!({ "id": id, "instanceId": chat, "text": text });
         let large = "x".repeat(MAX_MESSAGE + 1);
+        let model = call(&window, "models_list", json!({})).unwrap()[0]["id"].clone();
         for (command, body, expected) in [
             (
                 "messages_send",
@@ -946,22 +1008,32 @@ mod tests {
             ("messages_send", send(&id, &id, "Hola"), "not_found"),
             (
                 "instances_create",
-                json!({ "id": id, "modelId": id }),
+                json!({ "id": id, "projectId": PERSONAL, "modelId": id }),
                 "not_found",
             ),
             (
                 "instances_create",
-                json!({ "id": "", "modelId": id }),
+                json!({ "id": "", "projectId": PERSONAL, "modelId": id }),
+                "validation_failed",
+            ),
+            (
+                "instances_create",
+                json!({ "id": id, "projectId": "x", "modelId": id }),
+                "validation_failed",
+            ),
+            (
+                "instances_create",
+                json!({ "id": id, "projectId": id, "modelId": model }),
+                "not_found",
+            ),
+            (
+                "instances_list",
+                json!({ "projectId": PERSONAL, "cursor": "x" }),
                 "validation_failed",
             ),
             (
                 "instances_list",
-                json!({ "cursor": "x" }),
-                "validation_failed",
-            ),
-            (
-                "instances_list",
-                json!({ "cursor": "1 x" }),
+                json!({ "projectId": PERSONAL, "cursor": "1 x" }),
                 "validation_failed",
             ),
             (
@@ -1015,6 +1087,68 @@ mod tests {
     }
 
     #[test]
+    fn messages_wait_with_their_quote_and_model() {
+        let (app, _dir) = app();
+        let window = main(&app);
+        let chat = new_chat(&window);
+        send(&window, &chat, "Hola").unwrap();
+        let page = wait_for(&window, &chat, "completed");
+        let source = &page["items"][1]["id"];
+        let models = call(&window, "models_list", json!({})).unwrap();
+        let turn = send(&window, &chat, &"word ".repeat(500)).unwrap();
+        let body = |id: Id, end: u32| {
+            json!({
+                "id": id.to_string(), "instanceId": chat, "text": "¿Seguro?",
+                "quotes": [{ "message_id": source, "start": 0, "end": end }],
+                "modelId": models[1]["id"],
+            })
+        };
+        let wrong = call(&window, "messages_send", body(Id::new(), 999));
+        assert_eq!(code(wrong), "validation_failed");
+        let id = Id::new();
+        let sent = call(&window, "messages_send", body(id, 9));
+        assert_eq!(sent, Ok(Value::Null));
+        let queue = || call(&window, "queue_list", json!({ "instanceId": chat })).unwrap();
+        let quote = json!({
+            "kind": "quote", "text": "Respuesta",
+            "source": { "message_id": source, "author": "model" },
+        });
+        let expected = json!([{
+            "id": id.to_string(), "text": "¿Seguro?", "quotes": [quote],
+            "model_id": models[1]["id"], "held": false, "version": 1,
+        }]);
+        assert_eq!(queue(), expected);
+
+        let edit = |version, text: &str| {
+            let body = json!({ "id": id.to_string(), "version": version, "text": text });
+            call(&window, "queue_edit", body)
+        };
+        edit(1, "SECRET").unwrap();
+        let old = edit(1, "SECRET 2").unwrap_err();
+        assert_eq!(old["code"], "version_conflict");
+        assert!(!old.to_string().contains("SECRET"));
+        let one = |command, id: Id| call(&window, command, json!({ "id": id.to_string() }));
+        assert_eq!(code(one("queue_send_now", Id::new())), "not_found");
+        one("queue_remove", Id::new()).unwrap();
+        one("queue_send_now", id).unwrap();
+        let page = wait_for(&window, &chat, "completed");
+        assert_eq!(page["items"][2]["turn_id"], turn);
+        assert_eq!(page["items"][3]["turn_status"], "stopped");
+        let question = &page["items"][4];
+        assert_eq!(question["author"], "user");
+        assert_eq!(
+            (&question["parts"][0], &question["parts"][1]["text"]),
+            (&quote, &json!("SECRET"))
+        );
+        assert_eq!(page["items"][5]["call"]["model"], models[1]["name"]);
+        assert_eq!(queue(), json!([]));
+        for command in ["queue_send_now", "queue_remove"] {
+            assert_eq!(code(one(command, id)), "already_sent");
+        }
+        assert_eq!(code(edit(2, "x")), "already_sent");
+    }
+
+    #[test]
     fn quitting_during_a_reply_saves_it() {
         let (app, dir) = app();
         let window = main(&app);
@@ -1064,7 +1198,7 @@ mod tests {
         let id = Id::new().to_string();
         for (command, body) in [
             ("models_list", json!({})),
-            ("instances_list", json!({})),
+            ("instances_list", json!({ "projectId": PERSONAL })),
             (
                 "messages_send",
                 json!({ "id": id, "instanceId": id, "text": "Hola" }),

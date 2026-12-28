@@ -45,7 +45,10 @@ describe('TurnComponent', () => {
 
   it('folds the reasoning and names what it does not know', async () => {
     const message = reply('t', 'Answer');
-    message.parts.unshift({ kind: 'reasoning', text: 'Think' }, { kind: 'unknown', text: '' });
+    message.parts.unshift(
+      { kind: 'reasoning', text: 'Think', source: null },
+      { kind: 'unknown', text: '', source: null },
+    );
     const { page } = await show([question('t', 'Hola'), message]);
     const details = page.querySelector('details') as HTMLDetailsElement;
     expect([details.open, details.textContent]).toEqual([false, 'RazonamientoThink']);

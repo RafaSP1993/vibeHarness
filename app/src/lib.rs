@@ -9,6 +9,7 @@ mod demo;
 mod links;
 mod log;
 mod navigation;
+mod projects;
 mod protected;
 mod question;
 #[cfg(windows)]
@@ -16,6 +17,7 @@ mod single_instance;
 mod status;
 #[cfg(test)]
 mod testing;
+mod waiting;
 mod windows;
 
 use std::error::Error;
@@ -109,6 +111,20 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         chat::updates_open,
         chat::updates_watch,
         chat::updates_read,
+        projects::projects_list,
+        projects::projects_create,
+        projects::projects_update,
+        projects::projects_delete,
+        projects::instructions_get,
+        projects::instructions_save,
+        projects::instructions_history,
+        projects::instances_update,
+        projects::instances_delete,
+        projects::instances_search,
+        waiting::queue_list,
+        waiting::queue_edit,
+        waiting::queue_remove,
+        waiting::queue_send_now,
         protected::approvals_list,
         protected::approvals_decide,
         protected::provider_keys_list,
@@ -125,6 +141,8 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         backups::commands::backups_restore,
         backups::commands::backup_key_show,
         backups::commands::backup_key_saved,
+        protected::retention_get,
+        protected::retention_save,
     ])
 }
 

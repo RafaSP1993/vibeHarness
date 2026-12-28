@@ -4,14 +4,19 @@ import type { AppStatus } from '../generated/AppStatus';
 import type { ChatUpdate } from '../generated/ChatUpdate';
 import type { Conversation } from '../generated/Conversation';
 import type { ConversationPage } from '../generated/ConversationPage';
+import type { FoundConversation } from '../generated/FoundConversation';
+import type { InstructionsVersion } from '../generated/InstructionsVersion';
 import type { MessagePage } from '../generated/MessagePage';
 import type { ModelChoice } from '../generated/ModelChoice';
 import type { PendingApproval } from '../generated/PendingApproval';
 import type { ProjectDomains } from '../generated/ProjectDomains';
+import type { ProjectInfo } from '../generated/ProjectInfo';
 import type { ProviderKey } from '../generated/ProviderKey';
+import type { QuotePlace } from '../generated/QuotePlace';
 import type { Section } from '../generated/Section';
 import type { SpendingLimits } from '../generated/SpendingLimits';
 import type { TodaySpending } from '../generated/TodaySpending';
+import type { WaitingMessage } from '../generated/WaitingMessage';
 
 export type Choice = 'allow_once' | 'allow_domain' | 'deny';
 
@@ -31,18 +36,69 @@ export class CoreService {
   models(): Promise<ModelChoice[]> {
     return invoke('models_list');
   }
-  conversations(cursor: string | null = null): Promise<ConversationPage> {
-    return invoke('instances_list', { cursor });
+  projects(): Promise<ProjectInfo[]> {
+    return invoke('projects_list');
   }
-  createConversation(id: string, modelId: string): Promise<Conversation> {
-    return invoke('instances_create', { id, modelId });
+  createProject(id: string, name: string): Promise<ProjectInfo> {
+    return invoke('projects_create', { id, name });
+  }
+  renameProject(id: string, version: number, name: string): Promise<ProjectInfo> {
+    return invoke('projects_update', { id, version, name });
+  }
+  /** `false` if the user says no to the question of the core. */
+  deleteProject(id: string): Promise<boolean> {
+    return invoke('projects_delete', { id });
+  }
+  instructions(projectId: string): Promise<InstructionsVersion> {
+    return invoke('instructions_get', { projectId });
+  }
+  saveInstructions(projectId: string, version: number, body: string): Promise<InstructionsVersion> {
+    return invoke('instructions_save', { projectId, version, body });
+  }
+  instructionsHistory(projectId: string): Promise<InstructionsVersion[]> {
+    return invoke('instructions_history', { projectId });
+  }
+  conversations(projectId: string, cursor: string | null = null): Promise<ConversationPage> {
+    return invoke('instances_list', { projectId, cursor });
+  }
+  createConversation(id: string, projectId: string, modelId: string): Promise<Conversation> {
+    return invoke('instances_create', { id, projectId, modelId });
+  }
+  renameConversation(id: string, version: number, title: string): Promise<Conversation> {
+    return invoke('instances_update', { id, version, title });
+  }
+  /** `false` if the user says no to the question of the core. */
+  deleteConversation(id: string): Promise<boolean> {
+    return invoke('instances_delete', { id });
+  }
+  search(projectId: string, words: string): Promise<FoundConversation[]> {
+    return invoke('instances_search', { projectId, words });
   }
   messages(instanceId: string, cursor: string | null = null): Promise<MessagePage> {
     return invoke('messages_list', { instanceId, cursor });
   }
   /** The answer is the turn, or `null` if it waits. The reply comes through the updates. */
-  sendMessage(id: string, instanceId: string, text: string): Promise<string | null> {
-    return invoke('messages_send', { id, instanceId, text });
+  sendMessage(
+    id: string,
+    instanceId: string,
+    text: string,
+    quotes: QuotePlace[] = [],
+    modelId: string | null = null,
+  ): Promise<string | null> {
+    return invoke('messages_send', { id, instanceId, text, quotes, modelId });
+  }
+  waiting(instanceId: string): Promise<WaitingMessage[]> {
+    return invoke('queue_list', { instanceId });
+  }
+  editWaiting(id: string, version: number, text: string): Promise<void> {
+    return invoke('queue_edit', { id, version, text });
+  }
+  removeWaiting(id: string): Promise<void> {
+    return invoke('queue_remove', { id });
+  }
+  /** Stops the reply, if there is one. */
+  sendNow(id: string): Promise<void> {
+    return invoke('queue_send_now', { id });
   }
   stopTurn(turnId: string): Promise<void> {
     return invoke('turns_stop', { turnId });
@@ -91,6 +147,13 @@ export class CoreService {
   }
   saveBudgets(limits: SpendingLimits): Promise<void> {
     return invoke('budgets_save', { limits });
+  }
+  /** The days without use before a conversation is deleted, or `null` if it never is. */
+  retention(): Promise<number | null> {
+    return invoke('retention_get');
+  }
+  saveRetention(days: number | null): Promise<void> {
+    return invoke('retention_save', { days });
   }
   openPrivacyPanel(): Promise<void> {
     return invoke('privacy_panel_open');

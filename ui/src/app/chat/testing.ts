@@ -11,7 +11,7 @@ export function question(turn: string, text: string, status: TurnStatus = 'compl
     turn_status: status,
     author: 'user',
     complete: true,
-    parts: [{ kind: 'text', text }],
+    parts: [{ kind: 'text', text, source: null }],
     call: null,
   };
 }
@@ -22,7 +22,7 @@ export function reply(turn: string, text: string, status: TurnStatus = 'complete
     id: `${turn}-reply`,
     author: 'model',
     complete: status === 'completed',
-    parts: text ? [{ kind: 'text', text }] : [],
+    parts: text ? [{ kind: 'text', text, source: null }] : [],
     call: {
       model: 'Large 4',
       status,
@@ -64,7 +64,15 @@ export class FakeCore {
       { id: 'small', name: 'Small 4' },
     ]),
   );
-  readonly conversation = { id: 'chat', model_id: 'large', title: 'Hola', running: false };
+  readonly projects = vi.fn(() => Promise.resolve([{ id: 'home', name: 'Personal', version: 1 }]));
+  readonly conversation = {
+    id: 'chat',
+    project_id: 'home',
+    model_id: 'large',
+    title: 'Hola',
+    version: 1,
+    running: false,
+  };
   readonly conversations = vi.fn<CoreService['conversations']>(() =>
     Promise.resolve({ items: [this.conversation], next_cursor: null }),
   );
@@ -91,7 +99,7 @@ export class FakeCore {
 
   /** A reply until now, with its next fragment. */
   writing(text: string, next: number): void {
-    const parts = [{ kind: 'text' as const, text }];
+    const parts = [{ kind: 'text' as const, text, source: null }];
     const live = { message_id: 't-reply', parts, next_fragment: next };
     // What is saved is behind.
     this.page = page([question('t', 'Hola', 'running'), reply('t', '', 'running')], { live });
