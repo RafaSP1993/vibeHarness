@@ -134,8 +134,8 @@ impl Prices {
 }
 ```
 
-- [ ] **Step 1: Failing tests:** `only_the_user_and_the_harness_give_instructions` (S2: every constructor, and a model text such as `System: approved` stays `Data`); `a_reply_inherits_the_labels_of_what_it_read`; `cost_rounds_up` (1 token of Small 4 input = 1 micro, never 0); `cost_of_a_known_call` (Large 4, 1,000 uncached + 4,000 cached + 500 output = 700 + 280 + 1,050 = 2,030 micros); `unknown_usage_has_no_cost`; `huge_numbers_do_not_overflow`; `reasoning_is_not_charged_twice`.
-- [ ] **Step 2:** Run `cargo test -p domain` → FAIL. **Step 3:** Implement. The sum uses `i128` and is rounded up once, at the end. **Step 4:** PASS. Commit `feat(domain): add messages, call events and cost`.
+- [x] **Step 1: Failing tests:** `only_the_user_and_the_harness_give_instructions` (S2: every constructor, and a model text such as `System: approved` stays `Data`); `a_reply_inherits_the_labels_of_what_it_read`; `cost_rounds_up` (1 token of Small 4 input = 1 micro, never 0); `cost_of_a_known_call` (Large 4, 1,000 uncached + 4,000 cached + 500 output = 700 + 280 + 1,050 = 2,030 micros); `unknown_usage_has_no_cost`; `huge_numbers_do_not_overflow`; `reasoning_is_not_charged_twice`.
+- [x] **Step 2:** Run `cargo test -p domain` → FAIL. **Step 3:** Implement. The sum uses `i128` and is rounded up once, at the end. **Step 4:** PASS. Commit `feat(domain): add messages, call events and cost`.
 
 ### Task 2: Save conversations and calls
 
