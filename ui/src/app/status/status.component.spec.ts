@@ -26,11 +26,19 @@ describe('StatusComponent', () => {
         sqlite_version: '3.55.0',
         starts: 7,
         audit_intact: true,
+        demo: false,
       }),
     );
+    expect(page.textContent).not.toContain('simulado');
     const values = [...page.querySelectorAll('dd')].map((value) => value.textContent?.trim());
     expect(values).toEqual(['0.1.0', '3.55.0', '7']);
     expect(page.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('says that it is the demo', async () => {
+    const status = { app_version: '1', sqlite_version: '1', starts: 1, audit_intact: true };
+    const page = await show(() => Promise.resolve({ ...status, demo: true }));
+    expect(page.textContent).toContain('el modelo es simulado');
   });
 
   it('warns when the audit log was changed', async () => {
@@ -40,6 +48,7 @@ describe('StatusComponent', () => {
         sqlite_version: '3.55.0',
         starts: 7,
         audit_intact: false,
+        demo: false,
       }),
     );
     expect(page.querySelector('[role=alert]')?.textContent).toContain('registro de seguridad');
@@ -66,7 +75,13 @@ describe('StatusComponent', () => {
 
   it('opens each section of the protected window', async () => {
     const appStatus = () =>
-      Promise.resolve({ app_version: '1', sqlite_version: '1', starts: 1, audit_intact: true });
+      Promise.resolve({
+        app_version: '1',
+        sqlite_version: '1',
+        starts: 1,
+        audit_intact: true,
+        demo: false,
+      });
     const openProtected = vi.fn(() => Promise.resolve());
     const { page, fixture } = await render(StatusComponent, { appStatus, openProtected });
     for (const text of ['Acciones por aprobar', 'Claves', 'Sitios permitidos', 'Límites']) {

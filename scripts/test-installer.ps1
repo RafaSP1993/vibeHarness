@@ -110,6 +110,31 @@ Assert ($LASTEXITCODE -eq 0) 'the key is still there after closing the app'
 Close-Protected
 $null = $fourth.CloseMainWindow()
 Assert ($fourth.WaitForExit(15000)) 'the app ends'
+
+if ($Demo) {
+    # Only the demo has a model without a key or cost.
+    $shown = "$env:RUNNER_TEMP\shown.txt"
+    function Use-Chat($step) {
+        node "$PSScriptRoot\chat-app.mjs" $step $browser $data $shown
+        Assert ($LASTEXITCODE -eq 0) "the conversations: $step"
+    }
+    Assert (Wait-Until 30 { -not (Get-Browsers) }) 'the browser ends before the conversations'
+    $chat = Start-Process $app -PassThru
+    Use-Chat 'write'
+    Stop-Process $chat -Force
+    Assert (Wait-Until 30 { -not (Get-Browsers) }) 'the browser ends with a killed app'
+    $chat = Start-Process $app -PassThru
+    Use-Chat 'after the kill'
+    $null = $chat.CloseMainWindow()
+    Assert ($chat.WaitForExit(15000)) 'the app ends in the middle of a reply'
+    Assert ($chat.ExitCode -eq 0) 'it ends without errors'
+    Assert (Wait-Until 30 { -not (Get-Browsers) }) 'its browser ends too'
+    $chat = Start-Process $app -PassThru
+    Use-Chat 'after quitting'
+    foreach ($step in 'the limit', 'false origin', 'many at once', 'network from a reply') { Use-Chat $step }
+    $null = $chat.CloseMainWindow()
+    Assert ($chat.WaitForExit(15000)) 'the app ends after the conversations'
+}
 Remove-ItemProperty $options -Name 'vibeharness.exe'
 
 Start-Process "$env:LOCALAPPDATA\vibeHarness\uninstall.exe" '/S' -Wait

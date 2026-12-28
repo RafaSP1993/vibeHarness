@@ -2,11 +2,6 @@ name: Installer
 
 on:
   workflow_dispatch:
-    inputs:
-      demo:
-        description: Add simulated requests, to try the approval screen
-        type: boolean
-        default: false
   pull_request:
     paths:
       - .github/workflows/installer.yml
@@ -26,6 +21,12 @@ concurrency:
 
 jobs:
   installer:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The demo has a simulated model and its own data, and is never the released version.
+        name: [installer, demo]
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -38,12 +39,14 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.name }}
       - run: npm ci
         working-directory: ui
       - run: ../ui/node_modules/.bin/tauri build --ci ${DEMO:+--features demo} -- --locked
         shell: bash
         env:
-          DEMO: ${{ inputs.demo && 'yes' || '' }}
+          DEMO: ${{ matrix.name == 'demo' && 'yes' || '' }}
         working-directory: app
       - name: Publish the SHA-256
         id: file
@@ -59,11 +62,11 @@ jobs:
         shell: pwsh
         env:
           INSTALLER: ${{ steps.file.outputs.path }}
-          DEMO: ${{ inputs.demo && 'yes' || '' }}
+          DEMO: ${{ matrix.name == 'demo' && 'yes' || '' }}
         run: ./scripts/test-installer.ps1 -Installer $env:INSTALLER -Demo:([bool]$env:DEMO)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vibeharness-${{ inputs.demo && 'demo' || 'installer' }}
+          name: vibeharness-${{ matrix.name }}
           path: ${{ steps.file.outputs.path }}
           if-no-files-found: error
           retention-days: 7
