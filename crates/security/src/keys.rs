@@ -124,22 +124,28 @@ impl MemoryKeys {
     }
 }
 
-/// Windows Credential Manager, in entries named `vibeHarness/<provider>`.
+/// Windows Credential Manager, in entries named `<app>/<provider>`.
 #[cfg(windows)]
-#[derive(Default)]
-pub struct WindowsKeys;
+pub struct WindowsKeys {
+    app: &'static str,
+}
 
 #[cfg(windows)]
 impl WindowsKeys {
-    fn entry(provider: &str) -> Result<keyring_core::Entry, KeyError> {
+    /// Each name has its own keys, apart from the others.
+    pub fn new(app: &'static str) -> Self {
+        Self { app }
+    }
+
+    fn entry(&self, provider: &str) -> Result<keyring_core::Entry, KeyError> {
         use keyring_core::api::CredentialStoreApi;
 
         let store = windows_native_keyring_store::Store::new().map_err(unavailable)?;
-        let target = format!("vibeHarness/{provider}");
+        let target = format!("{}/{provider}", self.app);
         // `Local`: the key stays on this computer and does not travel with a company profile.
         let options = HashMap::from([("target", target.as_str()), ("persistence", "Local")]);
         store
-            .build("vibeHarness", provider, Some(&options))
+            .build(self.app, provider, Some(&options))
             .map_err(unavailable)
     }
 }
@@ -147,13 +153,13 @@ impl WindowsKeys {
 #[cfg(windows)]
 impl Vault for WindowsKeys {
     fn write(&self, provider: &str, credential: Bytes) -> Result<(), KeyError> {
-        Self::entry(provider)?
+        self.entry(provider)?
             .set_secret(&credential)
             .map_err(unavailable)
     }
 
     fn read(&self, provider: &str) -> Result<Option<Bytes>, KeyError> {
-        match Self::entry(provider)?.get_secret() {
+        match self.entry(provider)?.get_secret() {
             Ok(credential) => Ok(Some(Zeroizing::new(credential))),
             Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(error) => Err(unavailable(error)),
@@ -161,7 +167,7 @@ impl Vault for WindowsKeys {
     }
 
     fn erase(&self, provider: &str) -> Result<(), KeyError> {
-        match Self::entry(provider)?.delete_credential() {
+        match self.entry(provider)?.delete_credential() {
             Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(error) => Err(unavailable(error)),
         }
@@ -271,19 +277,26 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_keeps_the_keys_on_this_computer() {
-        /// Deletes the entry of the test even if it fails.
+        const REAL: WindowsKeys = WindowsKeys { app: "vibeHarness" };
+        const DEMO: WindowsKeys = WindowsKeys {
+            app: "vibeHarness-demo",
+        };
+        /// Deletes the entries of the test even if it fails.
         struct Cleanup(String);
         impl Drop for Cleanup {
             fn drop(&mut self) {
-                let _ = WindowsKeys.delete(&self.0);
+                for keys in [REAL, DEMO] {
+                    let _ = keys.delete(&self.0);
+                }
             }
         }
         let provider = Cleanup(format!("test-{}", domain::Id::new()));
-        check(&WindowsKeys, &provider.0);
+        check(&REAL, &provider.0);
 
         let api = host("api.example.com");
-        WindowsKeys.set(&provider.0, &api, key("KEY")).unwrap();
-        let entry = WindowsKeys::entry(&provider.0).unwrap();
+        DEMO.set(&provider.0, &api, key("KEY")).unwrap();
+        assert_eq!(REAL.host(&provider.0), Ok(None));
+        let entry = DEMO.entry(&provider.0).unwrap();
         assert_eq!(entry.get_attributes().unwrap()["persistence"], "Local");
     }
 }
