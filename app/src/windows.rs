@@ -162,6 +162,7 @@ mod tests {
     const OWNERS: &[(&str, &str)] = &[
         ("app_status", MAIN),
         ("protected_open", MAIN),
+        ("link_open", MAIN),
         ("approvals_list", PROTECTED),
         ("approvals_decide", PROTECTED),
         ("provider_keys_list", PROTECTED),

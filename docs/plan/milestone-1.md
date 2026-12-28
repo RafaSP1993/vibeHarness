@@ -396,15 +396,15 @@ The approval shows, from the core and as plain text: the tool, all its arguments
 
 ### Task 10: Show model text safely
 
-**Files:** Create `ui/src/app/shared/safe-text/{safe-text.component.*,links.ts}`. Modify `app/src/lib.rs` (command `link_open`).
+**Files:** Create `ui/src/app/shared/safe-text/{safe-text.component.ts,pieces.component.*,pieces.ts}`, `app/src/links.rs` (command `link_open`).
 
 **Interfaces — produces:** `<app-safe-text [text]="...">`, and the command `link_open { url }` for the main window, which accepts only `https` and `http` and opens the system browser after a native question from the core that shows the full address.
 
 `marked` only reads the Markdown and gives a list of pieces. Angular templates draw each known type; **there is no `innerHTML`**. HTML and unknown pieces are shown as text. An image is shown as its description and address, never loaded.
 
-- [ ] **Step 1: Failing tests:** a table of about 25 attacks (`<script>`, `<img onerror>`, `javascript:` and `data:` links, SVG, remote images, HTML inside tables and code, links whose text is another address, 10,000 nested quotes). For each one: the page contains only the allowed elements, no `src`, no `on*` attribute and no address other than the ones in the text. Also: normal text, lists, tables and code look right, and a link shows its real domain.
-- [ ] **Step 2:** Run them → FAIL. **Step 3:** Implement, with a limit of nesting (20) and of size (1 MB); beyond them, plain text. An ESLint rule forbids `innerHTML` and `bypassSecurityTrust*`.
-- [ ] **Step 4:** Tests → PASS. Commit `feat(ui): show model text without HTML`.
+- [x] **Step 1: Failing tests:** a table of about 25 attacks (`<script>`, `<img onerror>`, `javascript:` and `data:` links, SVG, remote images, HTML inside tables and code, links whose text is another address, 10,000 nested quotes). For each one: the page contains only the allowed elements, no `src`, no `on*` attribute and no address other than the ones in the text. Also: normal text, lists, tables and code look right, and a link shows its real domain.
+- [x] **Step 2:** Run them → FAIL. **Step 3:** Implement, with a limit of nesting (20), of size (1 MB), of pieces (20,000) and of the work that long lists give to `marked`; beyond them, plain text. An ESLint rule forbids `innerHTML`, `bypassSecurityTrust*` and the rest of what turns text into HTML. In milestone 2, while an answer arrives, only its last part is read again.
+- [x] **Step 4:** Tests → PASS. Commit `feat(ui): show model text without HTML`.
 
 ### Task 11: Attack kit and review
 

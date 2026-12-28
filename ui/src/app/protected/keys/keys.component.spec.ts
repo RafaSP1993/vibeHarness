@@ -38,7 +38,7 @@ describe('KeysComponent', () => {
     await fixture.whenStable();
     expect(setProviderKey.mock.calls).toEqual([['mistral', 'api.mistral.ai', 'INVENTED-KEY']]);
     expect(page.querySelector('[role=status]')?.textContent).toContain('Clave guardada');
-    expect(page.innerHTML).not.toContain('INVENTED-KEY');
+    expect(new XMLSerializer().serializeToString(page)).not.toContain('INVENTED-KEY');
   });
 
   it('forgets the key when it is refused too', async () => {

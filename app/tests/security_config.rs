@@ -42,7 +42,14 @@ fn each_window_has_exactly_its_commands() {
     assert_eq!(files, ["main.json", "protected.json"]);
 
     let windows = [
-        ("main", json!(["allow-app-status", "allow-protected-open"])),
+        (
+            "main",
+            json!([
+                "allow-app-status",
+                "allow-protected-open",
+                "allow-link-open"
+            ]),
+        ),
         (
             "protected",
             json!([

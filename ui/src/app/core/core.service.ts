@@ -19,6 +19,9 @@ export class CoreService {
   openProtected(section: Section): Promise<void> {
     return invoke('protected_open', { section });
   }
+  openLink(url: string): Promise<void> {
+    return invoke('link_open', { url });
+  }
 
   // Protected window
   approvals(): Promise<PendingApproval[]> {
