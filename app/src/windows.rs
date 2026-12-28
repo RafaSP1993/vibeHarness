@@ -88,6 +88,7 @@ const NO_NETWORK: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenPr
                           --host-resolver-rules=\"MAP * ~NOTFOUND\"";
 
 /// Nothing but the app is ever loaded: no other pages, windows or downloads.
+/// The taskbar covers no part of the window when it opens.
 fn only_the_app<'a, R: Runtime, M: Manager<R>>(
     builder: WebviewWindowBuilder<'a, R, M>,
 ) -> WebviewWindowBuilder<'a, R, M> {
@@ -102,6 +103,8 @@ fn only_the_app<'a, R: Runtime, M: Manager<R>>(
         .on_navigation(navigation::is_app_url)
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_download(|_, _| false)
+        .center()
+        .prevent_overflow()
 }
 
 pub(crate) fn open_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
@@ -135,7 +138,6 @@ pub(crate) fn open_protected<R: Runtime>(
         .title("vibeHarness: ventana protegida")
         .inner_size(640.0, 720.0)
         .min_inner_size(480.0, 400.0)
-        .center()
         .minimizable(false)
         .data_directory(profile.clone())
         .incognito(true)

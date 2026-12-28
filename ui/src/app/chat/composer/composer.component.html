@@ -18,7 +18,7 @@
     <!-- Each button has its own place, so that a late click does not press the other one. -->
     <div class="d-flex gap-2">
       @if (running()) {
-        <button type="button" class="btn btn-outline-danger" (click)="stop()">Detener</button>
+        <button type="button" class="btn btn-outline-danger stop" (click)="stop()">Detener</button>
       }
       <button
         type="submit"
