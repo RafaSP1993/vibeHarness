@@ -523,7 +523,10 @@ mod tests {
         let other = "01980000-0000-7000-8000-000000000002";
         let database = rusqlite::Connection::open(dir.path().join("vibeharness.db")).unwrap();
         database
-            .execute("INSERT INTO projects VALUES (?1, 'Other', 0)", [other])
+            .execute(
+                "INSERT INTO projects (id, name, created_at) VALUES (?1, 'Other', 0)",
+                [other],
+            )
             .unwrap();
         let body = json!({ "projectId": other, "hosts": ["other.example.com"] });
         call(&window, "domains_save", body).unwrap();

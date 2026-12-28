@@ -68,11 +68,11 @@ Real agents wait seconds for the model, so real load should be far lower. This w
 
 | Table | Main columns |
 |---|---|
-| `projects` | name, default_model_id, settings |
+| `projects` | name, version, deleting |
 | `project_providers` | project_id, provider_id: providers allowed for this project |
 | `allowed_domains` | project_id, host: no approval needed. The exact name only |
 | `tool_permissions` | project_id, tool, mode (`deny`, `ask`, `allow`). Without a row, the tool is refused |
-| `instruction_versions` | project_id, version, text |
+| `instruction_versions` | project_id, version, body. A version never changes |
 | `files` | hash, size, media_type |
 | `knowledge_files` | project_id, name, version, file_hash, untrusted, active |
 | `knowledge_chunks` | knowledge_file_id, position, text, plus a full-text index (FTS5) |
@@ -85,13 +85,13 @@ Real agents wait seconds for the model, so real load should be far lower. This w
 
 | Table | Main columns |
 |---|---|
-| `instances` | project_id, kind (`chat` or `node`), title, model_id, has_private, has_untrusted |
+| `instances` | project_id, kind (`chat` or `node`), title, model_id, has_private, has_untrusted, version, deleting |
 | `epochs` | instance_id, number, reason, instruction_version_id, snapshot |
 | `turns` | instance_id, seq, status, started_at, finished_at |
-| `model_calls` | turn_id, epoch_id, model_id, status, stop_reason, error_kind, tokens, cost, price_id, times |
+| `model_calls` | turn_id, epoch_id, model_id, instruction_version, status, stop_reason, error_kind, tokens, cost, price_id, times |
 | `messages` | instance_id, turn_id, model_call_id, seq, role, complete, schema_version |
-| `parts` | message_id, position, type, origin, authority, untrusted, private, body, file_hash |
-| `queued_messages` | instance_id, position, body, model_id, status (`waiting`, `held`) |
+| `parts` | message_id, position, type, origin, authority, untrusted, private, body, file_hash, and the source of a quote |
+| `queued_messages`, `queued_quotes` | instance_id, position, body, model_id, status (`waiting`, `held`), version |
 | `replay_records` | model_call_id, format, body (compressed provider output) |
 | `manifests` | model_call_id, body |
 | `tool_calls` | model_call_id, name, effect, status, duration |
