@@ -51,4 +51,7 @@ export class CoreService {
   saveBudgets(limits: SpendingLimits): Promise<void> {
     return invoke('budgets_save', { limits });
   }
+  openPrivacyPanel(): Promise<void> {
+    return invoke('privacy_panel_open');
+  }
 }

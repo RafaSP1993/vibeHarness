@@ -7,7 +7,9 @@ describe('KeysComponent', () => {
   const providerKeys = vi.fn(() => Promise.resolve(keys));
   const setProviderKey = vi.fn(() => Promise.resolve());
   const deleteProviderKey = vi.fn(() => Promise.resolve());
-  const show = () => render(KeysComponent, { providerKeys, setProviderKey, deleteProviderKey });
+  const openPrivacyPanel = vi.fn(() => Promise.resolve());
+  const show = () =>
+    render(KeysComponent, { providerKeys, setProviderKey, deleteProviderKey, openPrivacyPanel });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -24,6 +26,24 @@ describe('KeysComponent', () => {
     expect(page.textContent).toContain('Mistral');
     expect(page.textContent).toContain(text);
     expect(page.textContent.includes('Borrar clave')).toBe(deletes);
+  });
+
+  it('explains what Mistral does with the messages', async () => {
+    const { page, fixture } = await show();
+    expect(page.textContent).toContain('puede guardar tus mensajes');
+    button(page, 'admin.mistral.ai').click();
+    await fixture.whenStable();
+    expect(openPrivacyPanel).toHaveBeenCalledOnce();
+    openPrivacyPanel.mockRejectedValueOnce(refusal('link_not_opened'));
+    button(page, 'admin.mistral.ai').click();
+    await fixture.whenStable();
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('enlace');
+  });
+
+  it('says nothing about Mistral with other providers', async () => {
+    keys[0].provider = 'openai';
+    const { page } = await show();
+    expect(page.textContent).not.toContain('admin.mistral.ai');
   });
 
   it('hides the key and forgets it after saving', async () => {

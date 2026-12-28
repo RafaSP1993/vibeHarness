@@ -57,7 +57,7 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Edits | Send the version being edited. If it is old, error `version_conflict` with the current one |
 | Limits | Maximum size per argument and per file |
 
-**Main error codes:** `validation_failed`, `not_found`, `version_conflict`, `not_allowed`, `model_does_not_accept_file`, `provider_not_allowed`, `provider_key_missing`, `context_too_large`, `budget_exceeded`, `approval_expired`, `approval_not_found`, `approval_not_pending`, `approval_changed`, `domain_not_applicable`, `key_store_unavailable`, `link_not_opened`, `link_busy`, `queue_full`.
+**Main error codes:** `validation_failed`, `not_found`, `version_conflict`, `not_allowed`, `model_does_not_accept_file`, `provider_not_allowed`, `provider_key_missing`, `context_too_large`, `message_too_large`, `turn_running`, `turn_not_retryable`, `app_closing`, `budget_exceeded`, `approval_expired`, `approval_not_found`, `approval_not_pending`, `approval_changed`, `domain_not_applicable`, `key_store_unavailable`, `link_not_opened`, `link_busy`, `queue_full`.
 
 ## 4. Commands
 
@@ -75,10 +75,14 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Factory | `factories_list`, `_save`, `_validate`, `runs_start`, `_get`, `_stop`, `_continue` |
 | Control | `stats_query`, `audit_list`, `backups_list`, `_create`, `_restore` |
 | Protected window | `protected_open` (from the main window) |
+| Spending | `spending_today` |
+| Live updates | `updates_open`, `updates_watch` |
 | Links | `link_open` (the core shows the whole address and asks) |
-| **Protected window only** | `approvals_list`, `approvals_decide`, `provider_keys_list`, `provider_key_set`, `provider_key_delete`, `domains_list`, `domains_save`, `project_providers_save`, `budgets_get`, `budgets_save` |
+| **Protected window only** | `approvals_list`, `approvals_decide`, `provider_keys_list`, `provider_key_set`, `provider_key_delete`, `domains_list`, `domains_save`, `project_providers_save`, `budgets_get`, `budgets_save`, `privacy_panel_open` (only Mistral's fixed address, with the same question) |
 
 Changing a provider's address asks for its key again. Deletions run in the background.
+
+**Built in milestone 2:** `models_list`, `instances_list`, `instances_create`, `messages_list`, `messages_send`, `turns_stop`, `turns_retry`, `spending_today`, `updates_open` and `updates_watch`. `messages_send` takes `id`, `instance_id` and `text`, and answers with the turn. While a reply is being written, another message gets `turn_running`; the waiting messages come later. Fields such as an origin or labels are ignored: the core sets them.
 
 **Sending a message**
 
@@ -119,6 +123,8 @@ messages_send {
 ## 5. Live updates
 
 The UI opens one Tauri *channel* per window. Channels are fast and keep the order; Tauri's *events* are not meant for high volume [3].
+
+**Built in milestone 2** (`ChatUpdate`): `reset`; `changed` (a conversation has news, read it again); `limit_reached` (which limit refused the call); `limit_warning`; `retrying` (the problem and the wait); `part_started` and `part_delta`. The table below is the whole design.
 
 **Two levels of detail:**
 - State changes arrive for **all** conversations: running, waiting for approval, finished, failed.

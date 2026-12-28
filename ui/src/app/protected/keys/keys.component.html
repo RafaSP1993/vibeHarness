@@ -31,6 +31,15 @@
         }
       }
     </div>
+    @if (key.provider === 'mistral') {
+      <p class="text-body-secondary">
+        Mistral puede guardar tus mensajes durante un tiempo. Para que no los use para mejorar sus
+        modelos, abre su panel, entra en «Privacy» y desactiva «Anonymous improvement data»:
+        <button type="button" class="btn btn-link p-0 align-baseline" (click)="openPanel()">
+          admin.mistral.ai
+        </button>
+      </p>
+    }
     <div class="mb-2">
       <label class="form-label" [for]="'host-' + key.provider">Dirección</label>
       <input
