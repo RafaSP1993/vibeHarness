@@ -1,1 +1,4 @@
-@use 'bootstrap/scss/bootstrap';
+@use 'bootstrap/scss/bootstrap' with (
+  $primary: #176b63,
+  $code-color: #7a3e12
+);

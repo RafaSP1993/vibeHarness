@@ -1,0 +1,36 @@
+.conversation {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
+  text-align: left;
+
+  &:hover {
+    background: var(--tint);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
+  }
+
+  &[aria-current] {
+    background: var(--tint);
+    font-weight: 600;
+  }
+}
+
+.title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.running {
+  color: var(--bs-primary);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}

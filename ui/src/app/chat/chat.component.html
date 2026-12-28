@@ -1,0 +1,81 @@
+<aside>
+  <app-conversation-list
+    class="list"
+    [conversations]="conversations()"
+    [selected]="open.id()"
+    [more]="more() !== null"
+    (chosen)="choose($event)"
+    (moreAsked)="showMore()"
+  />
+  @if (today(); as today) {
+    <p class="today" [class.near]="today.near">
+      Hoy: {{ today.text }}
+      @if (today.reached) {
+        <span class="d-block">Has llegado a tu límite de hoy.</span>
+      } @else if (today.near) {
+        <span class="d-block">Te queda poco para tu límite de hoy.</span>
+      }
+    </p>
+  }
+  <app-status />
+</aside>
+
+<main>
+  <header>
+    <h1 class="h5 mb-0 text-truncate" dir="auto">
+      {{ open.id() === null ? 'Nueva conversación' : current()?.title || 'Conversación' }}
+    </h1>
+    @if (open.id() === null) {
+      <label class="visually-hidden" for="model">Modelo</label>
+      <select
+        #choice
+        id="model"
+        class="form-select form-select-sm w-auto"
+        (change)="model.set(choice.value)"
+      >
+        @for (one of models(); track one.id) {
+          <option [value]="one.id" [selected]="one.id === model()">{{ one.name }}</option>
+        }
+      </select>
+    } @else {
+      <span class="text-body-secondary text-nowrap">{{ modelName() }}</span>
+    }
+  </header>
+
+  <!-- With the keyboard, it must be possible to move through a long conversation. -->
+  <div #view class="view" tabindex="0" role="region" aria-label="Mensajes" (scroll)="scrolled()">
+    <div class="column">
+      @if (open.older() !== null) {
+        <button type="button" class="btn btn-link btn-sm mb-3" (click)="showOlder()">
+          Ver mensajes anteriores
+        </button>
+      }
+      @for (turn of open.turns(); track turn.id) {
+        <app-turn
+          [turn]="turn"
+          [last]="$last"
+          [waiting]="$last ? waiting() : null"
+          (retried)="open.retry($event)"
+          (opened)="openProtected($event)"
+        />
+      } @empty {
+        <p class="text-body-secondary">
+          {{ open.loaded() ? '¿Qué necesitas? Escribe el primer mensaje.' : 'Abriendo…' }}
+        </p>
+      }
+    </div>
+  </div>
+
+  <footer class="column">
+    @if (open.problem() ?? problem(); as problem) {
+      <app-problem [problem]="problem" />
+    }
+    <app-composer
+      [conversation]="open.id()"
+      [running]="open.running() !== null"
+      [send]="send"
+      (stopped)="open.stop()"
+    />
+  </footer>
+  <p class="visually-hidden" role="status">{{ announced() }}</p>
+</main>

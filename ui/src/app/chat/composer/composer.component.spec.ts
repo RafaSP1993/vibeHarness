@@ -1,0 +1,99 @@
+import type { ComponentFixture } from '@angular/core/testing';
+import { button, render } from '../../testing';
+import { ComposerComponent } from './composer.component';
+
+describe('ComposerComponent', () => {
+  const send = vi.fn<(text: string) => Promise<boolean>>(() => Promise.resolve(true));
+  const show = async (running = false) => {
+    const { page, fixture } = await render(ComposerComponent, {}, (created) => {
+      created.componentRef.setInput('conversation', '1');
+      created.componentRef.setInput('send', send);
+      created.componentRef.setInput('running', running);
+      return created.whenStable();
+    });
+    const box = page.querySelector('textarea') as HTMLTextAreaElement;
+    const write = async (text: string) => {
+      box.value = text;
+      box.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+    };
+    const enter = async (options: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, ...options });
+      box.dispatchEvent(event);
+      await fixture.whenStable();
+      return event.defaultPrevented;
+    };
+    return { page, fixture, box, write, enter };
+  };
+  const move = async (fixture: ComponentFixture<unknown>, conversation: string | null) => {
+    fixture.componentRef.setInput('conversation', conversation);
+    await fixture.whenStable();
+  };
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('sends with Enter but not while composing a character', async () => {
+    const { box, write, enter } = await show();
+    await write('Hola');
+    expect(await enter({ isComposing: true })).toBe(false);
+    expect(await enter({ shiftKey: true })).toBe(false);
+    expect(await enter({ repeat: true })).toBe(true);
+    expect(send).not.toHaveBeenCalled();
+    expect(await enter()).toBe(true);
+    expect(send.mock.calls).toEqual([['Hola']]);
+    expect(box.value).toBe('');
+  });
+
+  it('keeps the text if the core refuses it', async () => {
+    const { page, box, write } = await show();
+    await write('Hola');
+    for (const refuse of [() => Promise.resolve(false), () => Promise.reject(new Error('x'))]) {
+      send.mockImplementationOnce(refuse);
+      button(page, 'Enviar').click();
+      await new Promise((done) => setTimeout(done));
+      expect(box.value).toBe('Hola');
+    }
+  });
+
+  it('does not send twice, and keeps what is written meanwhile', async () => {
+    const { box, write, enter } = await show();
+    let accept: (accepted: boolean) => void = () => undefined;
+    send.mockReturnValueOnce(new Promise((done) => (accept = done)));
+    await write('Hola');
+    await enter();
+    await enter();
+    expect(send).toHaveBeenCalledOnce();
+    await write('Hola, otra vez');
+    accept(true);
+    await new Promise((done) => setTimeout(done));
+    expect(box.value).toBe('Hola, otra vez');
+  });
+
+  it('sends nothing without text or during a reply', async () => {
+    const { page, fixture, write, enter } = await show();
+    await write(' \n ');
+    await enter();
+    expect(button(page, 'Enviar').disabled).toBe(true);
+    await write('Hola');
+    fixture.componentRef.setInput('running', true);
+    await fixture.whenStable();
+    await enter();
+    expect(send).not.toHaveBeenCalled();
+    const stopped = vi.fn();
+    fixture.componentInstance.stopped.subscribe(stopped);
+    button(page, 'Detener').click();
+    expect(stopped).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the text of each conversation', async () => {
+    const { fixture, box, write } = await show();
+    await write('One');
+    await move(fixture, null);
+    expect(box.value).toBe('');
+    await write('Two');
+    await move(fixture, '1');
+    expect(box.value).toBe('One');
+    await move(fixture, null);
+    expect(box.value).toBe('Two');
+  });
+});

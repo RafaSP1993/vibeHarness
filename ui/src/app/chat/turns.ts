@@ -1,0 +1,43 @@
+import type { Message } from '../generated/Message';
+import type { RefusalReason } from '../generated/RefusalReason';
+import type { TurnRefusal } from '../generated/TurnRefusal';
+import type { TurnStatus } from '../generated/TurnStatus';
+
+/** A question and its reply. */
+export interface Turn {
+  id: string;
+  status: TurnStatus;
+  question: Message | null;
+  /** Replies that were asked again. */
+  earlier: Message[];
+  reply: Message | null;
+  /** Why there was no call, if the core still knows it. */
+  refusal: RefusalReason | null;
+}
+
+export function toTurns(messages: Message[], refusal: TurnRefusal | null): Turn[] {
+  const turns: Turn[] = [];
+  for (const message of messages) {
+    let turn = turns.at(-1);
+    if (turn?.id !== message.turn_id) {
+      turn = {
+        id: message.turn_id,
+        status: message.turn_status,
+        question: null,
+        earlier: [],
+        reply: null,
+        refusal: refusal?.turn_id === message.turn_id ? refusal.reason : null,
+      };
+      turns.push(turn);
+    }
+    turn.status = message.turn_status;
+    // The core says who wrote it. The text never decides it.
+    if (message.author === 'user') {
+      turn.question = message;
+    } else {
+      if (turn.reply?.parts.length) turn.earlier.push(turn.reply);
+      turn.reply = message;
+    }
+  }
+  return turns;
+}

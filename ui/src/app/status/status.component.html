@@ -1,38 +1,38 @@
-<main class="container py-5">
-  <h1 class="h3 mb-4">vibeHarness</h1>
-
-  @if (problem(); as problem) {
-    <app-problem [problem]="problem" />
-  } @else if (status(); as status) {
-    @if (status.audit_intact) {
-      <p>Todo funciona.</p>
-    } @else {
-      <div class="alert alert-warning" role="alert">
-        Alguien o algo ha cambiado el registro de seguridad fuera de la app. Tus datos siguen aquí,
-        pero el registro ya no es fiable.
-      </div>
-    }
-    <dl class="row">
-      <dt class="col-sm-4">Versión de la app</dt>
-      <dd class="col-sm-8">{{ status.app_version }}</dd>
-      <dt class="col-sm-4">Versión de SQLite</dt>
-      <dd class="col-sm-8">{{ status.sqlite_version }}</dd>
-      <dt class="col-sm-4">Veces que se ha abierto</dt>
-      <dd class="col-sm-8">{{ status.starts }}</dd>
-    </dl>
-    <h2 class="h5 mt-4">Seguridad</h2>
-    <p>Se abre en una ventana aparte, a la que los modelos no llegan.</p>
-    @if (notOpened(); as problem) {
-      <app-problem [problem]="problem" />
-    }
-    <div class="d-flex flex-wrap gap-2">
-      @for (one of sections; track one.section) {
-        <button type="button" class="btn btn-outline-primary" (click)="open(one.section)">
-          {{ one.name }}
-        </button>
-      }
+@if (problem(); as problem) {
+  <app-problem [problem]="problem" />
+} @else if (status(); as status) {
+  @if (!status.audit_intact) {
+    <div class="alert alert-warning" role="alert">
+      Alguien o algo ha cambiado el registro de seguridad fuera de la app. Tus datos siguen aquí,
+      pero el registro ya no es fiable.
     </div>
-  } @else {
-    <p role="status">Abriendo…</p>
   }
-</main>
+  @if (notOpened(); as problem) {
+    <app-problem [problem]="problem" />
+  }
+  <nav aria-label="Seguridad" class="d-flex flex-wrap column-gap-3 mb-2">
+    @for (one of sections; track one.section) {
+      <button
+        type="button"
+        class="btn btn-link btn-sm p-0"
+        title="Se abre en una ventana aparte, a la que los modelos no llegan"
+        (click)="open(one.section)"
+      >
+        {{ one.name }}
+      </button>
+    }
+  </nav>
+  <details class="small text-body-secondary">
+    <summary>{{ status.audit_intact ? 'Todo funciona' : 'Acerca de la app' }}</summary>
+    <dl class="mb-0">
+      <dt>Versión de la app</dt>
+      <dd>{{ status.app_version }}</dd>
+      <dt>Versión de SQLite</dt>
+      <dd>{{ status.sqlite_version }}</dd>
+      <dt>Veces que se ha abierto</dt>
+      <dd>{{ status.starts }}</dd>
+    </dl>
+  </details>
+} @else {
+  <p role="status">Abriendo…</p>
+}
