@@ -10,7 +10,7 @@
 
 **Spec:** [roadmap.md](roadmap.md) (milestone 3), [api-contract.md](../architecture/api-contract.md) sections 4 and 6, [context-architecture.md](../architecture/context-architecture.md) sections 4 to 6, [database-schema.md](../architecture/database-schema.md) sections 5 and 6, [threat-model.md](../architecture/threat-model.md).
 
-**Status:** proposed on 2026-12-28. Nothing is programmed before the user approves it.
+**Status:** approved by the user on 2026-12-28, with the five decisions at the end. In progress.
 
 ## Global Constraints
 
@@ -90,20 +90,20 @@ ui/src/app/protected/backups/ copies, recovery key, retention
 
 ### Task 1: Encrypted copies
 
-**Files:** Create `crates/backup/{Cargo.toml,src/lib.rs,src/format.rs,src/recovery.rs}`. Modify `Cargo.toml`, `deny.toml` if needed.
+**Files:** Create `crates/backup/{Cargo.toml,src/lib.rs,src/format.rs,src/recovery.rs}`. 
 
 **Interfaces — produces:**
 
 ```rust
-pub struct Key;                                                      // 32 bytes, erased on drop, no Debug
+pub struct Key;                                                      // 32 bytes, erased on drop, Debug hides it
 impl Key {
     pub fn new() -> Result<Self, BackupError>                        // random, from the system
-    pub fn to_recovery(&self) -> Recovery                            // 55 characters in groups of 5, erased on drop
+    pub fn to_recovery(&self) -> Zeroizing<String>                   // 55 characters in groups of 5, erased on drop
     pub fn from_recovery(text: &str) -> Result<Self, BackupError>    // ignores spaces, hyphens and case
 }
 pub fn seal(key: &Key, from: &mut impl Read, to: &mut impl Write) -> Result<(), BackupError>
 pub fn open(key: &Key, from: &mut impl Read, to: &mut impl Write) -> Result<(), BackupError>
-pub enum BackupError { WrongKey, Damaged, NewerFormat, BadRecovery, Io(io::Error) }
+pub enum BackupError { WrongKey, Damaged, NewerFormat, BadRecovery, Encryption, Io(io::Error) }
 ```
 
 **Format, version 1:**
@@ -119,7 +119,7 @@ pub enum BackupError { WrongKey, Damaged, NewerFormat, BadRecovery, Io(io::Error
 
 Numbers are big endian. A new salt in each file gives a new key, so a nonce never repeats. The mark of the last chunk shows that a file was cut.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 seals_and_opens()                       // 0 bytes, 1 byte, exactly 1 MiB, 1 MiB + 1, 3 MiB
@@ -128,18 +128,20 @@ finds_any_changed_byte()                // one bit in each area: header, chunk, 
 finds_a_file_cut_between_chunks()       // Damaged
 finds_chunks_that_changed_places()      // Damaged
 finds_content_added_at_the_end()        // Damaged
+a_chunk_of_another_file_is_not_accepted()
 tells_a_wrong_key_from_a_damaged_file() // WrongKey, Damaged
 refuses_a_newer_format()                // NewerFormat, before using the key
 opens_a_file_kept_from_version_1()      // fixture with a key made for the test
 the_recovery_key_goes_and_comes_back()
+letters_that_look_like_numbers_are_understood()
 finds_one_wrong_character_in_the_recovery_key() // each position → BadRecovery
 the_key_is_never_printed()
 ```
 
-- [ ] **Step 2:** `cargo test -p backup`. Expected: it does not compile, `seal` does not exist.
-- [ ] **Step 3:** Implement with `aws_lc_rs::{aead, hkdf, rand}`. The recovery key is the 32 bytes and 2 bytes of their SHA-256, in Crockford base 32.
-- [ ] **Step 4:** `cargo test -p backup`. Expected: 12 passed. `cargo deny check`. Expected: ok, without new exceptions.
-- [ ] **Step 5:** Commit `feat(backup): encrypt and open copies`.
+- [x] **Step 2:** `cargo test -p backup`. Expected: it does not compile, `seal` does not exist.
+- [x] **Step 3:** Implement with `aws_lc_rs::{aead, hkdf, rand}`. The recovery key is the 32 bytes and 2 bytes of their SHA-256, in Crockford base 32.
+- [x] **Step 4:** `cargo test -p backup`. Expected: 14 passed. `cargo deny check`. Expected: ok, without new exceptions.
+- [x] **Step 5:** Commit `feat(backup): encrypt and open copies`.
 
 ---
 
@@ -564,6 +566,8 @@ indexes_the_conversations_that_already_exist()
 3. **Nothing is deleted by itself.** The user can choose 30, 90, 180 or 365 days.
 4. **Closing the window does not end the app:** it stays next to the clock until *Salir*.
 5. **Notifications do not say which conversation it is**, only that a reply ended.
+
+All five were approved on 2026-12-28.
 
 ## Sources
 
