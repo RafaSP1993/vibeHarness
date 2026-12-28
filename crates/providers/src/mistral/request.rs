@@ -12,7 +12,7 @@ pub struct ReplayError;
 
 /// The same input always gives the same bytes, so Mistral can reuse what it read before.
 pub fn request_body(input: &CallInput) -> Result<Vec<u8>, ReplayError> {
-    let mut messages = vec![json!({ "role": "system", "content": input.policy })];
+    let mut messages = vec![json!({ "role": "system", "content": input.system() })];
     for sent in &input.history {
         let message = match sent {
             Sent::User(text) => json!({ "role": "user", "content": text }),
@@ -75,6 +75,7 @@ mod tests {
             instance_id: Id::new(),
             model: "mistral-large-4-0".into(),
             policy: "Be brief.".into(),
+            instructions: None,
             history,
             max_output: 16_384,
         }
@@ -110,6 +111,19 @@ mod tests {
             })
         );
         assert_eq!(key.as_str().unwrap().len(), 64);
+    }
+
+    #[test]
+    fn the_instructions_go_after_the_policy() {
+        let mut input = input(vec![Sent::User("Hola".into())]);
+        input.instructions = Some("Speak French.".into());
+        assert_eq!(
+            body(&input)["messages"][0],
+            json!({
+                "role": "system",
+                "content": "Be brief.\n\n# Instructions of the user\n\nSpeak French.",
+            })
+        );
     }
 
     #[test]

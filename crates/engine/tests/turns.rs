@@ -367,11 +367,7 @@ async fn what_does_not_fit_is_refused_before_saving() {
 
     // The same one again was already accepted.
     let id = Id::new();
-    let message = || NewMessage {
-        id,
-        instance_id: app.chat.id,
-        text: "x".repeat(1_500),
-    };
+    let message = || NewMessage::new(id, app.chat.id, "x".repeat(1_500));
     let turn_id = turn_of(app.engine.send(message()).await);
     app.ended().await;
     let again = app.engine.send(message()).await.unwrap();
@@ -401,11 +397,7 @@ async fn one_turn_at_a_time() {
 async fn the_same_message_is_sent_once() {
     let app = App::new([]).await;
     let id = Id::new();
-    let message = || NewMessage {
-        id,
-        instance_id: app.chat.id,
-        text: "Hola".into(),
-    };
+    let message = || NewMessage::new(id, app.chat.id, "Hola".into());
     let turn_id = turn_of(app.engine.send(message()).await);
     let again = app.engine.send(message()).await.unwrap();
     assert_eq!(again, Started::Repeated { turn_id });
@@ -433,11 +425,7 @@ async fn twenty_conversations_reply_at_once() {
     let mut chats = Vec::new();
     for number in 0..20 {
         let chat = new_chat(&app.store).await;
-        let message = NewMessage {
-            id: Id::new(),
-            instance_id: chat.id,
-            text: format!("number {number}"),
-        };
+        let message = NewMessage::new(Id::new(), chat.id, format!("number {number}"));
         turn_of(app.engine.send(message).await);
         chats.push(chat);
     }

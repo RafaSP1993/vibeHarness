@@ -4,11 +4,11 @@ use std::time::Duration;
 
 use domain::{CallError, Charged, ErrorKind, Event, Id, Labels, Part, PartBody, StopReason, Usage};
 use providers::{CallInput, Stream};
-use store::{BudgetError, Call, CallEnd, Model, Scope, Status, StoreError};
+use store::{BudgetError, Call, CallEnd, ConversationError, Scope, Status, StoreError};
 use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 
-use crate::history::{self, POLICY, POLICY_VERSION, Prompt};
+use crate::history::{self, Context, POLICY, Prompt};
 use crate::updates::{Live, Refusal, Update};
 use crate::{Engine, MAX_OUTPUT};
 
@@ -28,7 +28,7 @@ pub type Outcome = (Status, Option<Refusal>);
 const NOT_SAVED: Outcome = (Status::Failed, Some(Refusal::Storage));
 
 pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> Outcome {
-    let Ok((model, prompt)) = prepare(&engine, instance_id).await else {
+    let Ok((context, prompt)) = prepare(&engine, instance_id).await else {
         return NOT_SAVED;
     };
     let mut waits = WAITS.into_iter();
@@ -36,10 +36,11 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
         if let Some(status) = *end.borrow() {
             return (status, None);
         }
-        let highest = model.prices.highest(prompt.tokens, MAX_OUTPUT.into());
+        let prices = &context.model.prices;
+        let highest = prices.highest(prompt.tokens, MAX_OUTPUT.into());
         let start = engine
             .store
-            .start_call(turn_id, highest, POLICY_VERSION, store::now());
+            .start_call(turn_id, highest, context.setup, store::now());
         let call = match start.await {
             Ok(call) => call,
             Err(BudgetError::Exceeded { scope, limit, used }) => {
@@ -55,8 +56,9 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
         let input = CallInput {
             call_id: call.id,
             instance_id,
-            model: model.name.clone(),
+            model: context.model.name.clone(),
             policy: POLICY.into(),
+            instructions: context.instructions.clone(),
             history: prompt.sent.clone(),
             max_output: MAX_OUTPUT,
         };
@@ -104,15 +106,11 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
     }
 }
 
-async fn prepare(engine: &Engine, instance_id: Id) -> Result<(Model, Prompt), StoreError> {
-    let instance = engine.store.instance(instance_id).await?;
-    let instance = instance.ok_or(StoreError::Invalid)?;
-    let model = engine.store.model(instance.model_id).await?;
-    let model = model.ok_or(StoreError::Invalid)?;
+async fn prepare(engine: &Engine, instance_id: Id) -> Result<(Context, Prompt), ConversationError> {
+    let context = engine.context(instance_id, None).await?;
     let turns = history::to_answer(engine.store.history(instance_id).await?);
-    let mut prompt = history::build(&turns, engine.provider.format());
-    prompt.labels = prompt.labels.join(instance.labels);
-    Ok((model, prompt))
+    let prompt = context.prompt(&turns);
+    Ok((context, prompt))
 }
 
 /// Waits for an order to end.

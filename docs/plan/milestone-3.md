@@ -273,7 +273,7 @@ pub struct NewMessage { pub id: Id, pub instance_id: Id, pub text: String,
 - With a new model, the message and the model of the conversation are saved together. The replay record of each reply is sent back as it is, because the format is the same.
 - The count of tokens of an earlier call is only valid with the same model and the same instructions. Otherwise the size in bytes is used, which is never lower.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 the_next_message_uses_the_new_instructions()
@@ -289,10 +289,10 @@ a_smaller_model_that_does_not_fit_says_so()     // before the call; nothing is s
 another_model_does_not_trust_the_old_count()
 ```
 
-- [ ] **Step 2:** Run them. Expected: they do not compile.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** `cargo test -p domain -p providers -p engine -p store`. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(engine): send instructions, quotes and a new model`.
+- [x] **Step 2:** Run them. Expected: they do not compile.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** `cargo test -p domain -p providers -p engine -p store`. Expected: all pass.
+- [x] **Step 5:** Commit `feat(engine): send instructions, quotes and a new model`.
 
 ---
 

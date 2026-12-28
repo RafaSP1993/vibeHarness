@@ -1,6 +1,6 @@
 use domain::{Host, Id};
 use rusqlite::Connection;
-use store::{ConversationError, Instance, Project, ProjectError, Started, Store};
+use store::{ConversationError, Instance, NewMessage, Project, ProjectError, Started, Store};
 use tempfile::{TempDir, tempdir};
 
 const PERSONAL: &str = "01980000-0000-7000-8000-000000000001";
@@ -178,7 +178,9 @@ async fn a_conversation_can_be_renamed() {
     let nobody = store.rename_instance(Id::new(), 1, "x").await;
     assert!(matches!(nobody, Err(ConversationError::NotFound)));
     // The first message does not change it.
-    let sent = store.start_turn(Id::new(), chat.id, "Hola".into()).await;
+    let sent = store
+        .start_turn(NewMessage::new(Id::new(), chat.id, "Hola".into()))
+        .await;
     assert!(matches!(sent, Ok(Started::New { .. })));
     let found = store.instance(chat.id).await.unwrap().unwrap();
     assert_eq!(found.title, "Mi charla");

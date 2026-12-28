@@ -3,13 +3,15 @@
 use std::fmt;
 
 use domain::{
-    ErrorKind, Id, Labels, Micros, Part, PartBody, Prices, Replay, Role, StopReason, Usage,
+    ErrorKind, Id, Labels, Micros, Part, PartBody, Prices, QuoteRange, Replay, Role, StopReason,
+    Usage,
 };
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::audit;
 use crate::budgets::read_cost;
+use crate::calls::Setup;
 use crate::names::Name;
 use crate::projects::clean_name;
 use crate::{Millis, Store, StoreError};
@@ -65,6 +67,29 @@ impl fmt::Debug for Instance {
     }
 }
 
+/// A message of the user.
+#[derive(Clone)]
+pub struct NewMessage {
+    pub id: Id,
+    pub instance_id: Id,
+    pub text: String,
+    pub quotes: Vec<QuoteRange>,
+    /// The conversation uses it from now on. `None` for the one it has.
+    pub model_id: Option<Id>,
+}
+
+impl NewMessage {
+    pub fn new(id: Id, instance_id: Id, text: String) -> Self {
+        Self {
+            id,
+            instance_id,
+            text,
+            quotes: Vec::new(),
+            model_id: None,
+        }
+    }
+}
+
 /// A turn as the model has to see it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PastTurn {
@@ -77,6 +102,7 @@ pub struct PastTurn {
 pub struct PastReply {
     pub complete: bool,
     pub parts: Vec<Part>,
+    pub setup: Setup,
     pub usage: Usage,
     pub replay: Option<Replay>,
 }
@@ -145,6 +171,10 @@ pub enum ConversationError {
     Changed,
     #[error("it was changed in another place")]
     VersionConflict,
+    #[error("a quote is not of a complete message of the conversation")]
+    BadQuote,
+    #[error("the model cannot be chosen")]
+    UnknownModel,
     #[error("the title is empty or too long")]
     BadTitle,
     #[error(transparent)]
@@ -229,13 +259,15 @@ impl Store {
     }
 
     /// Saves a message of the user and opens its turn, before anything is sent.
-    pub async fn start_turn(
-        &self,
-        message_id: Id,
-        instance_id: Id,
-        text: String,
-    ) -> Result<Started, ConversationError> {
-        self.write(move |connection| start(connection, message_id, instance_id, text))
+    pub async fn start_turn(&self, message: NewMessage) -> Result<Started, ConversationError> {
+        self.write(move |connection| start(connection, message))
+            .await?
+    }
+
+    /// The parts that a message of the user will have.
+    pub async fn question(&self, message: &NewMessage) -> Result<Vec<Part>, ConversationError> {
+        let message = message.clone();
+        self.read(move |connection| question(connection, &message))
             .await?
     }
 
@@ -415,7 +447,8 @@ fn messages(
 
 fn history(connection: &Connection, instance_id: Id) -> Result<Vec<PastTurn>, StoreError> {
     let sql = "SELECT question.id, reply.id, reply.complete, input_uncached, cache_read,
-                      cache_write, output, reasoning, format, replay_records.body
+                      cache_write, output, reasoning, format, replay_records.body,
+                      call.model_id, call.prompt_version, call.instruction_version
                FROM turns
                JOIN messages AS question ON question.turn_id = turns.id AND question.role = 'user'
                LEFT JOIN model_calls AS call ON call.turn_id = turns.id AND call.seq =
@@ -441,6 +474,11 @@ fn history(connection: &Connection, instance_id: Id) -> Result<Vec<PastTurn>, St
             Some(PastReply {
                 complete: row.get(2)?,
                 parts: parts(connection, read_id(row, 1)?)?,
+                setup: Setup {
+                    model_id: read_id(row, 10)?,
+                    prompt_version: row.get(11)?,
+                    instruction_version: row.get(12)?,
+                },
                 usage: read_usage(row, 3)?,
                 replay,
             })
@@ -481,7 +519,8 @@ fn read_call(row: &Row) -> Result<StoredCall, StoreError> {
 }
 
 fn parts(connection: &Connection, message_id: Id) -> Result<Vec<Part>, StoreError> {
-    let sql = "SELECT type, body, origin, authority, private, untrusted FROM parts
+    let sql = "SELECT type, body, origin, authority, private, untrusted, source_message_id,
+                      quote_start, quote_end FROM parts
                WHERE message_id = ?1 ORDER BY position";
     let mut statement = connection.prepare_cached(sql)?;
     let mut rows = statement.query([message_id.to_string()])?;
@@ -492,6 +531,14 @@ fn parts(connection: &Connection, message_id: Id) -> Result<Vec<Part>, StoreErro
             "text" => PartBody::Text(text),
             "reasoning" => PartBody::Reasoning(text),
             "refusal" => PartBody::Refusal(text),
+            "quote" => PartBody::Quote {
+                text,
+                source: QuoteRange {
+                    message_id: read_id(row, 6)?,
+                    start: row.get(7)?,
+                    end: row.get(8)?,
+                },
+            },
             _ => {
                 let (provider, kind) = text.split_once('\n').ok_or(StoreError::Invalid)?;
                 PartBody::Unknown {
@@ -517,11 +564,14 @@ pub(crate) fn save_parts(
     parts: &[Part],
 ) -> Result<(), StoreError> {
     let sql = "INSERT INTO parts
-                   (message_id, position, type, origin, authority, private, untrusted, body)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                   (message_id, position, type, origin, authority, private, untrusted, body,
+                    source_message_id, quote_start, quote_end)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                ON CONFLICT DO UPDATE SET type = excluded.type, origin = excluded.origin,
                    authority = excluded.authority, body = excluded.body,
-                   private = excluded.private, untrusted = excluded.untrusted";
+                   private = excluded.private, untrusted = excluded.untrusted,
+                   source_message_id = excluded.source_message_id,
+                   quote_start = excluded.quote_start, quote_end = excluded.quote_end";
     let mut statement = connection.prepare_cached(sql)?;
     let mut seen = Labels::default();
     for (position, part) in parts.iter().enumerate() {
@@ -534,6 +584,11 @@ pub(crate) fn save_parts(
                 joined = format!("{provider}\n{kind}");
                 ("unknown", &joined)
             }
+            PartBody::Quote { text, .. } => ("quote", text),
+        };
+        let source = match part.body() {
+            PartBody::Quote { source, .. } => Some(source),
+            _ => None,
         };
         let labels = part.labels();
         statement.execute(params![
@@ -545,6 +600,9 @@ pub(crate) fn save_parts(
             labels.private,
             labels.untrusted,
             body,
+            source.map(|source| source.message_id.to_string()),
+            source.map(|source| source.start),
+            source.map(|source| source.end),
         ])?;
         seen = seen.join(labels);
     }
@@ -565,20 +623,63 @@ pub(crate) fn save_parts(
     Ok(())
 }
 
-fn start(
+const MOST_QUOTES: usize = 10;
+
+fn question(connection: &Connection, message: &NewMessage) -> Answer<Vec<Part>> {
+    if message.quotes.len() > MOST_QUOTES {
+        return Ok(Err(ConversationError::BadQuote));
+    }
+    let mut question = Vec::new();
+    for range in &message.quotes {
+        match quote(connection, message.instance_id, *range)? {
+            Some(part) => question.push(part),
+            None => return Ok(Err(ConversationError::BadQuote)),
+        }
+    }
+    question.push(Part::from_user(message.text.clone()));
+    Ok(Ok(question))
+}
+
+/// Copies the text and its labels from the saved message.
+fn quote(
     connection: &Connection,
-    message_id: Id,
     instance_id: Id,
-    text: String,
-) -> Answer<Started> {
+    range: QuoteRange,
+) -> Result<Option<Part>, StoreError> {
+    let sql = "SELECT 1 FROM messages WHERE id = ?1 AND instance_id = ?2 AND complete = 1";
+    let mut statement = connection.prepare_cached(sql)?;
+    let ids = [range.message_id, instance_id].map(|id| id.to_string());
+    if range.start >= range.end || !statement.exists(ids)? {
+        return Ok(None);
+    }
+    let mut all = String::new();
+    let mut labels = Labels::default();
+    let mut origin = None;
+    for part in parts(connection, range.message_id)? {
+        if let PartBody::Text(text) = part.body() {
+            all.push_str(text);
+            labels = labels.join(part.labels());
+            origin = Some(part.origin());
+        }
+    }
+    let (start, end) = (range.start as usize, range.end as usize);
+    let text: String = all.chars().skip(start).take(end - start).collect();
+    let whole = text.chars().count() == end - start;
+    let origin = origin.filter(|_| whole);
+    Ok(origin.map(|origin| Part::quote(text, range, origin, labels)))
+}
+
+fn start(connection: &Connection, message: NewMessage) -> Answer<Started> {
+    let (message_id, instance_id) = (message.id, message.instance_id);
     let sql = "SELECT turn_id, instance_id, role FROM messages WHERE id = ?1";
     let mut statement = connection.prepare_cached(sql)?;
     let mut rows = statement.query([message_id.to_string()])?;
-    let part = Part::from_user(text);
+    let question = question(connection, &message)?;
     if let Some(row) = rows.next()? {
+        let saved = parts(connection, message_id)?;
         let same = read_id(row, 1)? == instance_id
             && read_name::<Role>(row, 2)? == Role::User
-            && parts(connection, message_id)? == [part];
+            && question.is_ok_and(|question| question == saved);
         let turn_id = read_id(row, 0)?;
         let started = same.then_some(Started::Repeated { turn_id });
         return Ok(started.ok_or(ConversationError::Changed));
@@ -589,6 +690,17 @@ fn start(
     if is_running(connection, instance_id)? {
         return Ok(Err(ConversationError::Running));
     }
+    let question = match question {
+        Ok(question) => question,
+        Err(error) => return Ok(Err(error)),
+    };
+    // The one that it already has can be used, also if it can no longer be chosen.
+    let model_id = message.model_id.unwrap_or(instance.model_id);
+    let enabled = "SELECT 1 FROM models WHERE id = ?1 AND enabled = 1";
+    let mut enabled = connection.prepare_cached(enabled)?;
+    if model_id != instance.model_id && !enabled.exists([model_id.to_string()])? {
+        return Ok(Err(ConversationError::UnknownModel));
+    }
     let now = audit::now();
     let turn_id = Id::new();
     connection.execute(
@@ -596,7 +708,7 @@ fn start(
          SELECT ?1, ?2, ifnull(max(seq), 0) + 1, 'running', ?3 FROM turns WHERE instance_id = ?2",
         params![turn_id.to_string(), instance_id.to_string(), now],
     )?;
-    let message = NewMessage {
+    let row = MessageRow {
         id: message_id,
         instance_id,
         turn_id,
@@ -605,24 +717,25 @@ fn start(
         complete: false,
         now,
     };
-    message.insert(connection)?;
-    let title = match part.body() {
-        PartBody::Text(text) if instance.title.is_empty() => title(text),
-        _ => instance.title,
+    row.insert(connection)?;
+    let title = if instance.title.is_empty() {
+        title(&message.text)
+    } else {
+        instance.title
     };
-    save_parts(connection, message_id, &[part])?;
+    save_parts(connection, message_id, &question)?;
     connection.execute(
         "UPDATE messages SET complete = 1 WHERE id = ?1",
         [message_id.to_string()],
     )?;
     connection.execute(
-        "UPDATE instances SET title = ?2, updated_at = ?3 WHERE id = ?1",
-        params![instance_id.to_string(), title, now],
+        "UPDATE instances SET title = ?2, updated_at = ?3, model_id = ?4 WHERE id = ?1",
+        params![instance_id.to_string(), title, now, model_id.to_string()],
     )?;
     Ok(Ok(Started::New { turn_id }))
 }
 
-pub(crate) struct NewMessage {
+pub(crate) struct MessageRow {
     pub(crate) id: Id,
     pub(crate) instance_id: Id,
     pub(crate) turn_id: Id,
@@ -632,7 +745,7 @@ pub(crate) struct NewMessage {
     pub(crate) now: Millis,
 }
 
-impl NewMessage {
+impl MessageRow {
     /// Adds it at the end of the conversation.
     pub(crate) fn insert(&self, connection: &Connection) -> Result<(), StoreError> {
         connection.execute(
