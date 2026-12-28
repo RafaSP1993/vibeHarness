@@ -173,12 +173,11 @@ impl Backups {
             .collect()
     }
 
-    /// Makes the copy of the day if it is missing, and then deletes the old ones.
-    pub(crate) fn daily(&self, store: &Store, now: Millis) {
-        if names::is_due(&self.list(), now) {
-            // The problem is kept for the screen, and it tries again in an hour.
-            let _ = self.make(Kind::Daily, store, now);
-        }
+    /// Makes the copy of the day if it is missing, and then deletes the old ones. It says whether
+    /// there is a copy of today.
+    pub(crate) fn daily(&self, store: &Store, now: Millis) -> bool {
+        // The problem is kept for the screen, and it tries again in an hour.
+        !names::is_due(&self.list(), now) || self.make(Kind::Daily, store, now).is_ok()
     }
 
     pub(crate) fn make(&self, kind: Kind, store: &Store, now: Millis) -> Result<Copy, Problem> {

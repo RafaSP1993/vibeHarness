@@ -23,6 +23,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use engine::Engine;
 use providers::Provider;
 use store::Store;
 use tauri::async_runtime::block_on;
@@ -42,6 +43,7 @@ use windows::Profiles;
 const CLOSE_LIMIT: Duration = Duration::from_secs(10);
 /// How often it looks if the copy of the day is missing.
 const COPY_CHECK: Duration = Duration::from_secs(60 * 60);
+const DAY: store::Millis = 24 * 60 * 60 * 1000;
 
 pub fn run() {
     let context = context();
@@ -138,16 +140,28 @@ fn set_up(app: &App) -> tauri::Result<()> {
         #[cfg(feature = "demo")]
         let _ = block_on(demo::fill(store));
         let backups = app.state::<Arc<Backups>>().inner().clone();
-        tauri::async_runtime::spawn(copy_daily(backups, store.clone()));
+        let engine = app.state::<Chat>().started();
+        tauri::async_runtime::spawn(copy_daily(backups, store.clone(), engine));
     }
     Ok(())
 }
 
-async fn copy_daily(backups: Arc<Backups>, store: Store) {
+/// Copies the data and then deletes what the user no longer wants to keep, once a day.
+async fn copy_daily(backups: Arc<Backups>, store: Store, engine: Option<Engine>) {
+    let mut deleted_at = None;
     loop {
         let (backups, store) = (backups.clone(), store.clone());
-        let work = move || backups.daily(&store, store::now());
-        let _ = tauri::async_runtime::spawn_blocking(work).await;
+        let now = store::now();
+        let work = move || backups.daily(&store, now);
+        let copied = tauri::async_runtime::spawn_blocking(work).await;
+        // Without a copy, a mistake in the chosen time could not be undone.
+        if matches!(copied, Ok(true))
+            && deleted_at.is_none_or(|before| now - before >= DAY)
+            && let Some(engine) = &engine
+            && engine.delete_expired(now).await.is_ok()
+        {
+            deleted_at = Some(now);
+        }
         tokio::time::sleep(COPY_CHECK).await;
     }
 }

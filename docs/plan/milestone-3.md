@@ -363,13 +363,13 @@ impl Store {
     pub async fn mark_instance(&self, id: Id) -> Result<(), ConversationError>    // it disappears from every list
     pub async fn mark_project(&self, id: Id) -> Result<(), ProjectError>          // LastProject if it is the only one
     pub async fn delete_next_marked(&self) -> Result<bool, StoreError>            // one conversation; false when none is left
-    pub async fn expired(&self, retention: Retention, now: Millis) -> Result<Vec<Id>, StoreError>
+    pub async fn mark_expired(&self, now: Millis) -> Result<usize, StoreError>    // reads the choice and marks in one step
 }
 ```
 
 **Rules:** the reply of a deleted conversation is stopped first. The totals by day, project and model go to `usage_history` in the same transaction as the deletion. The spending of the day does not change. Pending approvals of the conversation are deleted with it. When the queue of deletions is empty, the WAL file is emptied, so the text does not stay there. Retention counts from the last message, runs once a day after a correct copy, and skips conversations with a reply or waiting messages. Its default is **forever**.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 leaves_no_row_behind()                          // every table with an instance, by looking at the schema
@@ -383,10 +383,10 @@ thirty_days_delete_only_what_is_older()         // the limit, to the millisecond
 retention_waits_for_a_correct_copy()
 ```
 
-- [ ] **Step 2:** Run them. Expected: they do not compile.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** `cargo test -p store -p engine`. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(store): delete conversations and projects`.
+- [x] **Step 2:** Run them. Expected: they do not compile.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** `cargo test -p store -p engine`. Expected: all pass.
+- [x] **Step 5:** Commit `feat(store): delete conversations and projects`.
 
 ---
 

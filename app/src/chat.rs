@@ -54,7 +54,9 @@ impl Chat {
                         let fields = [("turns", log::Value::Number(turns as i64))];
                         log::write(log::Level::Info, "turns_interrupted", &fields);
                     }
-                    engine = Some(Engine::new(store.clone(), provider, updates.clone()));
+                    let ready = Engine::new(store.clone(), provider, updates.clone());
+                    ready.start_deleting();
+                    engine = Some(ready);
                 }
                 // With turns open for ever, it is better to say that something is wrong.
                 Err(error) => drop(database.failed(&error)),
@@ -76,6 +78,10 @@ impl Chat {
         {
             log::write(log::Level::Error, "turns_not_ended", &[]);
         }
+    }
+
+    pub(crate) fn started(&self) -> Option<Engine> {
+        self.engine.clone()
     }
 
     fn engine(&self, database: &Database) -> Result<&Engine, AppError> {
