@@ -60,7 +60,7 @@ export async function connect(profile, path = '') {
   return { evaluate, close: () => socket.close() };
 }
 
-/** Opens the protected window from the main one, and connects with it. */
+/** Opens the protected window from the main one, and connects with it once its screen is there. */
 export async function openKeys(main, data) {
   const opened = await main.evaluate(invoke('protected_open', { section: 'keys' }));
   if (opened !== 'ok') throw new Error(opened);
@@ -69,10 +69,27 @@ export async function openKeys(main, data) {
     const found = readdirSync(profiles);
     return found.length === 1 && found;
   });
-  return connect(join(profiles, profile));
+  const page = await connect(join(profiles, profile));
+  await until('the protected screen', () =>
+    page.evaluate(`document.querySelector('h1') !== null`),
+  );
+  return page;
 }
 
 /** Calls a command of the core. The result is `ok` or the reason of the refusal. */
 export const invoke = (command, input = {}) =>
   `__TAURI_INTERNALS__.invoke('${command}', ${JSON.stringify(input)})
     .then(() => 'ok', (error) => 'refused: ' + JSON.stringify(error))`;
+
+/** Calls a command as the page would, and returns its answer. */
+export const caller =
+  (page) =>
+  (command, input = {}) =>
+    page.evaluate(`__TAURI_INTERNALS__.invoke('${command}', ${JSON.stringify(input)})`);
+
+/** In order of time, as the core wants them. */
+export const newId = () => {
+  const time = Date.now().toString(16).padStart(12, '0');
+  const random = crypto.randomUUID();
+  return `${time.slice(0, 8)}-${time.slice(8)}-7${random.slice(15)}`;
+};
