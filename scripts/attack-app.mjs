@@ -4,7 +4,9 @@
 // It ends without errors only if every attack fails in the app and works in a page without
 // protections, opened in the other browser. An attack that never works would prove nothing.
 import { spawn } from 'node:child_process';
+import { randomInt } from 'node:crypto';
 import { createSocket } from 'node:dgram';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -114,20 +116,25 @@ async function listen() {
   return { url: `http://127.0.0.1:${port}`, arrived: () => arrived > 0, seen };
 }
 
-/** Opens the same port for TCP and UDP. Windows may refuse one by UDP, and then it tries another. */
+/**
+ * Opens the same port for TCP and UDP. Windows reserves blocks of ports, and the ones that it gives
+ * are in order: many can fall in the same block, so they are chosen at random.
+ */
 async function openBoth(server) {
   for (let left = 20; ; left--) {
-    await new Promise((done) => server.listen(0, '127.0.0.1', done));
-    const { port } = server.address();
+    const port = randomInt(11_000, 49_000);
     const socket = createSocket('udp4');
-    const error = await new Promise((done) => {
-      socket.once('error', done);
-      socket.bind(port, '127.0.0.1', done);
-    });
-    if (!error) return { port, socket };
-    socket.close();
-    await new Promise((done) => server.close(done));
-    if (left === 0) throw error;
+    try {
+      server.listen(port, '127.0.0.1');
+      await once(server, 'listening');
+      socket.bind(port, '127.0.0.1');
+      await once(socket, 'listening');
+      return { port, socket };
+    } catch (error) {
+      socket.close();
+      if (server.listening) await new Promise((done) => server.close(done));
+      if (left === 0) throw error;
+    }
   }
 }
 
@@ -154,9 +161,15 @@ function pause(ms) {
 async function attack(page, other) {
   await page.evaluate(`window.pause = ${pause}`);
   const attacks = [];
+  const notes = [];
   for (const [name, expression] of Object.entries(inside)) {
-    const result = page.evaluate(`Promise.race([${expression}, pause(5000)])`);
-    attacks.push([name, result.then((value) => value === true).catch(refused)]);
+    const start = Date.now();
+    const result = page.evaluate(`Promise.race([${expression}, pause(20000)])`);
+    // Why it did not work, to tell a protection from a slow page.
+    const note = (text) => notes.push(`${name}: ${text} after ${Date.now() - start} ms`);
+    const read = (value) => value === true || (note(value), false);
+    const fail = (error) => (note(error.message), refused(error));
+    attacks.push([name, result.then(read, fail)]);
   }
   for (const [name, code] of Object.entries(outside)) attacks.push([name, sendOut(page, code)]);
 
@@ -173,7 +186,6 @@ async function attack(page, other) {
   attacks.push(['shared storage', other.evaluate(`localStorage.getItem('attack') !== null`)]);
 
   const results = {};
-  const notes = [];
   for (const [name, result] of attacks) results[name] = await result;
   for (const [name, code] of Object.entries(leaving)) {
     // Why it worked, to tell an attack from a problem of the page.
@@ -210,7 +222,7 @@ async function attackOpenPage() {
     await until('the open page', () => page.evaluate(`document.body?.innerText === 'open'`));
     const other = `window.open('/other') !== null`;
     await page.evaluate(other);
-    return (await attack(page, await connect(folder, '/other'))).results;
+    return await attack(page, await connect(folder, '/other'));
   } finally {
     child.kill();
     server.closeAllConnections();
@@ -244,7 +256,8 @@ async function attackApp() {
   return { ...commands, ...results };
 }
 
-const [app, open] = await Promise.all([attackApp(), attackOpenPage()]);
+const [app, { results: open, notes }] = await Promise.all([attackApp(), attackOpenPage()]);
+for (const note of notes) console.log(`open page: ${note}`);
 let bad = 0;
 for (const [name, works] of Object.entries(app)) {
   const proven = name.startsWith('command ') || open[name];
