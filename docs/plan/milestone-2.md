@@ -251,10 +251,10 @@ The table follows Mistral's list of errors [4].
 ```rust
 pub struct Engine;
 impl Engine {
-    pub fn new(store: Arc<Store>, provider: Arc<dyn Provider>, updates: Updates) -> Self
+    pub fn new(store: Store, provider: Arc<dyn Provider>) -> Self                  // Task 6 adds the updates
     pub async fn send(&self, message: NewMessage) -> Result<Started, SendError>    // returns at once
     pub async fn retry(&self, turn_id: Id) -> Result<(), SendError>
-    pub async fn stop(&self, turn_id: Id) -> Result<(), SendError>                 // no error if it already ended
+    pub fn stop(&self, turn_id: Id)                                                // no error if it already ended
     pub async fn shut_down(&self)                                                  // saves and ends every turn
 }
 ```
@@ -265,10 +265,12 @@ impl Engine {
 - **Too long:** if that input and `max_tokens` do not fit in the model, `send` answers `context_too_large` before saving or spending. This can happen a little early.
 - **Automatic retry:** only for `RateLimit`, `Overloaded`, `Timeout` and `Network`, and only if no text arrived. Three calls in total, waiting 2 and 4 seconds, or what `Retry-After` says up to 60. Each one reserves its own money and counts for the limits. *Stop* also ends the wait.
 - **History:** for each turn, the user message and only its last call. A finished reply goes back as its replay record. A cut reply goes back as plain text, without reasoning. A reply without text is left out.
+- **Closing the app:** `shut_down` ends each turn as interrupted, with its text.
+- **An end that is new or has no sense here** (tool calls, for example) is never a success.
 - **Labels:** the reply gets the joined labels of all it read, and the conversation keeps them in `has_private` and `has_untrusted`.
 
-- [ ] **Step 1: Failing tests** with the simulated model and paused time: `a_reply_is_saved_as_it_arrives` (after 1 second of stream, the database has the text); `stopping_keeps_the_text` (at most 1 second after the order, and `stopped`); `stopping_as_it_ends_gives_one_state` (Review Focus 3); `the_limit_stops_the_call_before_it_leaves` (the simulated model receives 0 calls); `the_day_limit_also_stops_a_retry`; `without_a_limit_the_cost_is_still_counted`; `temporary_errors_are_retried_twice`; `a_reply_that_started_is_not_retried`; `a_bad_key_is_not_retried`; `retry_after_is_respected`; `only_reasoning_until_the_limit_says_it_was_cut` (Review Focus 1); `a_cut_reply_goes_back_without_reasoning`; `labels_pass_to_the_reply`; `twenty_conversations_reply_at_once`.
-- [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. Commit `feat(engine): run a turn with its limits`.
+- [x] **Step 1: Failing tests** with the simulated model and paused time: `a_reply_is_saved_as_it_arrives` (after 1 second of stream, the database has the text); `stopping_keeps_the_text` (at most 1 second after the order, and `stopped`); `stopping_as_it_ends_gives_one_state` (Review Focus 3); `the_limit_stops_the_call_before_it_leaves` (the simulated model receives 0 calls); `the_day_limit_also_stops_a_retry`; `without_a_limit_the_cost_is_still_counted`; `temporary_errors_are_retried_twice`; `a_reply_that_started_is_not_retried`; `a_bad_key_is_not_retried`; `retry_after_is_respected`; `only_reasoning_until_the_limit_says_it_was_cut` (Review Focus 1); `a_cut_reply_goes_back_without_reasoning`; `labels_pass_to_the_reply`; `twenty_conversations_reply_at_once`.
+- [x] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. Commit `feat(engine): run a turn with its limits`.
 
 ### Task 6: Live news for the window
 

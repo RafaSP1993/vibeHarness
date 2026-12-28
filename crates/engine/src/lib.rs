@@ -1,0 +1,221 @@
+//! Runs the turns of the conversations: money, calls, saving and stopping.
+//! It does not know Tauri or any provider.
+
+mod history;
+pub mod simulated;
+mod turn;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use domain::Id;
+use providers::Provider;
+use store::{ConversationError, PastTurn, Started, Status, Store, StoreError};
+use tokio::sync::watch;
+
+/// The most tokens of a reply, with its reasoning.
+const MAX_OUTPUT: u32 = 16_384;
+/// Between attempts to save the end of a turn.
+const SLOW_RETRY: Duration = Duration::from_secs(5);
+/// The most bytes of a message.
+pub const MAX_MESSAGE: usize = 400_000;
+
+pub struct NewMessage {
+    pub id: Id,
+    pub instance_id: Id,
+    pub text: String,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SendError {
+    #[error("the message is empty or too long")]
+    Invalid,
+    #[error("the conversation does not fit in the model")]
+    ContextTooLarge,
+    #[error("the app is closing")]
+    Closing,
+    #[error(transparent)]
+    Conversation(#[from] ConversationError),
+}
+
+impl From<StoreError> for SendError {
+    fn from(error: StoreError) -> Self {
+        Self::Conversation(error.into())
+    }
+}
+
+/// Clones share the same turns.
+#[derive(Clone)]
+pub struct Engine {
+    store: Store,
+    provider: Arc<dyn Provider>,
+    state: Arc<Mutex<State>>,
+    /// How many turns run.
+    count: watch::Sender<usize>,
+}
+
+#[derive(Default)]
+struct State {
+    closing: bool,
+    /// To each turn, how it must end.
+    running: HashMap<Id, watch::Sender<Option<Status>>>,
+}
+
+impl Engine {
+    pub fn new(store: Store, provider: Arc<dyn Provider>) -> Self {
+        Self {
+            store,
+            provider,
+            state: Arc::default(),
+            count: watch::Sender::new(0),
+        }
+    }
+
+    /// Saves the message and starts its turn. It returns before the reply.
+    pub async fn send(&self, message: NewMessage) -> Result<Started, SendError> {
+        if message.text.trim().is_empty() || message.text.len() > MAX_MESSAGE {
+            return Err(SendError::Invalid);
+        }
+        let engine = self.clone();
+        whole(async move {
+            engine.check_open()?;
+            // The same message again was already accepted.
+            if !engine.store.is_message(message.id).await? {
+                let size = history::size(message.text.len());
+                let turns = engine.store.history(message.instance_id).await?;
+                engine.check_size(message.instance_id, &turns, size).await?;
+            }
+            let NewMessage {
+                id,
+                instance_id,
+                text,
+            } = message;
+            let started = engine.store.start_turn(id, instance_id, text).await?;
+            if let Started::New { turn_id } = started {
+                engine.start(turn_id, instance_id).await;
+            }
+            Ok(started)
+        })
+        .await
+    }
+
+    /// Asks again for the reply of the last turn.
+    pub async fn retry(&self, turn_id: Id) -> Result<(), SendError> {
+        let engine = self.clone();
+        whole(async move {
+            engine.check_open()?;
+            let instance_id = engine.store.retry_turn(turn_id).await?;
+            let turns = history::to_answer(engine.store.history(instance_id).await?);
+            if let Err(error) = engine.check_size(instance_id, &turns, 0).await {
+                engine.store.finish_turn(turn_id, Status::Failed).await?;
+                return Err(error);
+            }
+            engine.start(turn_id, instance_id).await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Ends the reply and keeps its text. If it had already ended, it does nothing.
+    pub fn stop(&self, turn_id: Id) {
+        if let Some(turn) = self.state().running.get(&turn_id) {
+            turn.send_replace(Some(Status::Stopped));
+        }
+    }
+
+    /// Ends every turn and saves its text. No other can start.
+    pub async fn shut_down(&self) {
+        {
+            let mut state = self.state();
+            state.closing = true;
+            for turn in state.running.values() {
+                // The user can have stopped it just before.
+                turn.send_if_modified(|end| {
+                    let changes = end.is_none();
+                    end.get_or_insert(Status::Interrupted);
+                    changes
+                });
+            }
+        }
+        let _ = self.count.subscribe().wait_for(|count| *count == 0).await;
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn check_open(&self) -> Result<(), SendError> {
+        if self.state().closing {
+            Err(SendError::Closing)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Refuses what the model cannot hold, before saving or spending.
+    async fn check_size(
+        &self,
+        instance_id: Id,
+        turns: &[PastTurn],
+        more: u64,
+    ) -> Result<(), SendError> {
+        let instance = self.store.instance(instance_id).await?;
+        let instance = instance.ok_or(ConversationError::NotFound)?;
+        let model = self.store.model(instance.model_id).await?;
+        let model = model.ok_or(ConversationError::NotFound)?;
+        let tokens = history::build(turns, self.provider.format()).tokens;
+        let all = tokens
+            .saturating_add(more)
+            .saturating_add(MAX_OUTPUT.into());
+        if all > model.context_window {
+            return Err(SendError::ContextTooLarge);
+        }
+        Ok(())
+    }
+
+    /// Runs a turn that is already open.
+    async fn start(&self, turn_id: Id, instance_id: Id) {
+        let (sender, end) = watch::channel(None);
+        let open = {
+            let mut state = self.state();
+            if !state.closing {
+                state.running.insert(turn_id, sender.clone());
+                self.count.send_modify(|count| *count += 1);
+            }
+            !state.closing
+        };
+        if !open {
+            // If it is not saved, the next start of the app does it.
+            let _ = self.store.finish_turn(turn_id, Status::Interrupted).await;
+            return;
+        }
+        let engine = self.clone();
+        tokio::spawn(async move {
+            let run = turn::run(engine.clone(), turn_id, instance_id, end);
+            // Also if it panics, the conversation has to stay usable.
+            let status = tokio::spawn(run).await.unwrap_or(Status::Failed);
+            let save = || engine.store.finish_turn(turn_id, status);
+            // Without this, the conversation would accept nothing else.
+            while turn::insist(save).await.is_err() && !engine.state().closing {
+                tokio::time::sleep(SLOW_RETRY).await;
+            }
+            let mut state = engine.state();
+            // The user can have asked again for the same turn by now.
+            let same = |turn: &watch::Sender<_>| turn.same_channel(&sender);
+            if state.running.get(&turn_id).is_some_and(same) {
+                state.running.remove(&turn_id);
+            }
+            drop(state);
+            engine.count.send_modify(|count| *count -= 1);
+        });
+    }
+}
+
+/// Runs to the end, also if nobody waits for it any more.
+async fn whole<T: Send + 'static>(
+    work: impl Future<Output = Result<T, SendError>> + Send + 'static,
+) -> Result<T, SendError> {
+    let result = tokio::spawn(work).await;
+    result.unwrap_or(Err(StoreError::Panicked.into()))
+}

@@ -8,6 +8,7 @@ use std::pin::Pin;
 use domain::{CallError, Event, Id, Replay};
 
 /// A call to a model, for any provider.
+#[derive(Clone, PartialEq, Eq)]
 pub struct CallInput {
     pub call_id: Id,
     pub instance_id: Id,
@@ -19,6 +20,7 @@ pub struct CallInput {
 }
 
 /// A message that goes to the model.
+#[derive(Clone, PartialEq, Eq)]
 pub enum Sent {
     User(String),
     /// A reply without its record, because it was cut or is from another provider.
@@ -31,6 +33,9 @@ pub type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, CallError>> + Sen
 
 /// A service that has models.
 pub trait Provider: Send + Sync {
+    /// The format of the replay records that it accepts.
+    fn format(&self) -> &'static str;
+
     /// Starts one call. It never tries again by itself.
     fn call(&self, input: CallInput) -> Answer<'_, Box<dyn Stream>>;
 }
