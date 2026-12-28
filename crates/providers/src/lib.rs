@@ -3,7 +3,9 @@
 pub mod mistral;
 mod sse;
 
-use domain::Id;
+use std::pin::Pin;
+
+use domain::{CallError, Event, Id, Replay};
 
 /// A call to a model, for any provider.
 pub struct CallInput {
@@ -23,4 +25,21 @@ pub enum Sent {
     Reply(String),
     /// A reply as its provider wants it back.
     Replay(Vec<u8>),
+}
+
+pub type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, CallError>> + Send + 'a>>;
+
+/// A service that has models.
+pub trait Provider: Send + Sync {
+    /// Starts one call. It never tries again by itself.
+    fn call(&self, input: CallInput) -> Answer<'_, Box<dyn Stream>>;
+}
+
+/// A reply that is being written. Dropping it closes the connection.
+pub trait Stream: Send {
+    /// The next event, or `None` at the end. Dropping this future loses nothing.
+    fn next(&mut self) -> Answer<'_, Option<Event>>;
+
+    /// What must be sent back later. An error if the reply did not finish.
+    fn replay(self: Box<Self>) -> Result<Replay, CallError>;
 }

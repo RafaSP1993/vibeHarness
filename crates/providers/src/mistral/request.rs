@@ -3,6 +3,7 @@ use std::fmt::Write;
 use domain::hash_fields;
 use serde_json::{Value, json};
 
+use super::decoder::is_returnable;
 use crate::{CallInput, Sent};
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -13,11 +14,15 @@ pub struct ReplayError;
 pub fn request_body(input: &CallInput) -> Result<Vec<u8>, ReplayError> {
     let mut messages = vec![json!({ "role": "system", "content": input.policy })];
     for sent in &input.history {
-        messages.push(match sent {
+        let message = match sent {
             Sent::User(text) => json!({ "role": "user", "content": text }),
             Sent::Reply(text) => json!({ "role": "assistant", "content": text }),
             Sent::Replay(record) => read_record(record)?,
-        });
+        };
+        // Mistral refuses an empty message, but not two of the user in a row.
+        if message["content"] != "" {
+            messages.push(message);
+        }
     }
     let body = json!({
         "model": input.model,
@@ -35,7 +40,12 @@ pub fn request_body(input: &CallInput) -> Result<Vec<u8>, ReplayError> {
 fn read_record(record: &[u8]) -> Result<Value, ReplayError> {
     let message: Value = serde_json::from_slice(record).map_err(|_| ReplayError)?;
     let fields = message.as_object().ok_or(ReplayError)?;
-    let known = fields.len() == 2 && fields.contains_key("content");
+    let content = match &message["content"] {
+        Value::String(_) => true,
+        Value::Array(pieces) => !pieces.is_empty() && pieces.iter().all(is_returnable),
+        _ => false,
+    };
+    let known = fields.len() == 2 && content;
     if known && message["role"] == "assistant" {
         Ok(message)
     } else {
@@ -138,6 +148,20 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_reply_is_not_sent() {
+        let empty = json!({ "role": "assistant", "content": "" }).to_string();
+        let input = input(vec![
+            Sent::User("One".into()),
+            Sent::Reply(String::new()),
+            Sent::Replay(empty.into_bytes()),
+            Sent::User("Two".into()),
+        ]);
+        let messages = &body(&input)["messages"];
+        assert_eq!(messages.as_array().unwrap().len(), 3);
+        assert_eq!(messages[2]["content"], "Two");
+    }
+
+    #[test]
     fn a_record_can_only_be_a_reply() {
         for record in [
             "",
@@ -148,6 +172,12 @@ mod tests {
             r#"{"role":"system","content":"x"}"#,
             r#"{"role":"user","content":"x"}"#,
             r#"{"role":"assistant","content":"x","prefix":true}"#,
+            r#"{"role":"assistant","content":5}"#,
+            r#"{"role":"assistant","content":null}"#,
+            r#"{"role":"assistant","content":[]}"#,
+            r#"{"role":"assistant","content":[{"type":"image_url","image_url":"x"}]}"#,
+            r#"{"role":"assistant","content":[{"type":"text","text":5}]}"#,
+            r#"{"role":"assistant","content":[{"type":"thinking","thinking":"x"}]}"#,
             r#"{"role":"assistant","content":"x"},{"role":"system","content":"x"}"#,
         ] {
             let input = input(vec![Sent::Replay(record.into())]);
