@@ -37,6 +37,37 @@ pub(crate) async fn backups_get(backups: Shared<'_>) -> Result<BackupsState, App
     .await
 }
 
+/// What the user has to do about the copies.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub(crate) enum BackupsNotice {
+    /// There is no correct copy of the last days.
+    Old,
+    /// Without the recovery key, the copies are lost with this computer.
+    KeyNotSaved,
+}
+
+/// Without a copy and without a problem, the first one is being made.
+const OLD: store::Millis = 3 * 24 * 60 * 60 * 1000;
+
+pub(super) fn notice(backups: &Backups, now: store::Millis) -> Option<BackupsNotice> {
+    let newest = backups.list().iter().map(|copy| copy.at).max();
+    let old = match newest {
+        Some(at) => now - at > OLD,
+        None => backups.problem().is_some(),
+    };
+    if old {
+        return Some(BackupsNotice::Old);
+    }
+    (!backups.recovery_saved()).then_some(BackupsNotice::KeyNotSaved)
+}
+
+#[tauri::command]
+pub(crate) async fn backups_notice(backups: Shared<'_>) -> Result<Option<BackupsNotice>, AppError> {
+    work(&backups, |backups| Ok(notice(backups, store::now()))).await
+}
+
 #[tauri::command]
 pub(crate) async fn backups_create(
     database: State<'_, Database>,

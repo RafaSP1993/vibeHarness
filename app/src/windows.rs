@@ -27,6 +27,7 @@ pub(crate) enum Section {
     Keys,
     Domains,
     Limits,
+    Backups,
 }
 
 impl Section {
@@ -36,6 +37,7 @@ impl Section {
             Self::Keys => "keys",
             Self::Domains => "domains",
             Self::Limits => "limits",
+            Self::Backups => "backups",
         }
     }
 }
@@ -206,6 +208,7 @@ mod tests {
         ("queue_edit", MAIN),
         ("queue_remove", MAIN),
         ("queue_send_now", MAIN),
+        ("backups_notice", MAIN),
         ("approvals_list", PROTECTED),
         ("approvals_decide", PROTECTED),
         ("provider_keys_list", PROTECTED),
@@ -224,6 +227,7 @@ mod tests {
         ("backup_key_saved", PROTECTED),
         ("retention_get", PROTECTED),
         ("retention_save", PROTECTED),
+        ("retention_preview", PROTECTED),
     ];
 
     #[test]
@@ -251,7 +255,7 @@ mod tests {
 
     #[test]
     fn the_main_window_opens_each_section() {
-        for section in ["approvals", "keys", "domains", "limits"] {
+        for section in ["approvals", "keys", "domains", "limits", "backups"] {
             let (app, _dir) = app();
             let main = app.get_webview_window(MAIN).unwrap();
             let body = json!({ "section": section });

@@ -1,6 +1,8 @@
 import { Injectable } from '@angular/core';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { AppStatus } from '../generated/AppStatus';
+import type { BackupsNotice } from '../generated/BackupsNotice';
+import type { BackupsState } from '../generated/BackupsState';
 import type { ChatUpdate } from '../generated/ChatUpdate';
 import type { Conversation } from '../generated/Conversation';
 import type { ConversationPage } from '../generated/ConversationPage';
@@ -106,6 +108,10 @@ export class CoreService {
   retryTurn(turnId: string): Promise<void> {
     return invoke('turns_retry', { turnId });
   }
+  /** What the user has to do about the copies. */
+  backupsNotice(): Promise<BackupsNotice | null> {
+    return invoke('backups_notice');
+  }
   spendingToday(): Promise<TodaySpending> {
     return invoke('spending_today');
   }
@@ -154,6 +160,30 @@ export class CoreService {
   }
   saveRetention(days: number | null): Promise<void> {
     return invoke('retention_save', { days });
+  }
+  /** How many conversations would be deleted now. */
+  previewRetention(days: number): Promise<number> {
+    return invoke('retention_preview', { days });
+  }
+  backups(): Promise<BackupsState> {
+    return invoke('backups_get');
+  }
+  createBackup(): Promise<void> {
+    return invoke('backups_create');
+  }
+  /** The core opens the dialog of the system. */
+  pickBackupsFolder(): Promise<void> {
+    return invoke('backups_folder_pick');
+  }
+  /** The core asks before, and starts the app again. */
+  restoreBackup(name: string, recovery: string | null): Promise<void> {
+    return invoke('backups_restore', { name, recovery });
+  }
+  recoveryKey(): Promise<string> {
+    return invoke('backup_key_show');
+  }
+  recoveryKeySaved(): Promise<void> {
+    return invoke('backup_key_saved');
   }
   openPrivacyPanel(): Promise<void> {
     return invoke('privacy_panel_open');

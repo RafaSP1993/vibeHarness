@@ -488,11 +488,11 @@ indexes_the_conversations_that_already_exist()
 - Choosing a shorter time says how many conversations it would delete now, before saving.
 - The main window shows a warning if there is no correct copy in 3 days, or if the user never saved the recovery key, with a button that opens this section.
 
-- [ ] **Step 1: Write the failing tests** for each point above, and: a wrong recovery key says so without clearing the box; the key is not in the page after it is hidden; no accessibility violation of axe.
-- [ ] **Step 2:** `npm test`. Expected: the new ones fail.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** `npm test` and `npm run lint`. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(ui): show the copies and the recovery key`.
+- [x] **Step 1: Write the failing tests** for each point above, and: a wrong recovery key says so without clearing the box; the key is not in the page after it is hidden; no accessibility violation of axe.
+- [x] **Step 2:** `npm test`. Expected: the new ones fail.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** `npm test` and `npm run lint`. Expected: all pass.
+- [x] **Step 5:** Commit `feat(ui): show the copies and the recovery key`.
 
 ---
 
