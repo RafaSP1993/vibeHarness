@@ -38,6 +38,10 @@ impl Mistral {
 }
 
 impl Provider for Mistral {
+    fn format(&self) -> &'static str {
+        FORMAT
+    }
+
     fn call(&self, input: CallInput) -> Answer<'_, Box<dyn Stream>> {
         Box::pin(async move {
             let body = request_body(&input).map_err(|_| CallError {

@@ -1,0 +1,270 @@
+//! One turn: up to three calls, until one gives a reply.
+
+use std::time::Duration;
+
+use domain::{
+    CallError, Charged, ErrorKind, Event, Id, Labels, Part, PartBody, PartKind, StopReason, Usage,
+};
+use providers::{CallInput, Stream};
+use store::{Call, CallEnd, Model, Status, StoreError};
+use tokio::sync::watch;
+use tokio::time::{MissedTickBehavior, interval, sleep};
+
+use crate::history::{self, POLICY, POLICY_VERSION, Prompt};
+use crate::{Engine, MAX_OUTPUT};
+
+/// Before the second call and before the third one.
+const WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(4)];
+/// The longest wait that a provider can ask for.
+const LONGEST_WAIT: Duration = Duration::from_secs(60);
+const SAVE_EVERY: Duration = Duration::from_secs(1);
+
+type End = watch::Receiver<Option<Status>>;
+
+/// Runs a turn and says how it ended.
+pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> Status {
+    let Ok((model, prompt)) = prepare(&engine, instance_id).await else {
+        return Status::Failed;
+    };
+    let mut waits = WAITS.into_iter();
+    loop {
+        if let Some(status) = *end.borrow() {
+            return status;
+        }
+        let highest = model.prices.highest(prompt.tokens, MAX_OUTPUT.into());
+        let start = engine
+            .store
+            .start_call(turn_id, highest, POLICY_VERSION, store::now());
+        // Also when a limit refuses it.
+        let Ok(call) = start.await else {
+            return Status::Failed;
+        };
+        let input = CallInput {
+            call_id: call.id,
+            instance_id,
+            model: model.name.clone(),
+            policy: POLICY.into(),
+            history: prompt.sent.clone(),
+            max_output: MAX_OUTPUT,
+        };
+        let mut reply = Reply::new(prompt.labels);
+        let result = receive(&engine, &call, input, &mut reply, &mut end).await;
+        let empty = reply.parts.is_empty();
+        let (record, error) = reply.close(result);
+        let mut status = record.status;
+        let saved = insist(|| engine.store.finish_call(&call, &record)).await;
+        if saved.is_err() && status == Status::Completed {
+            // The end of the turn also ends the call. The user can ask for the reply again.
+            status = Status::Failed;
+        }
+        let wait = match error {
+            Some(error) if empty && is_temporary(error.kind) => waits.next().map(|wait| {
+                let asked = error.retry_after.unwrap_or(wait);
+                asked.clamp(wait, LONGEST_WAIT)
+            }),
+            _ => None,
+        };
+        let Some(wait) = wait else {
+            return status;
+        };
+        tokio::select! {
+            () = sleep(wait) => {}
+            status = ordered(&mut end) => return status,
+        }
+    }
+}
+
+async fn prepare(engine: &Engine, instance_id: Id) -> Result<(Model, Prompt), StoreError> {
+    let instance = engine.store.instance(instance_id).await?;
+    let instance = instance.ok_or(StoreError::Invalid)?;
+    let model = engine.store.model(instance.model_id).await?;
+    let model = model.ok_or(StoreError::Invalid)?;
+    let turns = history::to_answer(engine.store.history(instance_id).await?);
+    let mut prompt = history::build(&turns, engine.provider.format());
+    prompt.labels = prompt.labels.join(instance.labels);
+    Ok((model, prompt))
+}
+
+/// Waits for an order to end.
+async fn ordered(end: &mut End) -> Status {
+    let order = end.wait_for(Option::is_some).await;
+    order
+        .ok()
+        .and_then(|status| *status)
+        .unwrap_or(Status::Interrupted)
+}
+
+fn is_temporary(kind: ErrorKind) -> bool {
+    matches!(
+        kind,
+        ErrorKind::RateLimit | ErrorKind::Overloaded | ErrorKind::Timeout | ErrorKind::Network
+    )
+}
+
+/// Why nothing else arrives.
+enum Ended {
+    Finished,
+    Ordered(Status, Charged),
+    Failed(CallError),
+}
+
+/// Reads a reply to its end, saving it once per second.
+async fn receive(
+    engine: &Engine,
+    call: &Call,
+    input: CallInput,
+    reply: &mut Reply,
+    end: &mut End,
+) -> Ended {
+    if let Some(status) = *end.borrow() {
+        return Ended::Ordered(status, Charged::No);
+    }
+    let mut stream = tokio::select! {
+        biased;
+        status = ordered(end) => return Ended::Ordered(status, Charged::Unknown),
+        stream = engine.provider.call(input) => match stream {
+            Ok(stream) => stream,
+            Err(error) => return Ended::Failed(error),
+        },
+    };
+    let mut save = interval(SAVE_EVERY);
+    save.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            biased;
+            status = ordered(end) => return Ended::Ordered(status, Charged::Unknown),
+            _ = save.tick() => {
+                if reply.changed {
+                    // The next one, or the end, saves what this one could not.
+                    let saved = engine.store.save_reply(call, reply.parts()).await;
+                    reply.changed = saved.is_err();
+                }
+            }
+            event = stream.next() => match event {
+                Ok(Some(event)) => reply.add(event),
+                Ok(None) => return finish(stream, reply),
+                Err(error) => return Ended::Failed(error),
+            },
+        }
+    }
+}
+
+fn finish(stream: Box<dyn Stream>, reply: &mut Reply) -> Ended {
+    match stream.replay() {
+        Ok(replay) => {
+            reply.replay = Some(replay);
+            Ended::Finished
+        }
+        Err(error) => Ended::Failed(error),
+    }
+}
+
+/// What arrived of a reply.
+struct Reply {
+    labels: Labels,
+    parts: Vec<PartBody>,
+    usage: Option<Usage>,
+    reason: Option<(StopReason, String)>,
+    replay: Option<domain::Replay>,
+    first_token_at: Option<store::Millis>,
+    changed: bool,
+}
+
+impl Reply {
+    fn new(labels: Labels) -> Self {
+        Self {
+            labels,
+            parts: Vec::new(),
+            usage: None,
+            reason: None,
+            replay: None,
+            first_token_at: None,
+            changed: false,
+        }
+    }
+
+    fn add(&mut self, event: Event) {
+        match event {
+            Event::PartStarted { kind, .. } => {
+                self.parts.push(match kind {
+                    PartKind::Text => PartBody::Text(String::new()),
+                    PartKind::Reasoning => PartBody::Reasoning(String::new()),
+                    PartKind::Refusal => PartBody::Refusal(String::new()),
+                    PartKind::Unknown { provider, kind } => PartBody::Unknown { provider, kind },
+                });
+                self.first_token_at.get_or_insert_with(store::now);
+                self.changed = true;
+            }
+            Event::PartDelta { text: more, .. } => {
+                if let Some(
+                    PartBody::Text(text) | PartBody::Reasoning(text) | PartBody::Refusal(text),
+                ) = self.parts.last_mut()
+                {
+                    text.push_str(&more);
+                    self.changed = true;
+                }
+            }
+            Event::PartFinished { .. } => {}
+            Event::Usage(usage) => self.usage = Some(usage),
+            Event::Finished { reason, original } => self.reason = Some((reason, original)),
+        }
+    }
+
+    fn parts(&self) -> Vec<Part> {
+        let part = |body: &PartBody| Part::from_model(body.clone(), self.labels);
+        self.parts.iter().map(part).collect()
+    }
+
+    fn close(self, ended: Ended) -> (CallEnd, Option<CallError>) {
+        let reason = self.reason.as_ref().map(|(reason, _)| *reason);
+        let mut charged = Charged::Unknown;
+        let (status, error) = match ended {
+            Ended::Ordered(status, cost) => {
+                charged = cost;
+                (status, None)
+            }
+            Ended::Failed(error) => {
+                charged = error.charged;
+                (Status::Failed, Some(error))
+            }
+            Ended::Finished => match reason {
+                Some(
+                    StopReason::Completed
+                    | StopReason::MaxOutput
+                    | StopReason::ContextFull
+                    | StopReason::Refused,
+                ) => (Status::Completed, None),
+                // Something new is never a success, and we offer no tools.
+                _ => (Status::Failed, None),
+            },
+        };
+        let end = CallEnd {
+            parts: self.parts(),
+            usage: self.usage,
+            status,
+            stop_reason: reason,
+            original_reason: self.reason.map(|(_, original)| original),
+            error: error.as_ref().map(|error| error.kind),
+            charged,
+            replay: self.replay,
+            first_token_at: self.first_token_at,
+            finished_at: store::now(),
+        };
+        (end, error)
+    }
+}
+
+/// Tries to save several times: the disk can be busy or full for a moment.
+pub async fn insist<T, F>(save: impl Fn() -> F) -> Result<T, StoreError>
+where
+    F: Future<Output = Result<T, StoreError>>,
+{
+    let mut wait = Duration::from_millis(100);
+    loop {
+        match save().await {
+            Err(_) if wait < Duration::from_secs(4) => sleep(wait).await,
+            result => return result,
+        }
+        wait *= 2;
+    }
+}

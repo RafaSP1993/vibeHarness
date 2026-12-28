@@ -1,0 +1,155 @@
+//! A model without network or cost, for the tests and the demo.
+
+use std::collections::VecDeque;
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use domain::{CallError, Event, PartKind, Replay, StopReason, Usage};
+use providers::{Answer, CallInput, Provider, Sent, Stream};
+use tokio::time::{Instant, sleep_until};
+
+const FORMAT: &str = "simulated.v1";
+
+#[derive(Clone, Debug)]
+pub enum Step {
+    Wait(Duration),
+    Send(Event),
+    Fail(CallError),
+}
+
+/// Plays each script once. Without any left, it repeats the message of the user.
+#[derive(Default)]
+pub struct Simulated {
+    scripts: Mutex<VecDeque<Vec<Step>>>,
+    received: Mutex<Vec<CallInput>>,
+}
+
+impl Simulated {
+    pub fn new(scripts: impl IntoIterator<Item = Vec<Step>>) -> Self {
+        Self {
+            scripts: Mutex::new(scripts.into_iter().collect()),
+            received: Mutex::default(),
+        }
+    }
+
+    /// The calls until now.
+    pub fn received(&self) -> Vec<CallInput> {
+        lock(&self.received).clone()
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Provider for Simulated {
+    fn format(&self) -> &'static str {
+        FORMAT
+    }
+
+    fn call(&self, input: CallInput) -> Answer<'_, Box<dyn Stream>> {
+        let script = lock(&self.scripts).pop_front();
+        let script = script.unwrap_or_else(|| echo(&input));
+        lock(&self.received).push(input);
+        Box::pin(async move {
+            let mut steps = VecDeque::from(script);
+            // A failure at the start is a refusal, without any stream.
+            while let Some(Step::Wait(time)) = steps.front() {
+                tokio::time::sleep(*time).await;
+                steps.pop_front();
+            }
+            if let Some(Step::Fail(error)) = steps.front() {
+                return Err(error.clone());
+            }
+            let stream: Box<dyn Stream> = Box::new(Script {
+                steps,
+                text: String::new(),
+                until: None,
+            });
+            Ok(stream)
+        })
+    }
+}
+
+struct Script {
+    steps: VecDeque<Step>,
+    text: String,
+    /// End of the wait in the front.
+    until: Option<Instant>,
+}
+
+impl Stream for Script {
+    fn next(&mut self) -> Answer<'_, Option<Event>> {
+        Box::pin(async move {
+            loop {
+                match self.steps.front().cloned() {
+                    None => return Ok(None),
+                    Some(Step::Fail(error)) => return Err(error),
+                    Some(Step::Wait(time)) => {
+                        let end = self.until.get_or_insert_with(|| Instant::now() + time);
+                        sleep_until(*end).await;
+                        self.until = None;
+                        self.steps.pop_front();
+                    }
+                    Some(Step::Send(event)) => {
+                        self.steps.pop_front();
+                        if let Event::PartDelta { text, .. } = &event {
+                            self.text += text;
+                        }
+                        return Ok(Some(event));
+                    }
+                }
+            }
+        })
+    }
+
+    fn replay(self: Box<Self>) -> Result<Replay, CallError> {
+        Ok(Replay {
+            format: FORMAT.into(),
+            body: self.text.into_bytes(),
+        })
+    }
+}
+
+/// A finished reply with this text, in pieces of one word.
+pub fn reply(text: &str, pause: Duration) -> Vec<Step> {
+    let mut steps = vec![Step::Send(Event::PartStarted {
+        position: 0,
+        kind: PartKind::Text,
+    })];
+    for word in text.split_inclusive(' ') {
+        steps.push(Step::Wait(pause));
+        steps.push(Step::Send(Event::PartDelta {
+            position: 0,
+            text: word.into(),
+        }));
+    }
+    steps.push(Step::Send(Event::PartFinished { position: 0 }));
+    steps.extend(end(StopReason::Completed));
+    steps
+}
+
+/// The last events of a reply.
+pub fn end(reason: StopReason) -> [Step; 2] {
+    let usage = Usage {
+        input_uncached: Some(100),
+        cache_read: Some(0),
+        cache_write: None,
+        output: Some(50),
+        reasoning: Some(0),
+    };
+    let original = "simulated".into();
+    [
+        Step::Send(Event::Usage(usage)),
+        Step::Send(Event::Finished { reason, original }),
+    ]
+}
+
+fn echo(input: &CallInput) -> Vec<Step> {
+    let question = input.history.iter().rev().find_map(|sent| match sent {
+        Sent::User(text) => Some(text.as_str()),
+        _ => None,
+    });
+    let text = format!("Respuesta de prueba a: {}", question.unwrap_or_default());
+    reply(&text, Duration::from_millis(60))
+}
