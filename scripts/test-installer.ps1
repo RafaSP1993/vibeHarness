@@ -53,29 +53,28 @@ $setup = Start-Process $Installer '/S' -PassThru -Wait
 Assert ($setup.ExitCode -eq 0) 'the installer ends without errors'
 Assert (Test-Path $app) 'the app is installed for the current user'
 
-$bad = 0
-for ($r = 1; $r -le 35; $r++) {
-    Remove-Item $browser -Recurse -Force -ErrorAction Ignore
-    if (Test-Path $browser) { Start-Sleep 2; Remove-Item $browser -Recurse -Force -ErrorAction Continue }
-    $first = Start-Process $app -PassThru
-    Start-Sleep -Seconds 10
-    $first.Refresh(); $handle = $first.MainWindowHandle
+$bad = 0; $load = @()
+if ($env:NAME -like 'busy*') { 1..([Environment]::ProcessorCount) | ForEach-Object { $load += Start-Process pwsh '-NoProfile -Command while($true){}' -PassThru } }
+$first = Start-Process $app -PassThru
+Start-Sleep 10
+$first.Refresh(); $handle = $first.MainWindowHandle
+for ($r = 1; $r -le 250; $r++) {
     $null = [Window]::ShowWindow($handle, 6)
-    $min = Wait-Until 5 { [Window]::IsIconic($handle) }
+    if ($r % 4 -eq 0) { Start-Sleep -Milliseconds (Get-Random -Maximum 400) }
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     $second = Start-Process $app -PassThru
-    $ended = $second.WaitForExit(10000)
-    $shown = Wait-Until 4 { -not [Window]::IsIconic($handle) }
-    if (-not $shown -or -not $min -or -not $ended) {
+    $ended = $second.WaitForExit(10000); $took = $clock.ElapsedMilliseconds
+    $shown = $false
+    while ($clock.ElapsedMilliseconds -lt $took + 4000 -and -not $shown) { $shown = -not [Window]::IsIconic($handle); if (-not $shown) { Start-Sleep -Milliseconds 5 } }
+    if (-not $shown) {
         $bad++; $first.Refresh()
-        Write-Host "round ${r}: NOT SHOWN min=$min ended=$ended code=$($second.ExitCode) same=$($first.MainWindowHandle -eq $handle) title='$($first.MainWindowTitle)' responding=$($first.Responding)"
-        Get-Content "$data\logs\app.log" -Tail 12 | ForEach-Object { Write-Host "  log $_" }
-        $second = Start-Process $app -PassThru; $null = $second.WaitForExit(10000)
-        Write-Host "  asked again: $(Wait-Until 4 { -not [Window]::IsIconic($handle) })"
+        Write-Host "round ${r}: NOT SHOWN ended=$ended in $took ms code=$($second.ExitCode) responding=$($first.Responding)"
+        Get-Content "$data\logs\app.log" -Tail 2 | ForEach-Object { Write-Host "  log $_" }
     }
-    $null = $first.CloseMainWindow()
-    if (-not $first.WaitForExit(15000)) { Write-Host "round ${r}: killed"; $first.Kill(); Start-Sleep 1 }
 }
 Write-Host "$bad bad rounds"
+Get-Content "$data\logs\app.log" | Select-String another_copy | ForEach-Object { ($_.Line | ConvertFrom-Json).code } | Group-Object | ForEach-Object { Write-Host "rounds with code $($_.Name): $($_.Count)" }
+$load | Stop-Process -Force
 exit 0
 Assert (@(Get-Process vibeharness).Count -eq 1) 'only one process stays'
 

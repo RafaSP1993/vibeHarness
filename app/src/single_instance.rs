@@ -61,19 +61,20 @@ impl Listener {
                 () = closing.notified() => break,
                 copy = self.0.connect() => copy,
             };
-            crate::log::write(
-                crate::log::Level::Info,
-                "another_copy",
-                &[("code", crate::log::Value::Number(match &copy {
-                    Ok(()) => 0,
-                    Err(error) => i64::from(error.raw_os_error().unwrap_or(-1)).try_into().unwrap_or_default(),
-                }))],
-            );
+            let code = match &copy {
+                Ok(()) => 0,
+                Err(error) => i64::from(error.raw_os_error().unwrap_or(-1)),
+            };
             match copy {
                 Ok(()) => show(),
                 Err(error) if is(&error, &[CLOSED_BY_CLIENT]) => show(),
                 Err(_) => sleep(PAUSE).await,
             }
+            crate::log::write(
+                crate::log::Level::Info,
+                "another_copy",
+                &[("code", crate::log::Value::Number(code))],
+            );
             // Leaves the pipe free for the next copy. It fails if the client has already left.
             let _ = self.0.disconnect();
         }
