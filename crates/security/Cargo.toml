@@ -6,6 +6,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Opens files without leaving a folder, also through links.
+cap-std = "4"
 domain.workspace = true
 # HTTPS with the certificates that Windows trusts. Without its proxy, cookie and compression features.
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
@@ -21,6 +23,7 @@ keyring-core = "1"
 windows-native-keyring-store = { version = "1", default-features = false }
 
 [dev-dependencies]
+tempfile.workspace = true
 # A local HTTPS server with an invented certificate.
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
 tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "time"] }

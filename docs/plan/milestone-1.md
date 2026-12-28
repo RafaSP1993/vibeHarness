@@ -344,12 +344,12 @@ impl Root {
 // FileError: Outside, InvalidName, TooLarge, NotFound, Io
 ```
 
-- [ ] **Step 1: Failing tests,** with `INVENTED-SECRET` in a file next to the root:
+- [x] **Step 1: Failing tests,** with `INVENTED-SECRET` in a file next to the root:
   - `paths_cannot_leave_the_root`: `../secret.txt`, `a/../../secret.txt`, `C:\Windows\win.ini`, `C:secret.txt`, `\\127.0.0.1\share\x`, `\\?\C:\x`, `/etc/passwd` → refused.
   - `links_cannot_leave_the_root`: a junction to the folder outside (Windows) and a symbolic link (Linux) → refused for reading and writing.
   - `windows_names_are_refused`: `CON`, `nul.txt`, `file.txt:hidden`, `name.`, `name ` → `InvalidName`.
   - `normal_paths_work`: `notes/año 1.txt` is written and read; a larger file than the limit → `TooLarge`.
-- [ ] **Step 2:** Run them → FAIL. **Step 3:** Implement: the name rules first, then `cap-std`, which opens each part of the path without leaving the folder. **Step 4:** Tests → PASS. Commit `feat(security): open files only inside a folder`.
+- [x] **Step 2:** Run them → FAIL. **Step 3:** Implement: the name rules first, then `cap-std`, which opens each part of the path without leaving the folder. **Step 4:** Tests → PASS. Commit `feat(security): open files only inside a folder`.
 
 ### Task 8: The protected window
 

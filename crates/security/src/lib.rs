@@ -1,9 +1,11 @@
-//! What protects the app from outside: API keys and the network, and later the files.
+//! What protects the app from outside: API keys, the network and the files.
 
+mod files;
 mod keys;
 mod network;
 mod secret;
 
+pub use files::{FileError, Root};
 #[cfg(windows)]
 pub use keys::WindowsKeys;
 pub use keys::{KeyError, KeyStore, MemoryKeys};
