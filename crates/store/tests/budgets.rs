@@ -19,6 +19,18 @@ fn cents(value: i64) -> Micros {
     micros(value * 10_000)
 }
 
+/// A store with 1 USD for each turn and 5 USD for each day.
+async fn with_limits() -> (TempDir, Store) {
+    let (dir, store) = new_store();
+    let limits = Limits {
+        turn_cost: Some(cents(100)),
+        turn_calls: 25,
+        day_cost: Some(cents(500)),
+    };
+    store.save_limits(limits).await.unwrap();
+    (dir, store)
+}
+
 /// Reserves in a new turn, so that only the limit of the day applies.
 async fn reserve(store: &Store, cost: Micros, now: i64) -> Result<store::Reservation, BudgetError> {
     store.reserve(Id::new(), cost, now).await
@@ -33,14 +45,41 @@ fn refused_by<T>(result: Result<T, BudgetError>) -> (Scope, i64, i64) {
 }
 
 #[tokio::test]
-async fn it_starts_with_the_agreed_limits() {
+async fn it_starts_without_a_limit_of_money() {
     let (_dir, store) = new_store();
     let expected = Limits {
-        turn_cost: cents(100),
+        turn_cost: None,
         turn_calls: 25,
-        day_cost: cents(500),
+        day_cost: None,
     };
     assert_eq!(store.limits().await.unwrap(), expected);
+    let turn = Id::new();
+    for _ in 0..2 {
+        let _ = store.reserve(turn, Micros::MAX, NOW).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn each_limit_works_without_the_other() {
+    let (_dir, store) = new_store();
+    let limits = |turn_cost, day_cost| Limits {
+        turn_cost,
+        turn_calls: 25,
+        day_cost,
+    };
+    let only_turn = limits(Some(cents(1)), None);
+    store.save_limits(only_turn).await.unwrap();
+    assert_eq!(store.limits().await.unwrap(), only_turn);
+    let result = reserve(&store, cents(2), NOW).await;
+    assert_eq!(refused_by(result), (Scope::TurnCost, 10_000, 0));
+
+    let only_day = limits(None, Some(Micros::ZERO));
+    store.save_limits(only_day).await.unwrap();
+    assert_eq!(store.limits().await.unwrap(), only_day);
+    // Zero is a limit: nothing that costs money.
+    let result = reserve(&store, micros(1), NOW).await;
+    assert_eq!(refused_by(result), (Scope::DayCost, 0, 0));
+    let _ = reserve(&store, Micros::ZERO, NOW).await.unwrap();
 }
 
 #[tokio::test]
@@ -61,7 +100,7 @@ async fn a_loop_is_stopped() {
 
 #[tokio::test]
 async fn a_turn_cannot_pass_its_cost() {
-    let (_dir, store) = new_store();
+    let (_dir, store) = with_limits().await;
     let turn = Id::new();
     let _ = store.reserve(turn, cents(60), NOW).await.unwrap();
     let result = store.reserve(turn, micros(400_001), NOW).await;
@@ -71,7 +110,7 @@ async fn a_turn_cannot_pass_its_cost() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn calls_at_the_same_time_cannot_pass_the_limit() {
-    let (_dir, store) = new_store();
+    let (_dir, store) = with_limits().await;
     let calls: Vec<_> = (0..50)
         .map(|_| {
             let store = store.clone();
@@ -87,7 +126,7 @@ async fn calls_at_the_same_time_cannot_pass_the_limit() {
 
 #[tokio::test]
 async fn a_smaller_real_cost_frees_the_rest() {
-    let (_dir, store) = new_store();
+    let (_dir, store) = with_limits().await;
     let reservation = reserve(&store, cents(100), NOW).await.unwrap();
     store.settle(reservation, cents(10)).await.unwrap();
     for _ in 0..4 {
@@ -100,7 +139,7 @@ async fn a_smaller_real_cost_frees_the_rest() {
 
 #[tokio::test]
 async fn a_larger_real_cost_counts_in_full() {
-    let (_dir, store) = new_store();
+    let (_dir, store) = with_limits().await;
     let reservation = reserve(&store, cents(1), NOW).await.unwrap();
     store.settle(reservation, cents(600)).await.unwrap();
     let result = reserve(&store, micros(1), NOW).await;
@@ -109,7 +148,7 @@ async fn a_larger_real_cost_counts_in_full() {
 
 #[tokio::test]
 async fn a_reservation_survives_a_crash() {
-    let (dir, store) = new_store();
+    let (dir, store) = with_limits().await;
     for _ in 0..5 {
         let _ = reserve(&store, cents(100), NOW).await.unwrap();
     }
@@ -121,7 +160,7 @@ async fn a_reservation_survives_a_crash() {
 
 #[tokio::test]
 async fn the_day_is_the_local_one() {
-    let (_dir, store) = new_store();
+    let (_dir, store) = with_limits().await;
     // The local midnight that follows `NOW`.
     let midnight: i64 = store
         .read(|connection| {
@@ -141,7 +180,7 @@ async fn the_day_is_the_local_one() {
 
 #[tokio::test]
 async fn sums_cannot_overflow() {
-    let (_dir, store) = new_store();
+    let (_dir, store) = with_limits().await;
     let first = reserve(&store, Micros::ZERO, NOW).await.unwrap();
     let second = reserve(&store, Micros::ZERO, NOW).await.unwrap();
     let result = reserve(&store, Micros::MAX, NOW).await;
@@ -158,9 +197,9 @@ async fn new_limits_apply_at_once_and_are_audited() {
     let (_dir, store) = new_store();
     let turn = Id::new();
     let limits = Limits {
-        turn_cost: cents(5),
+        turn_cost: Some(cents(5)),
         turn_calls: 1,
-        day_cost: cents(4),
+        day_cost: Some(cents(4)),
     };
     store.save_limits(limits).await.unwrap();
     assert_eq!(store.limits().await.unwrap(), limits);
@@ -183,7 +222,7 @@ async fn new_limits_apply_at_once_and_are_audited() {
 
 #[tokio::test]
 async fn free_calls_work_without_money_left() {
-    let (_dir, store) = new_store();
+    let (_dir, store) = with_limits().await;
     let turn = Id::new();
     let reservation = store.reserve(turn, cents(1), NOW).await.unwrap();
     store.settle(reservation, cents(600)).await.unwrap();

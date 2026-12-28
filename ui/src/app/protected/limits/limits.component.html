@@ -1,5 +1,8 @@
 <h1 class="h3">Límites de gasto</h1>
-<p>Cuando se llega a un límite, el modelo se para. El dinero va en dólares.</p>
+<p>
+  Los límites de dinero son opcionales: deja la casilla vacía para no poner ninguno. Cuando se llega
+  a un límite, el modelo se para. El dinero va en dólares.
+</p>
 
 @if (problem(); as problem) {
   <app-problem [problem]="problem" />
@@ -23,6 +26,7 @@
         class="form-control"
         type="text"
         inputmode="decimal"
+        placeholder="Sin límite"
         [value]="toDollars(limits.turn_cost)"
       />
     </div>
@@ -34,8 +38,10 @@
         class="form-control"
         type="text"
         inputmode="numeric"
+        aria-describedby="calls-help"
         [value]="limits.turn_calls"
       />
+      <div id="calls-help" class="form-text">Evita que un modelo se quede dando vueltas.</div>
     </div>
     <div class="mb-3">
       <label class="form-label" for="day">Dinero por día</label>
@@ -45,6 +51,7 @@
         class="form-control"
         type="text"
         inputmode="decimal"
+        placeholder="Sin límite"
         [value]="toDollars(limits.day_cost)"
       />
     </div>

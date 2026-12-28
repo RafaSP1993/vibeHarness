@@ -244,7 +244,7 @@ impl Store {
 // BudgetError: Exceeded { scope, limit, used }, Store(..)
 ```
 
-**Starting limits:** 1 USD and 25 calls per turn, 5 USD per day. The user can change them. Limits per node and run arrive with the factory (milestone 9).
+**Starting limits:** 1 USD and 25 calls per turn, 5 USD per day. The user can change them. Limits per node and run arrive with the factory (milestone 9). (Optional and off since 2026-12-28.)
 
 - [x] **Step 1: Failing tests:**
   - `a_loop_is_stopped`: reserve and settle calls at zero cost → number 26 of a turn fails with `Exceeded { scope: TurnCalls, .. }`.
@@ -274,7 +274,7 @@ pub trait KeyStore: Send + Sync {
   fn host(&self, provider: &str) -> Result<Option<Host>, KeyError>;
   fn delete(&self, provider: &str) -> Result<(), KeyError>;
 }
-pub struct WindowsKeys;                   // entry "vibeHarness/<provider>"
+pub struct WindowsKeys { app: &'static str }  // entry "<app>/<provider>"; the demo has its own
 pub struct MemoryKeys;                    // for tests
 // KeyError: Missing, WrongHost, InvalidProvider, Unavailable
 ```
@@ -439,7 +439,7 @@ S4, T5 and T6 were covered in milestone 0. The warning when the disk is not encr
 
 ## What the user decides
 
-1. The starting limits: 1 USD and 25 calls per turn, 5 USD per day.
+1. The starting limits: 25 calls per turn. Changed by the user on 2026-12-28, after the demo: there were also 1 USD per turn and 5 USD per day, and now a limit of money is optional and off at the start.
 2. A request waits 24 hours before it expires.
 3. "Allow this domain" covers that exact name only, not its subdomains.
 4. The first provider, before milestone 2. Mistral is the candidate, because its key already works.

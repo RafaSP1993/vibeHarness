@@ -126,15 +126,18 @@ pub(crate) struct ProjectDomains {
     hosts: Vec<String>,
 }
 
-/// Costs are millionths of a US dollar.
+/// Costs are millionths of a US dollar. Without a value, there is no limit.
 #[derive(Deserialize, Serialize, TS)]
 #[ts(export)]
 pub(crate) struct SpendingLimits {
-    #[ts(type = "number")]
-    turn_cost: i64,
+    // `null` has to be written: a missing value is an error.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[ts(type = "number | null")]
+    turn_cost: Option<i64>,
     turn_calls: u32,
-    #[ts(type = "number")]
-    day_cost: i64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[ts(type = "number | null")]
+    day_cost: Option<i64>,
 }
 
 #[tauri::command]
@@ -273,9 +276,9 @@ pub(crate) async fn budgets_get(database: State<'_, Database>) -> Result<Spendin
     let limits = database.store()?.limits().await;
     let limits = limits.map_err(|error| database.failed(&error))?;
     Ok(SpendingLimits {
-        turn_cost: limits.turn_cost.get(),
+        turn_cost: limits.turn_cost.map(Micros::get),
         turn_calls: limits.turn_calls,
-        day_cost: limits.day_cost.get(),
+        day_cost: limits.day_cost.map(Micros::get),
     })
 }
 
@@ -284,11 +287,13 @@ pub(crate) async fn budgets_save(
     database: State<'_, Database>,
     limits: SpendingLimits,
 ) -> Result<(), AppError> {
-    let cost = |value: i64, field| {
-        let cost = Micros::new(value)
-            .ok()
-            .filter(|cost| cost.get() <= MAX_COST);
-        cost.ok_or_else(|| invalid(field))
+    let cost = |value: Option<i64>, field| {
+        let check = |value| {
+            let cost = Micros::new(value).ok();
+            let cost = cost.filter(|cost| cost.get() <= MAX_COST);
+            cost.ok_or_else(|| invalid(field))
+        };
+        value.map(check).transpose()
     };
     if limits.turn_calls > MAX_CALLS {
         return Err(invalid("turn_calls"));
@@ -539,11 +544,27 @@ mod tests {
     fn limits_are_saved() {
         let (app, _dir) = app();
         let window = open(&app);
-        let agreed = json!({ "turn_cost": 1_000_000, "turn_calls": 25, "day_cost": 5_000_000 });
-        assert_eq!(call(&window, "budgets_get", json!({})), Ok(agreed));
+        let first = json!({ "turn_cost": null, "turn_calls": 25, "day_cost": null });
+        assert_eq!(call(&window, "budgets_get", json!({})), Ok(first.clone()));
         let new = json!({ "turn_cost": 0, "turn_calls": 3, "day_cost": 250_000 });
-        call(&window, "budgets_save", json!({ "limits": new })).unwrap();
-        assert_eq!(call(&window, "budgets_get", json!({})), Ok(new));
+        for limits in [new, first] {
+            call(&window, "budgets_save", json!({ "limits": limits })).unwrap();
+            assert_eq!(call(&window, "budgets_get", json!({})), Ok(limits));
+        }
+    }
+
+    #[test]
+    fn a_limit_without_a_value_does_not_disappear() {
+        let (app, _dir) = app();
+        let window = open(&app);
+        let saved = json!({ "turn_cost": 1, "turn_calls": 2, "day_cost": 3 });
+        call(&window, "budgets_save", json!({ "limits": saved })).unwrap();
+        for missing in ["turn_cost", "turn_calls", "day_cost"] {
+            let mut limits = saved.clone();
+            limits.as_object_mut().unwrap().remove(missing);
+            call(&window, "budgets_save", json!({ "limits": limits })).unwrap_err();
+        }
+        assert_eq!(call(&window, "budgets_get", json!({})), Ok(saved));
     }
 
     #[test]

@@ -118,7 +118,7 @@ Design versions never change, so every run can be traced to its exact design.
 
 | Table | Main columns |
 |---|---|
-| `budgets` | scope (`turn`, `day`), max_cost, max_calls. Nodes and runs come in milestone 9 |
+| `budgets` | scope (`turn`, `day`), max_cost (empty is no limit), max_calls. Nodes and runs come in milestone 9 |
 | `spending` | turn_id, day, state (`reserved`, `settled`), cost. Reserved before each call, so that a crash still counts |
 | `usage_history` | day, project_id, model_id, calls, errors, tokens, cost |
 | `audit_log` | seq, time, actor, action, object_id, args_hash, prev_hash, hash |

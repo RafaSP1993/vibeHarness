@@ -1,8 +1,9 @@
 import { button, field, refusal, render } from '../../testing';
+import type { SpendingLimits } from '../../generated/SpendingLimits';
 import { LimitsComponent } from './limits.component';
 
 describe('LimitsComponent', () => {
-  const limits = { turn_cost: 1_000_000, turn_calls: 25, day_cost: 5_000_000 };
+  const limits: SpendingLimits = { turn_cost: 1_000_000, turn_calls: 25, day_cost: 5_000_000 };
   const budgets = vi.fn(() => Promise.resolve(limits));
   const saveBudgets = vi.fn(() => Promise.resolve());
   const show = () => render(LimitsComponent, { budgets, saveBudgets });
@@ -18,6 +19,28 @@ describe('LimitsComponent', () => {
       '1,00',
       '25',
       '5,00',
+    ]);
+  });
+
+  it('shows and saves an empty box as no limit', async () => {
+    budgets.mockResolvedValueOnce({ turn_cost: null, turn_calls: 25, day_cost: null });
+    const { page, fixture } = await show();
+    expect(field(page, TURN).value).toBe('');
+    expect(field(page, DAY).value).toBe('');
+    expect(field(page, TURN).placeholder).toBe('Sin límite');
+    field(page, DAY).value = ' ';
+    button(page, 'Guardar límites').click();
+    await fixture.whenStable();
+    expect(saveBudgets.mock.calls).toEqual([[{ turn_cost: null, turn_calls: 25, day_cost: null }]]);
+  });
+
+  it('keeps zero as a limit', async () => {
+    const { page, fixture } = await show();
+    field(page, TURN).value = '0';
+    button(page, 'Guardar límites').click();
+    await fixture.whenStable();
+    expect(saveBudgets.mock.calls).toEqual([
+      [{ turn_cost: 0, turn_calls: 25, day_cost: 5_000_000 }],
     ]);
   });
 
