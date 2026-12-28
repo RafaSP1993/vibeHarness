@@ -1,0 +1,6 @@
+{
+  "identifier": "protected",
+  "description": "What the protected window can do",
+  "windows": ["protected"],
+  "permissions": []
+}

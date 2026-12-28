@@ -1,4 +1,4 @@
-# Installs the app, opens it twice, closes it and uninstalls it. For CI: it deletes the app's data.
+# Installs the app, opens it twice, checks its two windows, closes it and uninstalls it. For CI: it deletes the app's data.
 param([Parameter(Mandatory)][string]$Installer)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'Only for CI: it deletes the data of the app.' }
@@ -11,11 +11,28 @@ using System; using System.Runtime.InteropServices;
 public static class Window {
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr window, uint relation);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
 }
 '@
 
+function Get-Browsers {
+    # The browser processes of the app, without their children.
+    Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" |
+        Where-Object { $_.CommandLine -like '*com.vibeharness.desktop*' -and $_.CommandLine -notlike '*--type=*' }
+}
 function Assert($condition, $message) {
-    if (-not $condition) { throw "FAILED: $message" }
+    if (-not $condition) {
+        # The log holds no private data. The second list shows what was only late.
+        Get-Content "$(Split-Path $database)\logs\app.log" -Tail 20 -ErrorAction Ignore | Out-Host
+        Get-ChildItem (Split-Path $database) -ErrorAction Ignore | Out-Host
+        Get-ChildItem "$(Split-Path $database)\EBWebView" -ErrorAction Ignore | Out-Host
+        Get-Browsers | ForEach-Object { Write-Host $_.ProcessId $_.CommandLine }
+        Start-Sleep 5
+        Get-ChildItem (Split-Path $database) -ErrorAction Ignore | Out-Host
+        throw "FAILED: $message"
+    }
     Write-Host "ok: $message"
 }
 function Wait-Until($seconds, $condition) {
@@ -45,7 +62,37 @@ Assert (@(Get-Process vibeharness).Count -eq 1) 'only one process stays'
 
 $null = $first.CloseMainWindow()
 Assert ($first.WaitForExit(15000)) 'closing the window ends the app'
+Assert ($first.ExitCode -eq 0) 'the app ends without errors'
 Assert (-not (Test-Path "$database-wal")) 'the database was closed cleanly'
+
+$data = Split-Path $database
+# A new start would share the old browser, and its options.
+Assert (Wait-Until 30 { -not (Get-Browsers) }) 'the browser ends too'
+# CI runs as administrator, and there WebView2 only takes options from this place.
+$options = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+$null = New-Item $options -Force
+$null = New-ItemProperty $options -Name 'vibeharness.exe' -Value '--remote-debugging-port=0'
+$third = Start-Process $app -PassThru
+node "$PSScriptRoot\inspect-app.mjs" $data
+Assert ($LASTEXITCODE -eq 0) 'each window does only what it can'
+$protected = [Window]::FindWindow([NullString]::Value, 'vibeHarness: ventana protegida')
+Assert ($protected -ne [IntPtr]::Zero) 'the protected window has its fixed title'
+$owner = [Window]::GetWindow($protected, 4)
+Assert ($owner -eq [Window]::FindWindow([NullString]::Value, 'vibeHarness')) 'the main window owns the protected one'
+$null = [Window]::PostMessage($protected, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+Assert (Wait-Until 15 { -not (Get-ChildItem "$data\protected" -ErrorAction Ignore) }) 'the protected profile is deleted'
+Assert (-not $third.HasExited) 'closing the protected window keeps the app open'
+
+node "$PSScriptRoot\inspect-app.mjs" $data
+Assert ($LASTEXITCODE -eq 0) 'the protected window opens again'
+$null = [Window]::PostMessage($owner, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+Assert ($third.WaitForExit(15000)) 'closing the main window also closes the protected one and ends the app'
+$fourth = Start-Process $app -PassThru
+Assert (Wait-Until 15 { -not (Get-ChildItem "$data\protected" -ErrorAction Ignore) }) 'the next start deletes the old profile'
+Assert (Wait-Until 15 { $fourth.Refresh(); $fourth.MainWindowTitle -eq 'vibeHarness' }) 'the app opens again'
+$null = $fourth.CloseMainWindow()
+Assert ($fourth.WaitForExit(15000)) 'the app ends'
+Remove-ItemProperty $options -Name 'vibeharness.exe'
 
 Start-Process "$env:LOCALAPPDATA\vibeHarness\uninstall.exe" '/S' -Wait
 Assert (Wait-Until 30 { -not (Test-Path $app) }) 'the app is uninstalled'

@@ -11,14 +11,16 @@ fn read(file: &str) -> Value {
 }
 
 #[test]
-fn security_settings_are_the_reviewed_ones() {
+fn the_policy_is_the_reviewed_one() {
     let config = read("tauri.conf.json");
     let csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
                img-src 'self' data:; connect-src ipc: http://ipc.localhost; \
-               object-src 'none'; frame-src 'none'; base-uri 'none'";
+               object-src 'none'; frame-src 'none'; base-uri 'none'; worker-src 'none'; \
+               form-action 'none'; frame-ancestors 'none'; \
+               require-trusted-types-for 'script'; trusted-types angular";
     assert_eq!(
         config["app"]["security"],
-        json!({ "capabilities": ["main"], "freezePrototype": true, "csp": csp })
+        json!({ "capabilities": ["main", "protected"], "freezePrototype": true, "csp": csp })
     );
     assert_eq!(config["app"].get("withGlobalTauri"), None);
     for window in config["app"]["windows"].as_array().unwrap() {
@@ -30,19 +32,27 @@ fn security_settings_are_the_reviewed_ones() {
 }
 
 #[test]
-fn main_window_can_only_read_the_status() {
+fn each_window_has_exactly_its_commands() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
-    let files: Vec<_> = fs::read_dir(folder)
+    let mut files: Vec<_> = fs::read_dir(folder)
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
-    assert_eq!(files, ["main.json"]);
+    files.sort();
+    assert_eq!(files, ["main.json", "protected.json"]);
 
-    let main = read("capabilities/main.json");
-    assert_eq!(main["windows"], json!(["main"]));
-    assert_eq!(main["permissions"], json!(["allow-app-status"]));
-    for wider in ["remote", "webviews", "local"] {
-        assert_eq!(main.get(wider), None, "{wider}");
+    let windows = [
+        ("main", json!(["allow-app-status", "allow-protected-open"])),
+        ("protected", json!([])),
+    ];
+    for (window, permissions) in windows {
+        let capability = read(&format!("capabilities/{window}.json"));
+        assert_eq!(capability["identifier"], window);
+        assert_eq!(capability["windows"], json!([window]));
+        assert_eq!(capability["permissions"], permissions);
+        for wider in ["remote", "webviews", "local"] {
+            assert_eq!(capability.get(wider), None, "{window}: {wider}");
+        }
     }
 }
 

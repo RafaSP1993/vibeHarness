@@ -71,8 +71,9 @@ impl Store {
     /// It waits for every running `write` and `read`, so drop those you no longer poll.
     pub async fn close(&self) {
         self.readers.stop();
-        self.writer.stop();
         self.readers.ended().await;
+        // The last one, because a read-only connection cannot empty the write-ahead log.
+        self.writer.stop();
         self.writer.ended().await;
     }
 }

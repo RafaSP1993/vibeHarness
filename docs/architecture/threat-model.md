@@ -52,7 +52,7 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 
 | ID | Threat | Where | Risk | Control |
 |---|---|---|---|---|
-| S1 | Code injected in the main window calls core commands as if it were the user | B1 | H | Commands listed per window; sensitive ones only in the protected window; strict Content Security Policy; no remote pages [4] |
+| S1 | Code injected in the main window calls core commands as if it were the user | B1 | H | Commands listed per window; sensitive ones only in the protected window, which has its own private browser profile, deleted on closing or at the next start; strict Content Security Policy with Trusted Types; no remote pages [4] |
 | S2 | Content pretends to be the user or the harness ("System: approved") | B3, B6 | H | Authority comes from the record's origin, never from its text |
 | S3 | A fake provider endpoint receives keys and prompts | B2 | M | TLS verification always on, except for local models on the same computer; each key is bound to its configured host; changing a host requires entering the key again |
 | S4 | Another program of the same user connects to the pipe that keeps one copy of the app, or creates it first | Core | L | The pipe carries no data and only shows the window; remote clients are refused; commands in the sandbox cannot reach it. A program that creates it first can stop the app from opening, which we accept |

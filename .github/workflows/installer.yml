@@ -5,10 +5,11 @@ on:
   pull_request:
     paths:
       - .github/workflows/installer.yml
-      - app/src/lib.rs
-      - app/src/single_instance.rs
-      - app/tauri.conf.json
+      - Cargo.lock
+      - app/**
+      - scripts/inspect-app.mjs
       - scripts/test-installer.ps1
+      - ui/**
 
 permissions:
   contents: read
