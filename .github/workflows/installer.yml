@@ -26,7 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         # The demo has a simulated model and its own data, and is never the released version.
-        name: [installer]
+        name: [a, b, c, d]
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -40,7 +40,7 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: ${{ matrix.name }}
+          key: installer
       - run: npm ci
         working-directory: ui
       - run: ../ui/node_modules/.bin/tauri build --ci ${DEMO:+--features demo} -- --locked

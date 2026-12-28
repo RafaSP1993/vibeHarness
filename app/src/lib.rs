@@ -186,8 +186,17 @@ fn stop(error: &dyn Error) -> ! {
 #[cfg(windows)]
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        let say = |step: &'static str, ok: bool| {
+            let minimized = window.is_minimized().unwrap_or(false);
+            log::write(log::Level::Info, step, &[("ok", log::Value::Number(ok.into())), ("minimized", log::Value::Number(minimized.into()))]);
+        };
+        say("before", true);
+        say("show", window.show().is_ok());
+        say("unminimize", window.unminimize().is_ok());
+        say("set_focus", window.set_focus().is_ok());
+        for _ in 0..4 {
+            std::thread::sleep(Duration::from_millis(150));
+            say("later", true);
+        }
     }
 }

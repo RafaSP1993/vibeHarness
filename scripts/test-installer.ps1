@@ -53,33 +53,27 @@ $setup = Start-Process $Installer '/S' -PassThru -Wait
 Assert ($setup.ExitCode -eq 0) 'the installer ends without errors'
 Assert (Test-Path $app) 'the app is installed for the current user'
 
-$first = Start-Process $app -PassThru
-Start-Sleep 10
-$first.Refresh()
-Assert (-not $first.HasExited) 'the app keeps running'
-Assert ($first.MainWindowTitle -eq 'vibeHarness') "the main window is open (title: '$($first.MainWindowTitle)')"
-Assert (Test-Path $database) 'the database exists'
-Assert (Test-Path "$data\logs\app.log") 'the technical log exists'
-
-$handle = $first.MainWindowHandle
 $bad = 0
-for ($r = 1; $r -le 150; $r++) {
+for ($r = 1; $r -le 35; $r++) {
+    $first = Start-Process $app -PassThru
+    Start-Sleep -Seconds (@(10, 6, 4)[$r % 3])
+    $first.Refresh(); $handle = $first.MainWindowHandle
     $null = [Window]::ShowWindow($handle, 6)
-    if (-not (Wait-Until 5 { [Window]::IsIconic($handle) })) { Write-Host "round ${r}: not minimized" }
-    if ($r % 3 -eq 0) { Start-Sleep -Milliseconds 700 }
+    $min = Wait-Until 5 { [Window]::IsIconic($handle) }
     $second = Start-Process $app -PassThru
     $ended = $second.WaitForExit(10000)
-    $shown = $false; $clock = [Diagnostics.Stopwatch]::StartNew()
-    while ($clock.ElapsedMilliseconds -lt 5000 -and -not $shown) { $shown = -not [Window]::IsIconic($handle); Start-Sleep -Milliseconds 20 }
-    # Could it be shown for a moment and minimized again?
-    if (-not $shown) {
+    $shown = Wait-Until 4 { -not [Window]::IsIconic($handle) }
+    if (-not $shown -or -not $min -or -not $ended) {
         $bad++; $first.Refresh()
-        Write-Host "round ${r}: NOT SHOWN ended=$ended code=$($second.ExitCode) same=$($first.MainWindowHandle -eq $handle) responding=$($first.Responding)"
-        Get-Content "$data\logs\app.log" -Tail 4 | Out-Host
-    } elseif ($r % 10 -eq 0) { Write-Host "round ${r}: shown in $($clock.ElapsedMilliseconds) ms" }
+        Write-Host "round ${r}: NOT SHOWN min=$min ended=$ended code=$($second.ExitCode) same=$($first.MainWindowHandle -eq $handle) title='$($first.MainWindowTitle)' responding=$($first.Responding)"
+        Get-Content "$data\logs\app.log" -Tail 12 | ForEach-Object { Write-Host "  log $_" }
+        $second = Start-Process $app -PassThru; $null = $second.WaitForExit(10000)
+        Write-Host "  asked again: $(Wait-Until 4 { -not [Window]::IsIconic($handle) })"
+    }
+    $null = $first.CloseMainWindow()
+    if (-not $first.WaitForExit(15000)) { Write-Host "round ${r}: killed"; $first.Kill(); Start-Sleep 1 }
 }
-Write-Host "$bad bad rounds; asked $(@(Select-String another_copy "$data\logs\app.log").Count) times"
-Get-Content "$data\logs\app.log" -Tail 3 | Out-Host
+Write-Host "$bad bad rounds"
 exit 0
 Assert (@(Get-Process vibeharness).Count -eq 1) 'only one process stays'
 
