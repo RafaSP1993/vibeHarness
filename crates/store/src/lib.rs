@@ -13,6 +13,7 @@ mod open;
 mod projects;
 mod queue;
 mod readers;
+mod search;
 mod snapshot;
 mod waiting;
 mod writer;
@@ -34,6 +35,7 @@ pub use deletion::Retention;
 pub use error::StoreError;
 pub use projects::{Instructions, Project, ProjectError};
 use queue::Queue;
+pub use search::{Found, Piece};
 pub use snapshot::{check_copy, needs_migration, snapshot_of};
 pub use waiting::{Ended, Hurried, Waiting};
 

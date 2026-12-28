@@ -403,7 +403,7 @@ impl Store { pub async fn search(&self, project_id: Id, words: &str) -> Result<V
 
 An FTS5 table with the tokenizer `unicode61 remove_diacritics 2` and `secure-delete` on. It holds titles and complete messages, without the reasoning. The words of the user are always quoted, so they are never FTS5 syntax. The last word also matches as a beginning.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 finds_without_accents_or_capitals()             // "cancion" finds "CANCIÓN"
@@ -415,10 +415,10 @@ a_deleted_conversation_is_not_found()           // and its words are not in the 
 indexes_the_conversations_that_already_exist()
 ```
 
-- [ ] **Step 2:** Run them. Expected: they do not compile.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Search in 100,000 messages of invented text. Expected: under 100 ms. Write the number here.
-- [ ] **Step 5:** Commit `feat(store): search in the conversations`.
+- [x] **Step 2:** Run them. Expected: they do not compile.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** Search in 100,000 messages of invented text. Expected: under 100 ms. **Measured:** 7 to 11 ms for normal words and beginnings; 250 ms for a word that is in every message. The database grows from 114 to 215 MB.
+- [x] **Step 5:** Commit `feat(store): search in the conversations`.
 
 ---
 
