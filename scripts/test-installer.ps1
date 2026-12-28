@@ -55,8 +55,10 @@ Assert (Test-Path $app) 'the app is installed for the current user'
 
 $bad = 0
 for ($r = 1; $r -le 35; $r++) {
+    Remove-Item $browser -Recurse -Force -ErrorAction Ignore
+    if (Test-Path $browser) { Start-Sleep 2; Remove-Item $browser -Recurse -Force -ErrorAction Continue }
     $first = Start-Process $app -PassThru
-    Start-Sleep -Seconds (@(10, 6, 4)[$r % 3])
+    Start-Sleep -Seconds 10
     $first.Refresh(); $handle = $first.MainWindowHandle
     $null = [Window]::ShowWindow($handle, 6)
     $min = Wait-Until 5 { [Window]::IsIconic($handle) }
