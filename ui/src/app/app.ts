@@ -1,15 +1,15 @@
 import { Component } from '@angular/core';
+import { ChatComponent } from './chat/chat.component';
 import { ProtectedComponent } from './protected/protected.component';
-import { StatusComponent } from './status/status.component';
 
 @Component({
   selector: 'app-root',
-  imports: [ProtectedComponent, StatusComponent],
+  imports: [ChatComponent, ProtectedComponent],
   template: `
     @if (section) {
       <app-protected [section]="section" />
     } @else {
-      <app-status />
+      <app-chat />
     }
   `,
 })

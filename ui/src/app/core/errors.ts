@@ -17,6 +17,12 @@ const EXPLANATIONS: Partial<Record<string, string>> = {
   key_store_unavailable:
     'Windows no deja usar su almacén de claves. Cierra la app, vuelve a abrirla e inténtalo otra vez.',
   validation_failed: 'Hay un dato que no es válido. Revísalo y vuelve a intentarlo.',
+  turn_running: 'El modelo todavía está respondiendo. Espera a que termine o detenlo.',
+  turn_not_retryable: 'Esta respuesta ya no se puede pedir otra vez.',
+  message_too_large: 'El mensaje es demasiado largo. Divídelo en varios.',
+  context_too_large: 'La conversación ya no cabe en el modelo. Empieza una nueva.',
+  app_closing: 'La app se está cerrando. El mensaje no se ha enviado.',
+  not_found: 'Lo que buscas ya no existe.',
   approval_expired: 'La petición ha caducado. No se ha permitido nada.',
   approval_not_found: 'La petición ya no existe. No se ha permitido nada.',
   approval_not_pending: 'La petición ya estaba decidida. No ha cambiado nada.',
