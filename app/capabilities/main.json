@@ -2,5 +2,20 @@
   "identifier": "main",
   "description": "What the main window can do",
   "windows": ["main"],
-  "permissions": ["allow-app-status", "allow-protected-open", "allow-link-open"]
+  "permissions": [
+    "allow-app-status",
+    "allow-protected-open",
+    "allow-link-open",
+    "allow-models-list",
+    "allow-instances-list",
+    "allow-instances-create",
+    "allow-messages-list",
+    "allow-messages-send",
+    "allow-turns-stop",
+    "allow-turns-retry",
+    "allow-spending-today",
+    "allow-updates-open",
+    "allow-updates-watch",
+    "allow-updates-read"
+  ]
 }

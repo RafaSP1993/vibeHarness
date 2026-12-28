@@ -25,5 +25,6 @@ url = "2"
 uuid = "1"
 domain = { path = "crates/domain" }
 providers = { path = "crates/providers" }
+engine = { path = "crates/engine" }
 security = { path = "crates/security" }
 store = { path = "crates/store" }

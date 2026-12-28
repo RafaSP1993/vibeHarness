@@ -179,6 +179,17 @@ mod tests {
         ("app_status", MAIN),
         ("protected_open", MAIN),
         ("link_open", MAIN),
+        ("models_list", MAIN),
+        ("instances_list", MAIN),
+        ("instances_create", MAIN),
+        ("messages_list", MAIN),
+        ("messages_send", MAIN),
+        ("turns_stop", MAIN),
+        ("turns_retry", MAIN),
+        ("spending_today", MAIN),
+        ("updates_open", MAIN),
+        ("updates_watch", MAIN),
+        ("updates_read", MAIN),
         ("approvals_list", PROTECTED),
         ("approvals_decide", PROTECTED),
         ("provider_keys_list", PROTECTED),
@@ -188,6 +199,7 @@ mod tests {
         ("domains_save", PROTECTED),
         ("budgets_get", PROTECTED),
         ("budgets_save", PROTECTED),
+        ("privacy_panel_open", PROTECTED),
     ];
 
     #[test]

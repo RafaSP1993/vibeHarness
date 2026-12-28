@@ -47,7 +47,18 @@ fn each_window_has_exactly_its_commands() {
             json!([
                 "allow-app-status",
                 "allow-protected-open",
-                "allow-link-open"
+                "allow-link-open",
+                "allow-models-list",
+                "allow-instances-list",
+                "allow-instances-create",
+                "allow-messages-list",
+                "allow-messages-send",
+                "allow-turns-stop",
+                "allow-turns-retry",
+                "allow-spending-today",
+                "allow-updates-open",
+                "allow-updates-watch",
+                "allow-updates-read"
             ]),
         ),
         (
@@ -61,7 +72,8 @@ fn each_window_has_exactly_its_commands() {
                 "allow-domains-list",
                 "allow-domains-save",
                 "allow-budgets-get",
-                "allow-budgets-save"
+                "allow-budgets-save",
+                "allow-privacy-panel-open"
             ]),
         ),
     ];

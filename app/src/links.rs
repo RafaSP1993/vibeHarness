@@ -9,6 +9,8 @@ use tauri::{Runtime, State, Url, WebviewWindow};
 use crate::status::AppError;
 
 const MAX_LENGTH: usize = 2048;
+/// Where Mistral's users choose if their requests can be used for training.
+const PRIVACY_PANEL: &str = "https://admin.mistral.ai/";
 /// After a "no", the time without questions, so that a page cannot fill the screen with them.
 const PAUSE: Duration = Duration::from_secs(3);
 /// A "yes" that comes sooner is a click meant for something else.
@@ -58,7 +60,24 @@ pub(crate) async fn link_open<R: Runtime>(
     asking: State<'_, Asking>,
     url: String,
 ) -> Result<(), AppError> {
-    let url = check(&url).ok_or_else(|| AppError::refused("validation_failed", &"url"))?;
+    ask_and_open(window, &asking, &url).await
+}
+
+/// For the protected window, which cannot open any other address.
+#[tauri::command]
+pub(crate) async fn privacy_panel_open<R: Runtime>(
+    window: WebviewWindow<R>,
+    asking: State<'_, Asking>,
+) -> Result<(), AppError> {
+    ask_and_open(window, &asking, PRIVACY_PANEL).await
+}
+
+async fn ask_and_open<R: Runtime>(
+    window: WebviewWindow<R>,
+    asking: &Asking,
+    url: &str,
+) -> Result<(), AppError> {
+    let url = check(url).ok_or_else(|| AppError::invalid("url"))?;
     let turn = asking
         .start(Instant::now())
         .ok_or_else(|| AppError::refused("link_busy", &"there was another question"))?;
@@ -149,7 +168,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{app, call};
-    use crate::windows::MAIN;
+    use crate::windows::{MAIN, PROTECTED, Section, open_protected};
 
     #[test]
     fn only_web_addresses_can_be_opened() {
@@ -195,6 +214,17 @@ mod tests {
         assert_eq!(open("https://example.com"), "link_busy");
         drop(turn);
         assert_eq!(open("https://example.com"), "link_not_opened");
+    }
+
+    #[test]
+    fn the_privacy_panel_can_be_opened() {
+        assert_eq!(check(PRIVACY_PANEL).unwrap().as_str(), PRIVACY_PANEL);
+        let (app, _dir) = app();
+        open_protected(app.handle(), Section::Keys).unwrap();
+        let window = app.get_webview_window(PROTECTED).unwrap();
+        // Without a browser here, after the question.
+        let error = call(&window, "privacy_panel_open", json!({})).unwrap_err();
+        assert_eq!(error["code"], "link_not_opened");
     }
 
     #[test]

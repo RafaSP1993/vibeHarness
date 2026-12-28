@@ -1,5 +1,6 @@
 //! The desktop app: windows, commands and their permissions.
 
+mod chat;
 #[cfg(test)]
 mod commands;
 #[cfg(any(feature = "demo", test))]
@@ -17,16 +18,17 @@ mod windows;
 
 use std::error::Error;
 use std::path::Path;
-#[cfg(windows)]
 use std::sync::Arc;
 use std::time::Duration;
 
+use providers::Provider;
 use tauri::async_runtime::block_on;
 use tauri::{App, AppHandle, Builder, Context, Manager, RunEvent, Runtime};
 
 #[cfg(windows)]
 use tokio::sync::Notify;
 
+use chat::Chat;
 use links::Asking;
 use protected::Keys;
 use status::Database;
@@ -70,15 +72,8 @@ pub fn run() {
         if let RunEvent::Exit = event {
             closing.notify_one();
         }
-        if let RunEvent::Exit = event
-            && let Some(database) = app.try_state::<Database>()
-        {
-            let closed =
-                block_on(async { tokio::time::timeout(CLOSE_LIMIT, database.close()).await });
-            match closed {
-                Ok(()) => log::write(log::Level::Info, "app_ended", &[]),
-                Err(_) => log::write(log::Level::Error, "database_close_too_slow", &[]),
-            }
+        if let RunEvent::Exit = event {
+            block_on(close(app));
         }
     });
 }
@@ -93,6 +88,17 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         status::app_status,
         windows::protected_open,
         links::link_open,
+        chat::models_list,
+        chat::instances_list,
+        chat::instances_create,
+        chat::messages_list,
+        chat::messages_send,
+        chat::turns_stop,
+        chat::turns_retry,
+        chat::spending_today,
+        chat::updates_open,
+        chat::updates_watch,
+        chat::updates_read,
         protected::approvals_list,
         protected::approvals_decide,
         protected::provider_keys_list,
@@ -102,6 +108,7 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         protected::domains_save,
         protected::budgets_get,
         protected::budgets_save,
+        links::privacy_panel_open,
     ])
 }
 
@@ -122,11 +129,41 @@ fn set_up(app: &App) -> tauri::Result<()> {
 
 /// Opens the data in `folder` and then the main window.
 fn prepare<R: Runtime>(app: &AppHandle<R>, folder: &Path) -> tauri::Result<()> {
-    app.manage(block_on(Database::open(&folder.join("vibeharness.db"))));
-    app.manage(Keys::new());
+    let database = block_on(Database::open(&folder.join("vibeharness.db")));
+    let keys = Keys::new();
+    let provider = provider(&keys)?;
+    app.manage(block_on(Chat::open(&database, provider)));
+    app.manage(database);
+    app.manage(keys);
     app.manage(Asking::default());
     app.manage(Profiles::new(folder.join("protected")));
     windows::open_main(app)
+}
+
+/// The demo and the tests have a model without network or cost.
+#[cfg(any(feature = "demo", test))]
+fn provider(_keys: &Keys) -> tauri::Result<Arc<dyn Provider>> {
+    Ok(Arc::new(engine::simulated::Simulated::default()))
+}
+
+#[cfg(not(any(feature = "demo", test)))]
+fn provider(keys: &Keys) -> tauri::Result<Arc<dyn Provider>> {
+    let limits = security::NetworkLimits::default();
+    let exit = security::Exit::new(keys.store(), limits).map_err(std::io::Error::other)?;
+    Ok(Arc::new(providers::mistral::Mistral::new(Arc::new(exit))))
+}
+
+/// Saves what is pending, and closes the database at the end.
+async fn close<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(chat) = app.try_state::<Chat>() {
+        chat.close().await;
+    }
+    if let Some(database) = app.try_state::<Database>() {
+        match tokio::time::timeout(CLOSE_LIMIT, database.close()).await {
+            Ok(()) => log::write(log::Level::Info, "app_ended", &[]),
+            Err(_) => log::write(log::Level::Error, "database_close_too_slow", &[]),
+        }
+    }
 }
 
 /// Ends the app when it cannot open its window.
