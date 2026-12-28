@@ -154,9 +154,15 @@ function pause(ms) {
 async function attack(page, other) {
   await page.evaluate(`window.pause = ${pause}`);
   const attacks = [];
+  const notes = [];
   for (const [name, expression] of Object.entries(inside)) {
-    const result = page.evaluate(`Promise.race([${expression}, pause(5000)])`);
-    attacks.push([name, result.then((value) => value === true).catch(refused)]);
+    const start = Date.now();
+    const result = page.evaluate(`Promise.race([${expression}, pause(20000)])`);
+    // Why it did not work, to tell a protection from a slow page.
+    const note = (text) => notes.push(`${name}: ${text} after ${Date.now() - start} ms`);
+    const read = (value) => value === true || (note(value), false);
+    const fail = (error) => (note(error.message), refused(error));
+    attacks.push([name, result.then(read, fail)]);
   }
   for (const [name, code] of Object.entries(outside)) attacks.push([name, sendOut(page, code)]);
 
@@ -173,7 +179,6 @@ async function attack(page, other) {
   attacks.push(['shared storage', other.evaluate(`localStorage.getItem('attack') !== null`)]);
 
   const results = {};
-  const notes = [];
   for (const [name, result] of attacks) results[name] = await result;
   for (const [name, code] of Object.entries(leaving)) {
     // Why it worked, to tell an attack from a problem of the page.
@@ -210,7 +215,7 @@ async function attackOpenPage() {
     await until('the open page', () => page.evaluate(`document.body?.innerText === 'open'`));
     const other = `window.open('/other') !== null`;
     await page.evaluate(other);
-    return (await attack(page, await connect(folder, '/other'))).results;
+    return await attack(page, await connect(folder, '/other'));
   } finally {
     child.kill();
     server.closeAllConnections();
@@ -244,7 +249,8 @@ async function attackApp() {
   return { ...commands, ...results };
 }
 
-const [app, open] = await Promise.all([attackApp(), attackOpenPage()]);
+const [app, { results: open, notes }] = await Promise.all([attackApp(), attackOpenPage()]);
+for (const note of notes) console.log(`open page: ${note}`);
 let bad = 0;
 for (const [name, works] of Object.entries(app)) {
   const proven = name.startsWith('command ') || open[name];
