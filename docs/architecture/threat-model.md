@@ -86,6 +86,7 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 | I5 | Content crosses projects | B5 | M | Every query scoped by project ID; separate search indexes |
 | I6 | Fallback or a model switch sends data to an unwanted provider | B2 | M | Allowed providers per project; fallback stays inside that list |
 | I7 | Hidden context is extracted | B2 | L | Treat all context as readable by the user; keep no secrets in it |
+| I8 | A notification shows private text on a locked screen | – | L | Its text is fixed: it never holds a title, a project or a message |
 
 ### Denial of service
 
@@ -128,7 +129,7 @@ Most projects have knowledge or memory, so in practice most external actions wil
 | OWASP risk | Covered by |
 |---|---|
 | Prompt Injection | S2, T1, T2, section 6 |
-| Sensitive Information Disclosure | I1–I6 |
+| Sensitive Information Disclosure | I1–I6, I8 |
 | Excessive Agency | T3, E1–E4, section 6 |
 | Supply Chain | T5 |
 | Data and Model Poisoning | T2 for our data; model training is out of scope |

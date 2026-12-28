@@ -29,6 +29,10 @@ ts-rs = { version = "12", features = ["no-serde-warnings"] }
 open = { version = "5.4", features = ["shellexecute-on-windows"] }
 # Shows errors without a window, and asks before opening a link, with buttons of our own.
 rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"] }
+# The icon next to the clock.
+tauri = { version = "2.13", features = ["tray-icon"] }
+# Notifications without a plugin, which would add commands that the pages could call.
+tauri-winrt-notification = "0.8.1"
 tokio = { workspace = true, features = ["macros", "net", "sync"] }
 
 [build-dependencies]

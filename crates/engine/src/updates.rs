@@ -153,7 +153,7 @@ impl Updates {
     }
 
     /// For all the windows.
-    pub(crate) fn publish(&self, update: Update) {
+    pub fn publish(&self, update: Update) {
         self.lock().publish(&update, |_| true);
     }
 

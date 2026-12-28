@@ -1,5 +1,7 @@
 //! The desktop app: windows, commands and their permissions.
 
+#[cfg(any(windows, test))]
+mod background;
 mod backups;
 mod chat;
 #[cfg(test)]
@@ -9,6 +11,8 @@ mod demo;
 mod links;
 mod log;
 mod navigation;
+#[cfg(any(windows, test))]
+mod notices;
 mod projects;
 mod protected;
 mod question;
@@ -34,6 +38,8 @@ use tauri::{App, AppHandle, Builder, Context, Manager, RunEvent, Runtime};
 #[cfg(windows)]
 use tokio::sync::Notify;
 
+#[cfg(any(windows, test))]
+use background::Background;
 use backups::Backups;
 use chat::Chat;
 use protected::Keys;
@@ -63,7 +69,10 @@ pub fn run() {
     let closing = Arc::new(Notify::new());
     #[cfg(windows)]
     let listener_closing = closing.clone();
-    let app = commands_of(Builder::default())
+    let builder = commands_of(Builder::default());
+    #[cfg(windows)]
+    let builder = builder.on_window_event(background::on_window_event);
+    let app = builder
         .setup(move |app| {
             set_up(app).unwrap_or_else(|error| stop(&error));
             // The first window can take many seconds on a busy computer.
@@ -72,7 +81,7 @@ pub fn run() {
             {
                 let app = app.handle().clone();
                 tauri::async_runtime::spawn(
-                    first.listen(listener_closing, move || show_main_window(&app)),
+                    first.listen(listener_closing, move || background::open(&app)),
                 );
             }
             Ok(())
@@ -156,6 +165,8 @@ fn set_up(app: &App) -> tauri::Result<()> {
     log::start(&folder.join("logs"));
     log::write(log::Level::Info, "app_started", &[]);
     prepare(app.handle(), &folder)?;
+    #[cfg(windows)]
+    background::start(app);
     if let Ok(store) = app.state::<Database>().store() {
         #[cfg(feature = "demo")]
         let _ = block_on(demo::fill(store));
@@ -197,6 +208,8 @@ fn prepare<R: Runtime>(app: &AppHandle<R>, folder: &Path) -> tauri::Result<()> {
     app.manage(keys);
     app.manage(Arc::new(backups));
     app.manage(Asking::default());
+    #[cfg(any(windows, test))]
+    app.manage(Background::new(folder));
     app.manage(Profiles::new(folder.join("protected")));
     windows::open_main(app)
 }
@@ -269,13 +282,4 @@ fn stop(error: &dyn Error) -> ! {
         .set_description(error.to_string())
         .show();
     std::process::exit(1);
-}
-
-#[cfg(windows)]
-fn show_main_window(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-    }
 }

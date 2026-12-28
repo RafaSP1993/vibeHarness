@@ -173,6 +173,27 @@ describe('ChatComponent', () => {
     expect(page.querySelector('.today')?.textContent).toContain('0,13 $');
   });
 
+  it('opens the conversation of a notification, also of another project', async () => {
+    core.projects.mockResolvedValue([
+      { id: 'home', name: 'Personal', version: 1 },
+      { id: 'work', name: 'Trabajo', version: 1 },
+    ]);
+    await start();
+    const conversation = { ...core.conversation, id: 'far', project_id: 'work', title: 'Lejos' };
+    core.conversations.mockResolvedValue({ items: [conversation], next_cursor: null });
+    core.update({ type: 'open', conversation });
+    await stable();
+    expect(core.messages.mock.lastCall?.[0]).toBe('far');
+    expect(core.conversations.mock.lastCall?.[0]).toBe('work');
+    expect(page.querySelector('h1')?.textContent).toContain('Lejos');
+    expect(page.querySelector('[aria-current]')?.textContent).toContain('Lejos');
+    const read = core.messages.mock.calls.length;
+    // It is already on the screen.
+    core.update({ type: 'open', conversation });
+    await stable();
+    expect(core.messages.mock.calls.length).toBe(read);
+  });
+
   it('brings more conversations and keeps them', async () => {
     core.conversations.mockResolvedValueOnce({ items: [core.conversation], next_cursor: 'c' });
     await start();
