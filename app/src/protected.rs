@@ -1,5 +1,7 @@
 //! Commands of the protected window. They check every argument again.
 
+use std::sync::Arc;
+
 use domain::{Action, Effect, Host, Micros};
 use security::{KeyError, KeyStore, Secret};
 use serde::{Deserialize, Serialize};
@@ -22,7 +24,7 @@ const MAX_HOSTS: usize = 200;
 const MAX_COST: i64 = 10_000_000_000;
 const MAX_CALLS: u32 = 10_000;
 
-pub(crate) struct Keys(Box<dyn KeyStore>);
+pub(crate) struct Keys(Arc<dyn KeyStore>);
 
 impl Keys {
     /// The demo has its own keys, apart from the real ones.
@@ -33,13 +35,21 @@ impl Keys {
         } else {
             "vibeHarness"
         };
-        Self(Box::new(security::WindowsKeys::new(app)))
+        Self(Arc::new(security::WindowsKeys::new(app)))
     }
 
     /// For tests and development outside Windows: the keys last as long as the app.
     #[cfg(any(not(windows), test))]
     pub(crate) fn new() -> Self {
-        Self(Box::new(security::MemoryKeys::default()))
+        Self(Arc::new(security::MemoryKeys::default()))
+    }
+}
+
+#[cfg(not(any(feature = "demo", test)))]
+impl Keys {
+    /// For the only exit to the network.
+    pub(crate) fn store(&self) -> Arc<dyn KeyStore> {
+        self.0.clone()
     }
 }
 
@@ -160,13 +170,15 @@ pub(crate) async fn approvals_decide(
     action_hash: String,
     choice: String,
 ) -> Result<(), AppError> {
-    let id = id.parse().map_err(|_| invalid("id"))?;
-    let hash = action_hash.parse().map_err(|_| invalid("action_hash"))?;
+    let id = id.parse().map_err(|_| AppError::invalid("id"))?;
+    let hash = action_hash
+        .parse()
+        .map_err(|_| AppError::invalid("action_hash"))?;
     let choice = match choice.as_str() {
         "allow_once" => Choice::AllowOnce,
         "allow_domain" => Choice::AllowDomain,
         "deny" => Choice::Deny,
-        _ => return Err(invalid("choice")),
+        _ => return Err(AppError::invalid("choice")),
     };
     let store = database.store()?;
     let decided = store.decide_approval(id, hash, choice, store::now()).await;
@@ -211,9 +223,9 @@ pub(crate) async fn provider_key_set(
     host: String,
     key: String,
 ) -> Result<(), AppError> {
-    let key = Secret::parse(key).map_err(|_| invalid("key"))?;
+    let key = Secret::parse(key).map_err(|_| AppError::invalid("key"))?;
     let provider = known(&provider)?;
-    let host = Host::parse(&host).map_err(|_| invalid("host"))?;
+    let host = Host::parse(&host).map_err(|_| AppError::invalid("host"))?;
     // Recorded before and after: without a record, the key does not change.
     record(&database, "key_saving", provider).await?;
     keys.0.set(provider, &host, key).map_err(key_error)?;
@@ -255,16 +267,18 @@ pub(crate) async fn domains_save(
     project_id: String,
     hosts: Vec<String>,
 ) -> Result<(), AppError> {
-    let project_id = project_id.parse().map_err(|_| invalid("project_id"))?;
+    let project_id = project_id
+        .parse()
+        .map_err(|_| AppError::invalid("project_id"))?;
     let hosts: Result<Vec<_>, _> = hosts.iter().map(|host| Host::parse(host)).collect();
-    let hosts = hosts.map_err(|_| invalid("hosts"))?;
+    let hosts = hosts.map_err(|_| AppError::invalid("hosts"))?;
     let store = database.store()?;
     if hosts.len() > MAX_HOSTS {
         // Approvals add sites without this limit, and it must be possible to remove them.
         let saved = store.allowed_hosts(project_id).await;
         let saved = saved.map_err(|error| database.failed(&error))?;
         if hosts.len() >= saved.len() {
-            return Err(invalid("hosts"));
+            return Err(AppError::invalid("hosts"));
         }
     }
     let saved = store.save_allowed_hosts(project_id, hosts).await;
@@ -291,12 +305,12 @@ pub(crate) async fn budgets_save(
         let check = |value| {
             let cost = Micros::new(value).ok();
             let cost = cost.filter(|cost| cost.get() <= MAX_COST);
-            cost.ok_or_else(|| invalid(field))
+            cost.ok_or_else(|| AppError::invalid(field))
         };
         value.map(check).transpose()
     };
     if limits.turn_calls > MAX_CALLS {
-        return Err(invalid("turn_calls"));
+        return Err(AppError::invalid("turn_calls"));
     }
     let limits = Limits {
         turn_cost: cost(limits.turn_cost, "turn_cost")?,
@@ -307,16 +321,11 @@ pub(crate) async fn budgets_save(
     saved.map_err(|error| database.failed(&error))
 }
 
-/// Names the wrong field, never its value: it could be a key.
-fn invalid(field: &'static str) -> AppError {
-    AppError::refused("validation_failed", &field)
-}
-
 fn known(provider: &str) -> Result<&'static str, AppError> {
     let mut names = PROVIDERS.iter().map(|(name, _)| *name);
     names
         .find(|name| *name == provider)
-        .ok_or_else(|| invalid("provider"))
+        .ok_or_else(|| AppError::invalid("provider"))
 }
 
 fn key_error(error: KeyError) -> AppError {

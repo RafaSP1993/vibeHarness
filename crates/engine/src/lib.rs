@@ -2,6 +2,7 @@
 //! It does not know Tauri or any provider.
 
 mod history;
+#[cfg(feature = "simulated")]
 pub mod simulated;
 mod turn;
 mod updates;

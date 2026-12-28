@@ -840,6 +840,7 @@ name = "engine"
 version = "0.1.0"
 dependencies = [
  "domain",
+ "engine",
  "providers",
  "store",
  "tempfile",
@@ -4221,7 +4222,9 @@ name = "vibeharness"
 version = "0.1.0"
 dependencies = [
  "domain",
+ "engine",
  "open",
+ "providers",
  "rfd",
  "rusqlite",
  "security",

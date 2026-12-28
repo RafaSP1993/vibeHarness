@@ -11,6 +11,7 @@
     "allow-domains-list",
     "allow-domains-save",
     "allow-budgets-get",
-    "allow-budgets-save"
+    "allow-budgets-save",
+    "allow-privacy-panel-open"
   ]
 }

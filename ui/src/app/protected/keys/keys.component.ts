@@ -44,6 +44,15 @@ export class KeysComponent {
     void this.finish(deleting, `Clave borrada de ${this.name(provider)}.`);
   }
 
+  protected async openPanel(): Promise<void> {
+    this.problem.set(null);
+    try {
+      await this.core.openPrivacyPanel();
+    } catch (error) {
+      this.problem.set(explain(error));
+    }
+  }
+
   private async finish(work: Promise<void>, done: string): Promise<void> {
     this.done.set('');
     this.problem.set(null);

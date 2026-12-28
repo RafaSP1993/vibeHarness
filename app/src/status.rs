@@ -95,6 +95,11 @@ impl AppError {
         }
     }
 
+    /// Names the wrong field, never its value: it could be private.
+    pub(crate) fn invalid(field: &'static str) -> Self {
+        Self::refused("validation_failed", &field)
+    }
+
     pub(crate) fn window(error: &tauri::Error) -> Self {
         log::write(Level::Error, "window_not_opened", &[]);
         Self {

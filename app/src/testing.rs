@@ -1,5 +1,7 @@
 //! The real configuration and commands, without real windows.
 
+use std::path::Path;
+
 use serde_json::Value;
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -10,10 +12,14 @@ use tempfile::{TempDir, tempdir};
 use crate::{commands_of, context, prepare};
 
 pub(crate) fn app() -> (App<MockRuntime>, TempDir) {
-    let app = commands_of(mock_builder()).build(context()).unwrap();
     let dir = tempdir().unwrap();
-    prepare(app.handle(), dir.path()).unwrap();
-    (app, dir)
+    (app_in(dir.path()), dir)
+}
+
+pub(crate) fn app_in(folder: &Path) -> App<MockRuntime> {
+    let app = commands_of(mock_builder()).build(context()).unwrap();
+    prepare(app.handle(), folder).unwrap();
+    app
 }
 
 pub(crate) fn call(

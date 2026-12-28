@@ -27,6 +27,7 @@ describe('CoreService', () => {
     ['domains_save', { projectId: '1', hosts: ['a'] }, (core) => core.saveDomains('1', ['a'])],
     ['budgets_get', {}, (core) => core.budgets()],
     ['budgets_save', { limits }, (core) => core.saveBudgets(limits)],
+    ['privacy_panel_open', {}, (core) => core.openPrivacyPanel()],
   ])('calls %s', async (command, input, call) => {
     const received = vi.fn();
     mockIPC((name, body) => {
