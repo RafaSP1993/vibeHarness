@@ -29,21 +29,6 @@
     <h1 class="h5 mb-0 text-truncate" dir="auto">
       {{ open.id() === null ? 'Nueva conversación' : current()?.title || 'Conversación' }}
     </h1>
-    @if (open.id() === null) {
-      <label class="visually-hidden" for="model">Modelo</label>
-      <select
-        #choice
-        id="model"
-        class="form-select form-select-sm w-auto"
-        (change)="model.set(choice.value)"
-      >
-        @for (one of models(); track one.id) {
-          <option [value]="one.id" [selected]="one.id === model()">{{ one.name }}</option>
-        }
-      </select>
-    } @else {
-      <span class="text-body-secondary text-nowrap">{{ modelName() }}</span>
-    }
   </header>
 
   <!-- With the keyboard, it must be possible to move through a long conversation. -->
@@ -62,6 +47,7 @@
           [waiting]="$last ? waiting() : null"
           (retried)="retry($event)"
           (opened)="openProtected($event)"
+          (sourceAsked)="showSource($event)"
         />
       } @empty {
         <p class="text-body-secondary">
@@ -69,18 +55,57 @@
         </p>
       }
     </div>
+    @if (selection(); as selection) {
+      <!-- With the mouse down, the selection would go away before the click. -->
+      <button
+        type="button"
+        class="cite btn btn-sm btn-primary"
+        [style.top.px]="selection.top"
+        [style.left.px]="selection.left"
+        (mousedown)="$event.preventDefault()"
+        (click)="quote(selection.quoted)"
+      >
+        Citar
+      </button>
+    }
   </div>
 
   <footer class="column">
     @if (open.problem() ?? problem(); as problem) {
       <app-problem [problem]="problem" />
     }
+    <!-- Always there, to give back an edit when its message goes away. -->
+    <app-waiting
+      [messages]="open.waiting()"
+      [models]="models()"
+      [model]="current()?.model_id ?? ''"
+      [last]="open.turns().at(-1)?.status ?? null"
+      [save]="editWaiting"
+      (sentNow)="open.sendNow($event)"
+      (removed)="open.remove($event)"
+      (late)="takeBack($event)"
+    />
     <app-composer
       [conversation]="open.id()"
       [running]="open.running() !== null"
       [send]="send"
       (stopped)="open.stop()"
-    />
+    >
+      <label class="visually-hidden" for="model">Modelo</label>
+      <select
+        #choice
+        id="model"
+        class="form-select form-select-sm w-auto"
+        (change)="chooseModel(choice.value)"
+      >
+        @if (model() === '') {
+          <option value="" selected>El de antes, que ya no está</option>
+        }
+        @for (one of models(); track one.id) {
+          <option [value]="one.id" [selected]="one.id === model()">{{ one.name }}</option>
+        }
+      </select>
+    </app-composer>
   </footer>
   <p class="visually-hidden" role="status">{{ announced() }}</p>
 </main>

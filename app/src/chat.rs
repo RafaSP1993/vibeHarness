@@ -199,7 +199,7 @@ pub(crate) struct QuoteSource {
 #[ts(export)]
 pub(crate) struct QuotePlace {
     message_id: String,
-    /// In characters of the visible text.
+    /// In characters of all the texts of the message, as they are saved.
     start: u32,
     end: u32,
 }

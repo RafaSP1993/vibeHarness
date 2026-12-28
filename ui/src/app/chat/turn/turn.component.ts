@@ -3,13 +3,14 @@ import { Component, computed, input, output } from '@angular/core';
 import type { Section } from '../../generated/Section';
 import { SafeTextComponent } from '../../shared/safe-text/safe-text.component';
 import type { Turn } from '../turns';
+import { QuotedComponent } from '../quote/quoted.component';
 import { UsageComponent } from '../usage/usage.component';
 import { endingOf } from '../words';
 
 /** A question, its reply, and how it ended. */
 @Component({
   selector: 'app-turn',
-  imports: [NgTemplateOutlet, SafeTextComponent, UsageComponent],
+  imports: [NgTemplateOutlet, QuotedComponent, SafeTextComponent, UsageComponent],
   templateUrl: './turn.component.html',
   styleUrl: './turn.component.scss',
 })
@@ -23,6 +24,8 @@ export class TurnComponent {
   readonly waiting = input<string | null>(null);
   readonly retried = output<string>();
   readonly opened = output<Section>();
+  /** The message that a quote comes from. */
+  readonly sourceAsked = output<string>();
 
   protected readonly ending = computed(() => endingOf(this.turn()));
   protected readonly retryable = computed(

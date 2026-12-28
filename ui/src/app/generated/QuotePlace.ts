@@ -5,6 +5,6 @@
  */
 export type QuotePlace = { message_id: string, 
 /**
- * In characters of the visible text.
+ * In characters of all the texts of the message, as they are saved.
  */
 start: number, end: number, };

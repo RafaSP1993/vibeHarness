@@ -104,6 +104,7 @@ messages_send {
 → "0198..." (the turn), or null if it waits
 ```
 
+- `start` and `end` count characters of all the texts of the stored message. The UI finds them from the shown words; if it cannot, it quotes the whole block.
 - The core copies quoted text from the stored message. The UI sends only the position, so a quote cannot be forged.
 - **Files the model does not accept:** the UI warns when the file is attached. If it is sent anyway, the core answers `model_does_not_accept_file` before calling the model, so no tokens are spent. When the user changes model and older files are affected, the response carries a warning.
 

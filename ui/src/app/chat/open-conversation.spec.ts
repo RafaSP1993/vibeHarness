@@ -4,7 +4,7 @@ import type { Conversation } from '../generated/Conversation';
 import type { MessagePage } from '../generated/MessagePage';
 import { refusal } from '../testing';
 import { OpenConversation } from './open-conversation';
-import { FakeCore, page, question, reply, settle } from './testing';
+import { FakeCore, page, question, reply, settle, waiting } from './testing';
 
 describe('OpenConversation', () => {
   let core: FakeCore;
@@ -162,7 +162,7 @@ describe('OpenConversation', () => {
     // The same identifiers, so that nothing is created twice.
     expect(core.createConversation.mock.calls[0]).toEqual(core.createConversation.mock.calls[1]);
     expect(core.sendMessage.mock.calls[0]).toEqual(core.sendMessage.mock.calls[1]);
-    expect(core.sendMessage.mock.calls[0].slice(1)).toEqual(['chat', 'Hola']);
+    expect(core.sendMessage.mock.calls[0].slice(1)).toEqual(['chat', 'Hola', [], 'large']);
     expect(open.id()).toBe('chat');
     expect(await open.send('Hola', 'home', 'large')).toBe('chat');
     expect(core.sendMessage.mock.calls[2][0]).not.toBe(core.sendMessage.mock.calls[1][0]);
@@ -226,5 +226,54 @@ describe('OpenConversation', () => {
     core.watch.mockRejectedValueOnce(refusal('something'));
     await open.open('chat');
     expect(open.problem()?.explanation).toContain('inesperado');
+  });
+
+  it('reads the messages that wait with the others', async () => {
+    core.queue = [waiting('w')];
+    await open.open('chat');
+    expect(open.waiting().map((one) => one.id)).toEqual(['w']);
+    core.queue = [waiting('w'), waiting('x', { held: true })];
+    core.update({ type: 'queue_changed', instance_id: 'other' });
+    core.update({ type: 'queue_changed', instance_id: 'chat' });
+    await settle();
+    expect(core.waiting).toHaveBeenCalledTimes(2);
+    expect(open.waiting().length).toBe(2);
+    await open.open('other');
+    core.queue = [];
+    await open.open(null);
+    expect(open.waiting()).toEqual([]);
+  });
+
+  it('sends the quotes and the model, and the same message again with the same identifier', async () => {
+    await open.open('chat');
+    const quote = { message_id: 'm', start: 0, end: 2 };
+    core.sendMessage.mockRejectedValueOnce(refusal('queue_full'));
+    expect(await open.send('Hola', 'home', 'small', [quote])).toBeNull();
+    expect(open.problem()?.explanation).toContain('10 mensajes');
+    await open.send('Hola', 'home', 'small', [quote]);
+    const [first, second] = core.sendMessage.mock.calls;
+    expect(first).toEqual(second);
+    expect(first.slice(1)).toEqual(['chat', 'Hola', [quote], 'small']);
+    core.sendMessage.mockRejectedValueOnce(refusal('database_unavailable'));
+    await open.send('Hola', 'home', 'small');
+    await open.send('Hola', 'home', 'large');
+    // Another message with the same text.
+    expect(core.sendMessage.mock.calls[3][0]).not.toBe(core.sendMessage.mock.calls[2][0]);
+  });
+
+  it('changes what waits and reads it again', async () => {
+    core.queue = [waiting('w')];
+    await open.open('chat');
+    expect(await open.edit('w', 1, 'New')).toBe(true);
+    await open.remove('w');
+    await open.sendNow('w');
+    expect(core.editWaiting.mock.calls).toEqual([['w', 1, 'New']]);
+    expect(core.removeWaiting.mock.calls).toEqual([['w']]);
+    expect(core.sendNow.mock.calls).toEqual([['w']]);
+    core.editWaiting.mockRejectedValueOnce(refusal('already_sent'));
+    core.queue = [];
+    expect(await open.edit('w', 1, 'New')).toBe(false);
+    expect(open.waiting()).toEqual([]);
+    expect(open.problem()?.explanation).toContain('ya se ha enviado');
   });
 });

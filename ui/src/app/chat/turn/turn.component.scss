@@ -57,3 +57,22 @@ summary {
   font-size: 0.8125rem;
   text-align: center;
 }
+
+.quoted {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+article:focus {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 0.25rem;
+}
