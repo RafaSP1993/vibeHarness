@@ -11,12 +11,12 @@ export type Piece =
   | { kind: 'list'; start: number | null; items: Piece[][] }
   | { kind: 'table'; header: Piece[][]; rows: Piece[][][] };
 
-const MAX_LENGTH = 1_000_000;
+export const MAX_LENGTH = 1_000_000;
 const MAX_DEPTH = 20;
-const MAX_PIECES = 20_000;
+export const MAX_PIECES = 20_000;
 /** Some texts take `marked` a time that grows with the square of their length. */
 const MAX_TIME = 1000;
-const MAX_LIST_COST = 200_000_000;
+export const MAX_LIST_COST = 200_000_000;
 /** Characters that change the order of what follows them. */
 const ORDER = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 
@@ -31,22 +31,39 @@ const onTime = (): false => {
 // It tries these two before anything else, in each block and each piece of a line.
 const markdown = new Marked({ gfm: true, tokenizer: { space: onTime, escape: onTime } });
 
-/** Reads Markdown. Text beyond the limits stays as it was written. */
-export function toPieces(text: string): Piece[] {
-  const plain: Piece[] = [{ kind: 'text', text }];
-  if (text.length > MAX_LENGTH || listCost(text) > MAX_LIST_COST) return plain;
-  try {
-    deadline = performance.now() + MAX_TIME;
-    return new Reader().read(markdown.lexer(text), 1);
-  } catch (error) {
-    // `marked` runs out of stack with enough nesting.
-    if (error instanceof TooComplex || error instanceof RangeError) return plain;
-    throw error;
-  }
+/** A paragraph, a list, or the space between them. */
+export interface Block {
+  type: string;
+  /** What was read, with the line ends as `\n`. */
+  raw: string;
+  /** One, or none for a space. */
+  pieces: Piece[];
+  count: number;
 }
 
+/** Reads Markdown. Text beyond the limits stays as it was written. */
+export function toPieces(text: string): Piece[] {
+  const fits = text.length <= MAX_LENGTH && listCost(text) <= MAX_LIST_COST;
+  const blocks = fits && reader.blocks(text);
+  return blocks ? blocks.flatMap((block) => block.pieces) : [{ kind: 'text', text }];
+}
+
+export const reader = {
+  /** `null` if it is too complex. The length and the cost of its lists must be checked before. */
+  blocks(text: string): Block[] | null {
+    try {
+      deadline = performance.now() + MAX_TIME;
+      return new Reader().blocks(markdown.lexer(text));
+    } catch (error) {
+      // `marked` runs out of stack with enough nesting.
+      if (error instanceof TooComplex || error instanceof RangeError) return null;
+      throw error;
+    }
+  },
+};
+
 /** The lines of a list item also take that long, but `marked` does not stop between them. */
-function listCost(text: string): number {
+export function listCost(text: string): number {
   let cost = 0;
   let inItem = false;
   let lines = 0;
@@ -69,10 +86,20 @@ function listCost(text: string): number {
 }
 
 class Reader {
-  private count = 0;
+  private count = 1;
   private inLink = false;
 
-  read(tokens: Token[] | undefined, depth: number): Piece[] {
+  blocks(tokens: Token[]): Block[] {
+    return tokens.map((token) => {
+      const before = this.count;
+      if (++this.count > MAX_PIECES) throw new TooComplex();
+      const piece = this.one(token as Tokens.Generic, 2);
+      const { type, raw } = token;
+      return { type, raw, pieces: piece ? [piece] : [], count: this.count - before };
+    });
+  }
+
+  private read(tokens: Token[] | undefined, depth: number): Piece[] {
     // An empty cell or list item counts too.
     if (depth > MAX_DEPTH || ++this.count > MAX_PIECES) throw new TooComplex();
     const pieces: Piece[] = [];
