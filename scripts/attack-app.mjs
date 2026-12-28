@@ -4,7 +4,9 @@
 // It ends without errors only if every attack fails in the app and works in a page without
 // protections, opened in the other browser. An attack that never works would prove nothing.
 import { spawn } from 'node:child_process';
+import { randomInt } from 'node:crypto';
 import { createSocket } from 'node:dgram';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -114,20 +116,25 @@ async function listen() {
   return { url: `http://127.0.0.1:${port}`, arrived: () => arrived > 0, seen };
 }
 
-/** Opens the same port for TCP and UDP. Windows may refuse one by UDP, and then it tries another. */
+/**
+ * Opens the same port for TCP and UDP. Windows reserves blocks of ports, and the ones that it gives
+ * are in order: many can fall in the same block, so they are chosen at random.
+ */
 async function openBoth(server) {
   for (let left = 20; ; left--) {
-    await new Promise((done) => server.listen(0, '127.0.0.1', done));
-    const { port } = server.address();
+    const port = randomInt(11_000, 49_000);
     const socket = createSocket('udp4');
-    const error = await new Promise((done) => {
-      socket.once('error', done);
-      socket.bind(port, '127.0.0.1', done);
-    });
-    if (!error) return { port, socket };
-    socket.close();
-    await new Promise((done) => server.close(done));
-    if (left === 0) throw error;
+    try {
+      server.listen(port, '127.0.0.1');
+      await once(server, 'listening');
+      socket.bind(port, '127.0.0.1');
+      await once(socket, 'listening');
+      return { port, socket };
+    } catch (error) {
+      socket.close();
+      if (server.listening) await new Promise((done) => server.close(done));
+      if (left === 0) throw error;
+    }
   }
 }
 
