@@ -3,6 +3,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  WritableSignal,
   afterNextRender,
   afterRenderEffect,
   computed,
@@ -53,10 +54,16 @@ export class ChatComponent {
   protected readonly conversations = signal<Conversation[]>([]);
   protected readonly more = signal<string | null>(null);
   protected readonly spending = signal<TodaySpending | null>(null);
-  protected readonly problem = signal<Problem | null>(null);
+  private readonly refused = signal<Problem | null>(null);
+  private readonly unread = signal<Problem | null>(null);
+  protected readonly problem = computed(() => this.refused() ?? this.unread());
   /** Only the end of a reply is read aloud, not each word. */
   protected readonly announced = signal('');
 
+  /** Without the ones whose first message was refused. */
+  protected readonly started = computed(() =>
+    this.conversations().filter((one) => one.title || one.id === this.open.id()),
+  );
   protected readonly current = computed(() =>
     this.conversations().find((one) => one.id === this.open.id()),
   );
@@ -96,18 +103,24 @@ export class ChatComponent {
     let running: string | null = null;
     effect(() => {
       const turn = this.open.turns().at(-1);
-      if (turn && turn.id === running && turn.status !== 'running') {
-        this.announced.set(endingOf(turn)?.text ?? 'La respuesta ha terminado.');
-      } else if (turn?.status === 'running') {
+      const asked = this.open.asked();
+      if (turn?.status === 'running') {
         this.announced.set('');
+      } else if (turn && (turn.id === running || turn.id === asked)) {
+        // It can end before the first reading.
+        this.announced.set(endingOf(turn)?.text ?? 'La respuesta ha terminado.');
+        this.open.asked.set(null);
       }
       running = this.open.running();
     });
     void this.start();
   }
 
-  protected readonly send = async (text: string): Promise<boolean> => {
+  protected readonly send = async (text: string): Promise<string | null> => {
     this.atEnd = true;
+    this.refused.set(null);
+    // If they could not be read at the start.
+    if (!this.models().length) await this.refresh();
     return this.open.send(text, this.model());
   };
 
@@ -116,6 +129,12 @@ export class ChatComponent {
     this.announced.set('');
     this.composer().focus();
     void this.open.open(id);
+  }
+
+  protected retry(turnId: string): void {
+    void this.open.retry(turnId);
+    // The button goes away.
+    this.composer().focus();
   }
 
   protected scrolled(): void {
@@ -129,16 +148,17 @@ export class ChatComponent {
     const below = view.scrollHeight - view.scrollTop;
     this.atEnd = false;
     await this.open.showOlder();
+    view.focus();
     const back = () => (view.scrollTop = view.scrollHeight - below);
     afterNextRender({ write: back }, { injector: this.injector });
   }
 
   protected async openProtected(section: Section): Promise<void> {
-    await this.attempt(() => this.core.openProtected(section));
+    await this.attempt(this.refused, () => this.core.openProtected(section));
   }
 
   protected async showMore(): Promise<void> {
-    await this.attempt(async () => {
+    await this.attempt(this.refused, async () => {
       const page = await this.core.conversations(this.more());
       this.conversations.update((all) => join(all, page.items));
       this.more.set(page.next_cursor);
@@ -151,15 +171,7 @@ export class ChatComponent {
   }
 
   private async start(): Promise<void> {
-    await Promise.all([
-      this.open.open(null),
-      this.refresh(),
-      this.attempt(async () => {
-        const models = await this.core.models();
-        this.models.set(models);
-        this.model.set(models.at(0)?.id ?? '');
-      }),
-    ]);
+    await Promise.all([this.open.open(null), this.refresh()]);
   }
 
   /** The list and the spending of today. Many changes at once need one more reading, not many. */
@@ -169,7 +181,8 @@ export class ChatComponent {
     this.refreshing = true;
     while (this.again) {
       this.again = false;
-      await this.attempt(async () => {
+      await this.attempt(this.unread, async () => {
+        if (!this.models().length) await this.loadModels();
         const [page, spending] = await Promise.all([
           this.core.conversations(),
           this.core.spendingToday(),
@@ -183,12 +196,21 @@ export class ChatComponent {
     this.refreshing = false;
   }
 
-  private async attempt(work: () => Promise<void>): Promise<void> {
+  private async loadModels(): Promise<void> {
+    const models = await this.core.models();
+    this.models.set(models);
+    this.model.set(models.at(0)?.id ?? '');
+  }
+
+  private async attempt(
+    problem: WritableSignal<Problem | null>,
+    work: () => Promise<void>,
+  ): Promise<void> {
     try {
       await work();
-      this.problem.set(null);
+      problem.set(null);
     } catch (error) {
-      this.problem.set(explain(error));
+      problem.set(explain(error));
     }
   }
 }

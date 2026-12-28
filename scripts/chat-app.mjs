@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
-import { connect, openKeys, until } from './webview.mjs';
+import { connect, invoke, openKeys, until } from './webview.mjs';
 
 const [step, browser, data, file] = process.argv.slice(2);
 /** The text of the last second can be lost: 60 ms for each word. */
@@ -65,7 +65,11 @@ async function keepWhatIsShown() {
 /** After the app closed in the middle of a reply. `calls` are those of the only turn. */
 async function compare(lost, calls) {
   await until('the conversation', () =>
-    page.evaluate(`(document.querySelector('.conversation')?.click(), true)`),
+    page.evaluate(`(() => {
+      const found = document.querySelector('.conversation');
+      found?.click();
+      return found !== null;
+    })()`),
   );
   await ending('La app se cerró antes de terminar');
   const before = readFileSync(file, 'utf8');
@@ -78,9 +82,11 @@ async function compare(lost, calls) {
 async function limitOfToday(day_cost) {
   const guarded = await openKeys(page, data);
   const limits = { turn_cost: null, turn_calls: 25, day_cost };
-  await guarded.evaluate(
-    `__TAURI_INTERNALS__.invoke('budgets_save', { limits: ${JSON.stringify(limits)} })`,
+  await until('the protected screen', () =>
+    guarded.evaluate(`document.querySelector('h1') !== null`),
   );
+  const saved = await guarded.evaluate(invoke('budgets_save', { limits }));
+  assert.equal(saved, 'ok');
   guarded.close();
 }
 
@@ -101,7 +107,10 @@ const steps = {
   'after the kill': async () => {
     await compare(LAST_SECOND, 1);
     await click('.ending button', 'Reintentar');
-    await until('the new reply', async () => (await messages(await newest())).items.length === 3);
+    await until('the new reply', () =>
+      page.evaluate(`document.querySelector('.earlier') !== null`),
+    );
+    assert.equal((await messages(await newest())).items.length, 3);
     await keepWhatIsShown();
   },
   'after quitting': () => compare(0, 2),
@@ -125,7 +134,7 @@ const steps = {
   },
   'many at once': async () => {
     const { used } = await call('spending_today');
-    const limit = used + 300_000;
+    const limit = used + 100_000;
     await limitOfToday(limit);
     const [{ id: modelId }] = await call('models_list');
     const ids = Array.from({ length: 30 }, newId);
@@ -137,8 +146,8 @@ const steps = {
     const pages = await Promise.all(ids.map(ended));
     const refused = pages.filter((one) => one.refusal?.reason === 'day_cost').length;
     console.log(`${refused} of 30 refused`);
-    // Each call reserves about 0.1 dollars, so no more than 3 fit.
-    assert.ok(refused >= 27 && refused < 30, `${refused} refused`);
+    // Each call reserves about 0.035 dollars, so no more than 2 fit.
+    assert.ok(refused >= 28 && refused < 30, `${refused} refused`);
     assert.ok(most <= limit && (await call('spending_today')).used <= limit);
     await limitOfToday(null);
   },

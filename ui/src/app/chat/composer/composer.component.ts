@@ -10,8 +10,8 @@ export class ComposerComponent {
   /** Each conversation keeps its own unsent text. */
   readonly conversation = input.required<string | null>();
   readonly running = input(false);
-  /** Says if the core accepted the text. */
-  readonly send = input.required<(text: string) => Promise<boolean>>();
+  /** Says in which conversation the core accepted the text, if it did. */
+  readonly send = input.required<(text: string) => Promise<string | null>>();
   readonly stopped = output();
 
   private readonly box = viewChild.required<ElementRef<HTMLTextAreaElement>>('box');
@@ -22,6 +22,12 @@ export class ComposerComponent {
 
   focus(): void {
     this.box().nativeElement.focus();
+  }
+
+  protected stop(): void {
+    this.stopped.emit();
+    // The button goes away.
+    this.focus();
   }
 
   protected write(text: string): void {
@@ -40,9 +46,13 @@ export class ComposerComponent {
     const text = this.text();
     if (!text.trim() || this.running() || this.sending()) return;
     this.sending.set(true);
-    const accepted = await this.send()(text).catch(() => false);
+    const accepted = await this.send()(text).catch(() => null);
     this.sending.set(false);
-    if (accepted && this.drafts()[key] === text) this.keep(key, '');
+    if (accepted === null) return;
+    const draft = this.drafts()[key] ?? '';
+    this.keep(key, '');
+    // What was written meanwhile goes on in the same conversation, which can be new.
+    if (draft !== text) this.keep(accepted, draft);
   }
 
   private keep(key: string, text: string): void {

@@ -354,12 +354,12 @@ New error codes: `turn_running`, `turn_not_retryable`, `message_too_large`. A li
 
 **Files:** Modify `app/src/demo.rs`, `scripts/{test-installer.ps1,attack-app.mjs}`, `docs/security/coverage.md`, `docs/architecture/{threat-model.md,message-format.md,database-schema.md}`.
 
-- [ ] **Step 1:** The demo version uses the simulated model, slow on purpose. It has its own data and its own mark on screen. The normal version does not contain it, and `the_installer_has_no_test_features` checks it.
-- [ ] **Step 2: Kill test** in the installer job: send a message, kill the app in the middle of the reply, open it again. The text on screen before the kill is there except for the last second, the turn says it was interrupted, and there was one call. Also quit normally, and also set a limit of 0 and see that no call leaves.
-- [ ] **Step 3: New attacks** from the main window: send a message with a false origin or labels; pass the limit with 30 messages at once; make a reply load something from the network.
-- [ ] **Step 4:** Threat model: injected code in the main window could now read the conversations and send messages to Mistral, inside the limits. Write what stops it (nothing remote is loaded, model text is never HTML) and what remains. Complete S2 and T1 in `coverage.md`.
-- [ ] **Step 5:** One fresh review of the whole milestone, with the Review Focus. Fix what is serious.
-- [ ] **Step 6:** Commit `test: attack and kill the app during a reply`.
+- [x] **Step 1:** The demo version uses the simulated model, slow on purpose. It has its own data and its own mark on screen. The normal version does not contain it, and `the_installer_has_no_test_features` checks it.
+- [x] **Step 2: Kill test** in the installer job: send a message, kill the app in the middle of the reply, open it again. The text on screen before the kill is there except for the last second, the turn says it was interrupted, and there was one call. Also quit normally, and also set a limit of 0 and see that no call leaves.
+- [x] **Step 3: New attacks** from the main window: send a message with a false origin or labels; pass the limit with 30 messages at once; make a reply load something from the network.
+- [x] **Step 4:** Threat model: injected code in the main window could now read the conversations and send messages to Mistral, inside the limits. Write what stops it (nothing remote is loaded, model text is never HTML) and what remains. Complete S2 and T1 in `coverage.md`.
+- [x] **Step 5:** One fresh review of the whole milestone, with the Review Focus. Fix what is serious.
+- [x] **Step 6:** Commit `test: attack and kill the app during a reply`.
 
 ---
 
@@ -384,11 +384,11 @@ New error codes: `turn_running`, `turn_not_retryable`, `message_too_large`. A li
 
 ## Done when
 
-- [ ] Killing the app during a reply loses at most the last second and repeats nothing.
-- [ ] A spending limit stops a call before it leaves.
-- [ ] Each reply shows its tokens, cost and time, and unknown values say so.
-- [ ] CI passes with 80% of lines or more, and all the attacks fail.
-- [ ] Demo to the user with their Mistral key: a real conversation, stop, try again, close in the middle and reach a low limit. The user approves before milestone 3.
+- [x] Killing the app during a reply loses at most the last second and repeats nothing.
+- [x] A spending limit stops a call before it leaves.
+- [x] Each reply shows its tokens, cost and time, and unknown values say so.
+- [x] CI passes with 80% of lines or more, and all the attacks fail.
+- [x] Demo to the user with their Mistral key: a real conversation, stop, try again, close in the middle and reach a low limit. The user approves before milestone 3.
 
 **Order:** 1 → 2 on one side and 1 → 3 → 4 on the other. Then 5 → 6 → 7 → 8 → 9 → 10.
 

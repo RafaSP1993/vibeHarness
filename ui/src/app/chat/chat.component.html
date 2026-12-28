@@ -1,7 +1,7 @@
 <aside>
   <app-conversation-list
     class="list"
-    [conversations]="conversations()"
+    [conversations]="started()"
     [selected]="open.id()"
     [more]="more() !== null"
     (chosen)="choose($event)"
@@ -55,7 +55,7 @@
           [turn]="turn"
           [last]="$last"
           [waiting]="$last ? waiting() : null"
-          (retried)="open.retry($event)"
+          (retried)="retry($event)"
           (opened)="openProtected($event)"
         />
       } @empty {
