@@ -783,6 +783,19 @@ mod tests {
         panic!("it does not get to {status}");
     }
 
+    /// Waits until the reply has its first word.
+    fn wait_for_text(window: &WebviewWindow<MockRuntime>, chat: &str) {
+        for _ in 0..1_000 {
+            let page = messages(window, chat);
+            let text = page["live"]["parts"][0]["text"].as_str();
+            if text.is_some_and(|text| text.starts_with("Respuesta")) {
+                return;
+            }
+            sleep(Duration::from_millis(10));
+        }
+        panic!("the reply has no text");
+    }
+
     #[test]
     fn a_conversation_works_from_the_window() {
         let (app, _dir) = app();
@@ -988,7 +1001,7 @@ mod tests {
         let window = main(&app);
         let chat = new_chat(&window);
         send(&window, &chat, &"word ".repeat(500)).unwrap();
-        sleep(Duration::from_millis(300));
+        wait_for_text(&window, &chat);
         block_on(crate::close(app.handle()));
         drop(app);
 
