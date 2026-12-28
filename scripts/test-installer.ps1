@@ -43,6 +43,12 @@ function Wait-Until($seconds, $condition) {
     & $condition
 }
 
+function Close-Protected {
+    $window = [Window]::FindWindow([NullString]::Value, 'vibeHarness: ventana protegida')
+    $null = [Window]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+    Assert (Wait-Until 15 { -not (Get-ChildItem "$data\protected" -ErrorAction Ignore) }) 'the protected profile is deleted'
+}
+
 $setup = Start-Process $Installer '/S' -PassThru -Wait
 Assert ($setup.ExitCode -eq 0) 'the installer ends without errors'
 Assert (Test-Path $app) 'the app is installed for the current user'
@@ -85,9 +91,12 @@ $protected = [Window]::FindWindow([NullString]::Value, 'vibeHarness: ventana pro
 Assert ($protected -ne [IntPtr]::Zero) 'the protected window has its fixed title'
 $owner = [Window]::GetWindow($protected, 4)
 Assert ($owner -eq [Window]::FindWindow([NullString]::Value, 'vibeHarness')) 'the main window owns the protected one'
-$null = [Window]::PostMessage($protected, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
-Assert (Wait-Until 15 { -not (Get-ChildItem "$data\protected" -ErrorAction Ignore) }) 'the protected profile is deleted'
+Close-Protected
 Assert (-not $third.HasExited) 'closing the protected window keeps the app open'
+
+node "$PSScriptRoot\keep-app.mjs" save $browser $data
+Assert ($LASTEXITCODE -eq 0) 'a key is saved'
+Close-Protected
 
 node "$PSScriptRoot\inspect-app.mjs" $browser $data
 Assert ($LASTEXITCODE -eq 0) 'the protected window opens again'
@@ -96,6 +105,9 @@ Assert ($third.WaitForExit(15000)) 'closing the main window also closes the prot
 $fourth = Start-Process $app -PassThru
 Assert (Wait-Until 15 { -not (Get-ChildItem "$data\protected" -ErrorAction Ignore) }) 'the next start deletes the old profile'
 Assert (Wait-Until 15 { $fourth.Refresh(); $fourth.MainWindowTitle -eq 'vibeHarness' }) 'the app opens again'
+node "$PSScriptRoot\keep-app.mjs" check $browser $data
+Assert ($LASTEXITCODE -eq 0) 'the key is still there after closing the app'
+Close-Protected
 $null = $fourth.CloseMainWindow()
 Assert ($fourth.WaitForExit(15000)) 'the app ends'
 Remove-ItemProperty $options -Name 'vibeharness.exe'
