@@ -18,7 +18,14 @@ public static class Window {
 '@
 
 function Assert($condition, $message) {
-    if (-not $condition) { throw "FAILED: $message" }
+    if (-not $condition) {
+        # The log holds no private data. The second list shows what was only late.
+        Get-Content "$(Split-Path $database)\logs\app.log" -Tail 20 -ErrorAction Ignore | Out-Host
+        Get-ChildItem (Split-Path $database) -ErrorAction Ignore | Out-Host
+        Start-Sleep 5
+        Get-ChildItem (Split-Path $database) -ErrorAction Ignore | Out-Host
+        throw "FAILED: $message"
+    }
     Write-Host "ok: $message"
 }
 function Wait-Until($seconds, $condition) {
@@ -48,6 +55,7 @@ Assert (@(Get-Process vibeharness).Count -eq 1) 'only one process stays'
 
 $null = $first.CloseMainWindow()
 Assert ($first.WaitForExit(15000)) 'closing the window ends the app'
+Assert ($first.ExitCode -eq 0) 'the app ends without errors'
 Assert (-not (Test-Path "$database-wal")) 'the database was closed cleanly'
 
 $data = Split-Path $database
