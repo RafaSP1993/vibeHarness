@@ -95,6 +95,25 @@ pub struct Usage {
     pub reasoning: Option<u64>,
 }
 
+/// What goes back to the provider in the next calls.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Replay {
+    pub format: String,
+    pub body: Vec<u8>,
+}
+
+/// Without the body, which holds the text of the reply.
+impl fmt::Debug for Replay {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "Replay({}, {} bytes)",
+            self.format,
+            self.body.len()
+        )
+    }
+}
+
 /// Price of a million tokens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Prices {

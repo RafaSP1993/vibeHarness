@@ -1,0 +1,12 @@
+data: {"id":"d39e0069394444d78c66ab4533e0b247","object":"chat.completion.chunk","created":1798422050,"model":"mistral-small-2603","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}
+
+data: {"id":"d39e0069394444d78c66ab4533e0b247","object":"chat.completion.chunk","created":1798422050,"model":"mistral-small-2603","choices":[{"index":0,"delta":{"content":"El"},"finish_reason":null}],"p":"a"}
+
+data: {"id":"d39e0069394444d78c66ab4533e0b247","object":"chat.completion.chunk","created":1798422050,"model":"mistral-small-2603","choices":[{"index":0,"delta":{"content":" café está listo"},"finish_reason":null}],"p":"abcdefgh"}
+
+data: {"id":"d39e0069394444d78c66ab4533e0b247","object":"chat.completion.chunk","created":1798422050,"model":"mistral-small-2603","choices":[{"index":0,"delta":{"content":" ☕, señora"},"finish_reason":null}],"p":"abcdefghijklmnopqrstuvwxyz01234567"}
+
+data: {"id":"d39e0069394444d78c66ab4533e0b247","object":"chat.completion.chunk","created":1798422050,"model":"mistral-small-2603","choices":[{"index":0,"delta":{"content":" Núñez."},"finish_reason":"stop"}],"usage":{"prompt_tokens":33,"total_tokens":45,"completion_tokens":12,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0},"service_tier":"standard"},"p":"abcdefghijklmnopqrstu"}
+
+data: [DONE]
+
