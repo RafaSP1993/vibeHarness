@@ -60,7 +60,7 @@ fn rejects_newer_schema() {
         error,
         StoreError::SchemaTooNew {
             found: 999,
-            supported: 3
+            supported: 4
         }
     ));
     assert_eq!(fs::read(&path).unwrap(), before);
@@ -232,7 +232,8 @@ fn a_milestone_0_database_is_migrated() {
         "SELECT group_concat(name, ' ' ORDER BY name) FROM sqlite_schema WHERE type = 'table'";
     assert_eq!(
         text(tables),
-        "allowed_domains app_info approvals audit_log budgets projects spending tool_permissions"
+        "allowed_domains app_info approvals audit_log budgets instances messages model_calls \
+         model_prices models parts projects providers replay_records spending tool_permissions turns"
     );
 }
 

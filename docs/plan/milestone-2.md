@@ -161,28 +161,31 @@ impl Prices {
 
 ```rust
 impl Store {
-    pub async fn create_instance(&self, id: Id, project_id: Id, model_id: Id) -> Result<Instance, StoreError>
+    pub async fn create_instance(&self, id: Id, project_id: Id, model_id: Id) -> Result<Instance, ConversationError>
     pub async fn instances(&self, project_id: Id, cursor: Option<Cursor>) -> Result<Page<Instance>, StoreError>  // 50 per page
     pub async fn messages(&self, instance_id: Id, cursor: Option<Cursor>) -> Result<Page<StoredMessage>, StoreError>
-    pub async fn start_turn(&self, message_id: Id, instance_id: Id, text: String) -> Result<Started, TurnError>
-    pub async fn retry_turn(&self, turn_id: Id) -> Result<(), TurnError>
-    pub async fn start_call(&self, turn_id: Id, highest: Micros, now: Millis) -> Result<Call, BudgetError>
+    pub async fn start_turn(&self, message_id: Id, instance_id: Id, text: String) -> Result<Started, ConversationError>
+    pub async fn history(&self, instance_id: Id) -> Result<Vec<PastTurn>, StoreError>          // the last call of each turn
+    pub async fn retry_turn(&self, turn_id: Id) -> Result<Id, ConversationError>               // its conversation
+    pub async fn start_call(&self, turn_id: Id, highest: Micros, prompt_version: u32, now: Millis) -> Result<Call, BudgetError>
     pub async fn save_reply(&self, call: &Call, parts: Vec<Part>) -> Result<(), StoreError>
-    pub async fn finish_call(&self, call: Call, end: CallEnd) -> Result<(), StoreError>
-    pub async fn finish_turn(&self, turn_id: Id, status: TurnStatus) -> Result<(), StoreError>
+    pub async fn finish_call(&self, call: &Call, end: &CallEnd) -> Result<(), StoreError>
+    pub async fn finish_turn(&self, turn_id: Id, status: Status) -> Result<bool, StoreError>   // false if it had ended
     pub async fn recover(&self) -> Result<u32, StoreError>     // running → interrupted, at the start of the app
 }
 pub enum Started { New { turn_id: Id }, Repeated { turn_id: Id } }
-pub enum TurnError { Running, NotFound, NotTheLast, NothingToRetry, Changed, Store(StoreError) }
+pub enum ConversationError { Running, NotFound, NotTheLast, NothingToRetry, Changed, Store(StoreError) }
 ```
 
-- `start_call` reserves the money and writes the call as `running` in one transaction, with an audit entry (`call.start`, the call and the model, no text).
+- `start_call` reserves the money and writes the call as `running` in one transaction, with an audit entry (`call_started`, the call and the model, no text).
 - `finish_call` saves the last text, the usage, the replay record and the real cost in one transaction. Without usage, the reserved amount stays as the cost and `cost_is_maximum` is 1. With `Charged::No`, the cost is 0.
-- `recover` runs before the window opens. It never calls a model.
+- `recover` runs before the window opens. It never calls a model. A turn whose last call had ended keeps that end.
+- `finish_turn` also ends any call that was lost, as interrupted.
+- The project is checked where conversations are listed. The main window can open any project, so it is not a barrier against it; tools of a model get their own check in milestone 7.
 - The same message ID with another text or conversation gives `Changed`.
 
-- [ ] **Step 1: Failing tests:** `sending_twice_makes_one_turn`; `an_id_is_not_reused_for_another_text`; `one_turn_runs_at_a_time`; `a_finished_message_cannot_change`; `labels_and_origin_are_saved_with_each_part` (T1); `a_refused_reservation_leaves_no_call`; `the_real_cost_replaces_the_reserved_one_once`; `without_usage_the_highest_cost_stays`; `a_killed_app_keeps_the_text_and_repeats_nothing` (a child process that is killed after `save_reply`; then `recover`: same text, `interrupted`, one call); `a_message_without_a_call_can_be_retried`; `only_the_last_turn_can_be_retried`; `conversations_of_another_project_are_not_listed`; `the_migration_keeps_older_data` (a database of milestone 1).
-- [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. Commit `feat(store): save conversations and model calls`.
+- [x] **Step 1: Failing tests:** `sending_twice_makes_one_turn`; `an_id_is_not_reused_for_another_text`; `one_turn_runs_at_a_time`; `a_finished_message_cannot_change`; `labels_and_origin_are_saved_with_each_part` (T1); `a_refused_reservation_leaves_no_call`; `the_real_cost_replaces_the_reserved_one_once`; `without_usage_the_highest_cost_stays`; `a_killed_app_keeps_the_text_and_repeats_nothing` (a child process that is killed after `save_reply`; then `recover`: same text, `interrupted`, one call); `a_message_without_a_call_can_be_retried`; `only_the_last_turn_can_be_retried`; `conversations_of_another_project_are_not_listed`; `the_migration_keeps_older_data` (a database of milestone 1).
+- [x] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. Commit `feat(store): save conversations and model calls`.
 
 ### Task 3: Read and write the Mistral format
 
@@ -347,7 +350,7 @@ New error codes: `turn_running`, `turn_not_retryable`, `message_too_large`. `bud
 
 - [ ] **Step 1:** The demo version uses the simulated model, slow on purpose. It has its own data and its own mark on screen. The normal version does not contain it, and `the_installer_has_no_test_features` checks it.
 - [ ] **Step 2: Kill test** in the installer job: send a message, kill the app in the middle of the reply, open it again. The text on screen before the kill is there except for the last second, the turn says it was interrupted, and there was one call. Also quit normally, and also set a limit of 0 and see that no call leaves.
-- [ ] **Step 3: New attacks** from the main window: send a message with a false origin or labels; read a conversation of another project; pass the limit with 30 messages at once; make a reply load something from the network.
+- [ ] **Step 3: New attacks** from the main window: send a message with a false origin or labels; pass the limit with 30 messages at once; make a reply load something from the network.
 - [ ] **Step 4:** Threat model: injected code in the main window could now read the conversations and send messages to Mistral, inside the limits. Write what stops it (nothing remote is loaded, model text is never HTML) and what remains. Complete S2 and T1 in `coverage.md`.
 - [ ] **Step 5:** One fresh review of the whole milestone, with the Review Focus. Fix what is serious.
 - [ ] **Step 6:** Commit `test: attack and kill the app during a reply`.
