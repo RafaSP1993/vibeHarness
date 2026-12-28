@@ -89,13 +89,15 @@ impl Store {
     }
 
     /// Ends what ran when the app ended, as interrupted. Call it at the start, before anything
-    /// runs. It returns the number of turns. The money reserved still counts.
+    /// runs. It returns the number of turns. The money reserved still counts, and the messages that
+    /// waited are held.
     pub async fn recover(&self) -> Result<usize, StoreError> {
         self.write(|connection| {
             connection.execute(
                 "UPDATE model_calls SET status = 'interrupted' WHERE status = 'running'",
                 [],
             )?;
+            connection.execute("UPDATE queued_messages SET status = 'held'", [])?;
             // A reply can have ended just before its turn.
             let turns = "UPDATE turns SET status = ifnull(
                              (SELECT status FROM model_calls AS last WHERE turn_id = turns.id

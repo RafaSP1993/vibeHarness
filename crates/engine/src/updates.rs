@@ -24,6 +24,10 @@ pub enum Update {
         /// Why there was no call.
         refusal: Option<Refusal>,
     },
+    /// Of the messages that wait.
+    QueueChanged {
+        instance_id: Id,
+    },
     CallStarted {
         instance_id: Id,
         turn_id: Id,
@@ -73,6 +77,8 @@ pub enum Refusal {
         used: i64,
     },
     Storage,
+    /// The conversation does not fit in the model.
+    ContextTooLarge,
 }
 
 #[derive(Clone, PartialEq, Eq)]

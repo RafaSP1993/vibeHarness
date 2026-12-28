@@ -40,8 +40,8 @@ export class CoreService {
   messages(instanceId: string, cursor: string | null = null): Promise<MessagePage> {
     return invoke('messages_list', { instanceId, cursor });
   }
-  /** The answer is the turn. The reply comes through the updates. */
-  sendMessage(id: string, instanceId: string, text: string): Promise<string> {
+  /** The answer is the turn, or `null` if it waits. The reply comes through the updates. */
+  sendMessage(id: string, instanceId: string, text: string): Promise<string | null> {
     return invoke('messages_send', { id, instanceId, text });
   }
   stopTurn(turnId: string): Promise<void> {

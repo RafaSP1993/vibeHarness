@@ -6,6 +6,7 @@ mod history;
 pub mod simulated;
 mod turn;
 mod updates;
+mod waiting;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -68,6 +69,7 @@ struct State {
     refusals: HashMap<Id, (Id, Refusal)>,
 }
 
+#[derive(Clone)]
 struct Running {
     turn_id: Id,
     /// How it must end.
@@ -85,7 +87,8 @@ impl Engine {
         }
     }
 
-    /// Saves the message and starts its turn. It returns before the reply.
+    /// Saves the message and starts its turn, or it waits for the reply that is being written. It
+    /// returns before the reply.
     pub async fn send(&self, message: NewMessage) -> Result<Started, SendError> {
         if message.text.trim().is_empty() || message.text.len() > MAX_MESSAGE {
             return Err(SendError::Invalid);
@@ -105,9 +108,11 @@ impl Engine {
                 context.await?.check_size(&turns)?;
             }
             let instance_id = message.instance_id;
-            let started = engine.store.start_turn(message).await?;
-            if let Started::New { turn_id } = started {
-                engine.start(turn_id, instance_id).await;
+            let started = engine.store.send(message).await?;
+            match started {
+                Started::New { turn_id } => engine.start(turn_id, instance_id).await,
+                Started::Waiting => engine.queue_changed(instance_id),
+                Started::Repeated { .. } => {}
             }
             Ok(started)
         })
@@ -219,14 +224,39 @@ impl Engine {
         })
     }
 
-    /// Runs a turn that is already open.
+    /// Runs a turn that is already open, and the ones of the messages that wait.
     async fn start(&self, turn_id: Id, instance_id: Id) {
-        let (sender, end) = watch::channel(None);
+        let Some(mut turn) = self.open(turn_id, instance_id).await else {
+            return;
+        };
+        let engine = self.clone();
+        tokio::spawn(async move {
+            loop {
+                let next = engine.run(&turn, instance_id).await;
+                // Before counting the end, so that closing waits for the next one.
+                let next = match next {
+                    Some(id) => engine.open(id, instance_id).await,
+                    None => None,
+                };
+                engine.count.send_modify(|count| *count -= 1);
+                match next {
+                    Some(next) => turn = next,
+                    None => return,
+                }
+            }
+        });
+    }
+
+    /// `None` if the app is closing. Then the turn ends.
+    async fn open(&self, turn_id: Id, instance_id: Id) -> Option<Running> {
+        let turn = Running {
+            turn_id,
+            end: watch::Sender::new(None),
+        };
         let open = {
             let mut state = self.state();
             if !state.closing {
-                let end = sender.clone();
-                state.running.insert(instance_id, Running { turn_id, end });
+                state.running.insert(instance_id, turn.clone());
                 state.refusals.remove(&instance_id);
                 self.count.send_modify(|count| *count += 1);
                 self.turn_changed(instance_id, turn_id, Status::Running, None);
@@ -236,32 +266,39 @@ impl Engine {
         if !open {
             // If it is not saved, the next start of the app does it.
             let _ = self.store.finish_turn(turn_id, Status::Interrupted).await;
-            return;
         }
-        let engine = self.clone();
-        tokio::spawn(async move {
-            let run = turn::run(engine.clone(), turn_id, instance_id, end);
-            // Also if it panics, the conversation has to stay usable.
-            let outcome = tokio::spawn(run).await;
-            let (status, refusal) = outcome.unwrap_or((Status::Failed, None));
-            let save = || engine.store.finish_turn(turn_id, status);
-            // Without this, the conversation would accept nothing else.
-            while turn::insist(save).await.is_err() && !engine.state().closing {
-                tokio::time::sleep(SLOW_RETRY).await;
+        open.then_some(turn)
+    }
+
+    /// Runs a turn to its end. It returns the next one, already open.
+    async fn run(&self, turn: &Running, instance_id: Id) -> Option<Id> {
+        let turn_id = turn.turn_id;
+        let run = turn::run(self.clone(), turn_id, instance_id, turn.end.subscribe());
+        // Also if it panics, the conversation has to stay usable.
+        let outcome = tokio::spawn(run).await;
+        let (status, refusal) = outcome.unwrap_or((Status::Failed, None));
+        let save = || self.store.finish_turn(turn_id, status);
+        // Without this, the conversation would accept nothing else.
+        let next = loop {
+            match turn::insist(save).await {
+                Ok(ended) => break ended.next,
+                Err(_) if self.state().closing => break None,
+                Err(_) => tokio::time::sleep(SLOW_RETRY).await,
             }
-            let mut state = engine.state();
-            // Another turn can have started by now, and its news must be the last.
-            let same = |turn: &Running| turn.end.same_channel(&sender);
-            if state.running.get(&instance_id).is_some_and(same) {
-                state.running.remove(&instance_id);
-                if let Some(refusal) = refusal {
-                    state.refusals.insert(instance_id, (turn_id, refusal));
-                }
-                engine.turn_changed(instance_id, turn_id, status, refusal);
+        };
+        let mut state = self.state();
+        // Another turn can have started by now, and its news must be the last.
+        let same = |other: &Running| other.end.same_channel(&turn.end);
+        if state.running.get(&instance_id).is_some_and(same) {
+            state.running.remove(&instance_id);
+            if let Some(refusal) = refusal {
+                state.refusals.insert(instance_id, (turn_id, refusal));
             }
-            drop(state);
-            engine.count.send_modify(|count| *count -= 1);
-        });
+            self.turn_changed(instance_id, turn_id, status, refusal);
+        }
+        // The next one left the queue, or all are held.
+        self.queue_changed(instance_id);
+        next
     }
 }
 

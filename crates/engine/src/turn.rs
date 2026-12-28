@@ -31,6 +31,10 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
     let Ok((context, prompt)) = prepare(&engine, instance_id).await else {
         return NOT_SAVED;
     };
+    // A message that waited is only checked here.
+    if context.check(&prompt).is_err() {
+        return (Status::Failed, Some(Refusal::ContextTooLarge));
+    }
     let mut waits = WAITS.into_iter();
     loop {
         if let Some(status) = *end.borrow() {

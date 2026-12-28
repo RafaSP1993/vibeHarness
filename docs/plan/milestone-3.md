@@ -328,7 +328,7 @@ impl Engine {
 
 Taking a message out of the queue and creating its turn is a single transaction with the same ID. So a message is sent once or stays in the queue.
 
-- [ ] **Step 1: Write the failing tests**, with the simulated model and the paused clock:
+- [x] **Step 1: Write the failing tests**, with the simulated model and the paused clock:
 
 ```rust
 three_messages_are_sent_in_order()
@@ -344,10 +344,10 @@ a_waiting_message_can_change_the_model()        // only from its own turn
 deleting_the_conversation_empties_its_queue()
 ```
 
-- [ ] **Step 2:** Run them. Expected: they do not compile.
-- [ ] **Step 3:** Implement. New update for the window: `queue_changed { instance_id }`.
-- [ ] **Step 4:** `cargo test -p store -p engine`. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(engine): keep messages that wait their turn`.
+- [x] **Step 2:** Run them. Expected: they do not compile.
+- [x] **Step 3:** Implement. New update for the window: `queue_changed { instance_id }`.
+- [x] **Step 4:** `cargo test -p store -p engine`. Expected: all pass.
+- [x] **Step 5:** Commit `feat(engine): keep messages that wait their turn`.
 
 ---
 

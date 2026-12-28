@@ -13,6 +13,7 @@ mod projects;
 mod queue;
 mod readers;
 mod snapshot;
+mod waiting;
 mod writer;
 
 use std::path::Path;
@@ -32,6 +33,7 @@ pub use error::StoreError;
 pub use projects::{Instructions, Project, ProjectError};
 use queue::Queue;
 pub use snapshot::{check_copy, needs_migration, snapshot_of};
+pub use waiting::{Ended, Hurried, Waiting};
 
 /// A time in UTC milliseconds.
 pub type Millis = i64;

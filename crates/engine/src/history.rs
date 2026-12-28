@@ -34,8 +34,11 @@ pub struct Context {
 impl Context {
     /// Refuses what the model cannot hold, before saving or spending.
     pub fn check_size(&self, turns: &[PastTurn]) -> Result<(), SendError> {
-        let tokens = self.prompt(turns).tokens;
-        if tokens.saturating_add(MAX_OUTPUT.into()) > self.model.context_window {
+        self.check(&self.prompt(turns))
+    }
+
+    pub fn check(&self, prompt: &Prompt) -> Result<(), SendError> {
+        if prompt.tokens.saturating_add(MAX_OUTPUT.into()) > self.model.context_window {
             return Err(SendError::ContextTooLarge);
         }
         Ok(())

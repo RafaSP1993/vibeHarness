@@ -378,18 +378,11 @@ async fn what_does_not_fit_is_refused_before_saving() {
 async fn one_turn_at_a_time() {
     let app = App::new([stuck("One")]).await;
     let turn_id = app.send("Hola").await;
-    let running = |result| {
-        matches!(
-            result,
-            Err(SendError::Conversation(ConversationError::Running))
-        )
-    };
-    assert!(running(app.try_send("Again").await));
-    assert!(running(
-        app.engine
-            .retry(turn_id)
-            .await
-            .map(|()| Started::New { turn_id })
+    assert_eq!(app.try_send("Again").await.unwrap(), Started::Waiting);
+    let running = app.engine.retry(turn_id).await;
+    assert!(matches!(
+        running,
+        Err(SendError::Conversation(ConversationError::Running))
     ));
 }
 

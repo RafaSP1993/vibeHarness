@@ -53,6 +53,11 @@ impl Simulated {
         }
     }
 
+    /// Adds a script after the others.
+    pub fn next(&self, script: Vec<Step>) {
+        lock(&self.scripts).push_back(script);
+    }
+
     /// The calls until now.
     pub fn received(&self) -> Vec<CallInput> {
         lock(&self.received).clone()

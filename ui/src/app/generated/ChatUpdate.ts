@@ -5,4 +5,4 @@ import type { PartType } from "./PartType";
 /**
  * News for the window. It ignores the ones that it does not know.
  */
-export type ChatUpdate = { "type": "reset" } | { "type": "changed", instance_id: string, running: boolean, } | { "type": "retrying", instance_id: string, problem: CallProblem, seconds: number, } | { "type": "part_started", message_id: string, position: number, kind: PartType, } | { "type": "part_delta", message_id: string, position: number, fragment: number, text: string, } | { "type": "limit_warning", percent: number, };
+export type ChatUpdate = { "type": "reset" } | { "type": "changed", instance_id: string, running: boolean, } | { "type": "queue_changed", instance_id: string, } | { "type": "retrying", instance_id: string, problem: CallProblem, seconds: number, } | { "type": "part_started", message_id: string, position: number, kind: PartType, } | { "type": "part_delta", message_id: string, position: number, fragment: number, text: string, } | { "type": "limit_warning", percent: number, };
