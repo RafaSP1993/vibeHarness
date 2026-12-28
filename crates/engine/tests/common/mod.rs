@@ -67,6 +67,15 @@ impl App {
         self.store.save_limits(limits).await.unwrap();
     }
 
+    /// How many tokens fit in every model.
+    pub async fn window(&self, tokens: u32) {
+        let sql = format!("UPDATE models SET context_window = {tokens}");
+        self.store
+            .write(move |connection| Ok(connection.execute(&sql, [])?))
+            .await
+            .unwrap();
+    }
+
     pub fn calls(&self) -> usize {
         self.model.received().len()
     }

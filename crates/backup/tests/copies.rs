@@ -172,3 +172,14 @@ fn the_key_is_never_printed() {
     let key = Key::new().unwrap();
     assert_eq!(format!("{key:?}"), "Key(..)");
 }
+
+#[test]
+fn knows_its_own_copies() {
+    let key = Key::new().unwrap();
+    let file = sealed(&key, b"some text");
+    let is_of = |key: &Key, file: &[u8]| backup::is_of(key, &mut &file[..]).unwrap();
+    assert!(is_of(&key, &file));
+    assert!(!is_of(&Key::new().unwrap(), &file));
+    assert!(!is_of(&key, &file[..HEADER - 1]));
+    assert!(!is_of(&key, &[b'x'; 100]));
+}

@@ -9,13 +9,14 @@ mod tests;
 use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use backup::{BackupError, Key};
 use security::{KeyError, KeyStore};
 use serde::{Deserialize, Serialize};
 use store::audit::{self, Actor, Entry};
-use store::{Millis, Store, StoreError};
+use store::{Millis, Retention, Spent, Store, StoreError};
 use tauri::async_runtime::block_on;
 
 pub(crate) use names::{Copy, Kind};
@@ -27,6 +28,7 @@ use crate::status::AppError;
 const SETTINGS: &str = "backups.json";
 const STAGING: &str = "copy.part";
 const CHECKING: &str = "check.part";
+const RESTORING: &str = "restore.part";
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Problem {
@@ -79,6 +81,8 @@ impl From<Problem> for AppError {
 #[serde(default)]
 struct Settings {
     folder: Option<PathBuf>,
+    /// Their copies are still listed, and grow old like the others.
+    earlier: Vec<PathBuf>,
     recovery_saved: bool,
 }
 
@@ -90,14 +94,15 @@ pub(crate) struct Backups {
     /// One copy or restore at a time.
     working: Mutex<()>,
     problem: Mutex<Option<&'static str>>,
+    undone: AtomicBool,
 }
 
 impl Backups {
     pub(crate) fn new(data: &Path, keys: Arc<dyn KeyStore>) -> Self {
         let settings = fs::read(data.join(SETTINGS)).ok();
         let settings = settings.and_then(|text| serde_json::from_slice(&text).ok());
-        for left in [STAGING, CHECKING] {
-            let _ = swap::delete(&data.join(left));
+        for left in [STAGING, CHECKING, RESTORING] {
+            let _ = swap::remove(data, left);
         }
         Self {
             data: data.into(),
@@ -105,6 +110,7 @@ impl Backups {
             settings: Mutex::new(settings.unwrap_or_default()),
             working: Mutex::new(()),
             problem: Mutex::new(None),
+            undone: AtomicBool::new(false),
         }
     }
 
@@ -122,7 +128,11 @@ impl Backups {
         let test = folder.join(format!("{}.part", names::name(Kind::Manual, 0)));
         fs::write(&test, "").map_err(|_| Problem::FolderNotWritable)?;
         swap::delete(&test)?;
-        self.change(|settings| settings.folder = Some(folder))
+        self.change(|settings| {
+            settings.earlier.extend(settings.folder.take());
+            settings.earlier.retain(|earlier| *earlier != folder);
+            settings.folder = Some(folder);
+        })
     }
 
     /// If the user said that the recovery key is in a safe place.
@@ -158,12 +168,38 @@ impl Backups {
         copies
     }
 
-    fn files(&self) -> Vec<(Copy, PathBuf)> {
+    /// Without repeating any.
+    fn folders(&self) -> Vec<PathBuf> {
         let mut folders = vec![self.folder()];
-        if folders[0] != self.own_folder() {
-            folders.push(self.own_folder());
+        let earlier = lock(&self.settings).earlier.clone();
+        for folder in earlier.into_iter().chain([self.own_folder()]) {
+            if !folders.contains(&folder) {
+                folders.push(folder);
+            }
         }
-        let files = folders.iter().flat_map(fs::read_dir).flatten().flatten();
+        folders
+    }
+
+    /// The copies made with the key of this computer. Without it, none can be known.
+    fn own_files(&self) -> Vec<(Copy, PathBuf)> {
+        let Ok(Some(key)) = self.saved_key() else {
+            return Vec::new();
+        };
+        let mut files = self.files();
+        files.retain(|(_, path)| {
+            let file = File::open(path).ok();
+            file.is_some_and(|mut file| backup::is_of(&key, &mut file).unwrap_or(false))
+        });
+        files
+    }
+
+    pub(crate) fn newest_own(&self) -> Option<Millis> {
+        self.own_files().iter().map(|(copy, _)| copy.at).max()
+    }
+
+    fn files(&self) -> Vec<(Copy, PathBuf)> {
+        let files = self.folders();
+        let files = files.iter().flat_map(fs::read_dir).flatten().flatten();
         files
             .filter_map(|file| {
                 let size = file.metadata().ok().filter(fs::Metadata::is_file)?.len();
@@ -177,7 +213,10 @@ impl Backups {
     /// there is a copy of today.
     pub(crate) fn daily(&self, store: &Store, now: Millis) -> bool {
         // The problem is kept for the screen, and it tries again in an hour.
-        !names::is_due(&self.list(), now) || self.make(Kind::Daily, store, now).is_ok()
+        let own: Vec<_> = (self.own_files().into_iter())
+            .map(|(copy, _)| copy)
+            .collect();
+        !names::is_due(&own, now) || self.make(Kind::Daily, store, now).is_ok()
     }
 
     pub(crate) fn make(&self, kind: Kind, store: &Store, now: Millis) -> Result<Copy, Problem> {
@@ -215,7 +254,10 @@ impl Backups {
             (Ok(copy), None) => {
                 let size = i64::try_from(copy.size).unwrap_or(i64::MAX);
                 log::write(Level::Info, "backup_made", &[("size", Value::Number(size))]);
-                self.delete_old(now);
+                // The user can still need any of them to go back.
+                if kind != Kind::BeforeRestore {
+                    self.delete_old(now);
+                }
             }
             _ => {}
         }
@@ -258,12 +300,24 @@ impl Backups {
     }
 
     fn delete_old(&self, now: Millis) {
-        let files = self.files();
+        // The ones of another computer can be all that is left of it.
+        let files = self.own_files();
         let copies: Vec<_> = files.iter().map(|(copy, _)| copy.clone()).collect();
         let old = names::to_delete(&copies, now);
         for (copy, path) in files {
             if old.contains(&copy.name) {
                 let _ = swap::delete(&path);
+            }
+        }
+        let folders = self.folders();
+        for file in folders.iter().flat_map(fs::read_dir).flatten().flatten() {
+            let name = file.file_name();
+            let cut = (name.to_str())
+                .and_then(|name| name.strip_suffix(".part"))
+                .and_then(|name| names::parse(name, 0));
+            // A recent one can be of another computer, which is making it now.
+            if cut.is_some_and(|cut| now - cut.at > names::DAY) {
+                let _ = swap::delete(&file.path());
             }
         }
     }
@@ -311,22 +365,32 @@ impl Backups {
             Some(text) => Key::from_recovery(text)?,
             None => self.saved_key()?.ok_or(Problem::NeedsRecovery)?,
         };
-        let restored = self.data.join("restore.part");
+        let restored = self.data.join(RESTORING);
         let ready = open_and_check(&key, path, &restored).and_then(|()| {
             let last = block_on(store.read(audit::last_hash))?;
             self.make(Kind::BeforeRestore, store, now)?;
-            block_on(update(&restored, last))?;
+            let spent = block_on(store.spent_on(now))?;
+            block_on(update(&restored, last, spent))?;
             Ok(swap::prepare(&self.data, &restored)?)
         });
         if ready.is_err() {
-            let _ = swap::delete(&restored);
+            let _ = swap::remove(&self.data, RESTORING);
         }
         ready
+    }
+
+    /// The database of a restore did not open.
+    pub(crate) fn set_undone(&self) {
+        self.undone.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn was_undone(&self) -> bool {
+        self.undone.load(Ordering::Relaxed)
     }
 }
 
 /// Opens the restored database once, so that the next start finds it ready and up to date.
-async fn update(restored: &Path, last: [u8; 32]) -> Result<(), StoreError> {
+async fn update(restored: &Path, last: [u8; 32], spent: Vec<Spent>) -> Result<(), StoreError> {
     let store = Store::open(restored)?;
     let entry = Entry {
         actor: Actor::User,
@@ -335,11 +399,21 @@ async fn update(restored: &Path, last: [u8; 32]) -> Result<(), StoreError> {
         // Joins this log with the one that it replaces.
         args_hash: Some(last),
     };
-    let saved = store
-        .write(move |connection| audit::append(connection, &entry))
-        .await;
+    let change = async {
+        store
+            .write(move |connection| audit::append(connection, &entry))
+            .await?;
+        // Going back does not give back the money of today.
+        store.add_spent(spent).await?;
+        // What the user wanted to recover can be old enough to be deleted at once.
+        if store.retention().await? != Retention::Forever {
+            store.save_retention(Retention::Forever).await?;
+        }
+        Ok(())
+    };
+    let changed = change.await;
     store.close().await;
-    saved
+    changed
 }
 
 fn seal(key: &Key, from: &Path, to: &Path) -> Result<(), Problem> {

@@ -102,14 +102,7 @@ impl Engine {
             engine.check_open()?;
             // The same message again was already accepted.
             if !engine.store.is_message(message.id).await? {
-                let question = engine.store.question(&message).await?;
-                let mut turns = engine.store.history(message.instance_id).await?;
-                turns.push(PastTurn {
-                    question,
-                    reply: None,
-                });
-                let context = engine.context(message.instance_id, message.model_id);
-                context.await?.check_size(&turns)?;
+                engine.check_fits(&message).await?;
             }
             let instance_id = message.instance_id;
             let started = engine.store.send(message).await?;
@@ -202,6 +195,18 @@ impl Engine {
         }
     }
 
+    /// Refuses a message that does not fit in the model with its conversation.
+    async fn check_fits(&self, message: &NewMessage) -> Result<(), SendError> {
+        let question = self.store.question(message).await?;
+        let mut turns = self.store.history(message.instance_id).await?;
+        turns.push(PastTurn {
+            question,
+            reply: None,
+        });
+        let context = self.context(message.instance_id, message.model_id);
+        context.await?.check_size(&turns)
+    }
+
     /// What the next call uses. `model_id` is the new one, if it changes.
     async fn context(
         &self,
@@ -286,6 +291,12 @@ impl Engine {
         // Also if it panics, the conversation has to stay usable.
         let outcome = tokio::spawn(run).await;
         let (status, refusal) = outcome.unwrap_or((Status::Failed, None));
+        // In the conversation, a message that does not fit would block all that comes later.
+        if let Ok(Some(message)) = self.store.next_waiting(instance_id).await
+            && let Err(SendError::ContextTooLarge) = self.check_fits(&message).await
+        {
+            let _ = self.store.hold_waiting(instance_id).await;
+        }
         let save = || self.store.finish_turn(turn_id, status);
         // Without this, the conversation would accept nothing else.
         let next = loop {

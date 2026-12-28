@@ -289,7 +289,7 @@ async fn a_smaller_model_that_does_not_fit_says_so() {
     let small = app.store.models().await.unwrap()[1].id;
     sql(
         &app,
-        "UPDATE models SET context_window = 21000 WHERE name = 'mistral-medium-3-5'",
+        "UPDATE models SET context_window = 17500 WHERE name = 'mistral-medium-3-5'",
     )
     .await;
     app.send(&"x".repeat(5_000)).await;

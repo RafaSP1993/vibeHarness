@@ -10,14 +10,20 @@
   @if (notice(); as notice) {
     <div class="alert alert-warning p-2 small" role="status">
       <p class="mb-1">
-        {{
-          notice === 'old'
-            ? 'No hay una copia de seguridad correcta de los últimos 3 días.'
-            : 'Guarda la clave de recuperación. Sin ella no podrás abrir tus copias en otro ordenador.'
-        }}
+        @switch (notice) {
+          @case ('old') {
+            No hay una copia de seguridad correcta de los últimos 3 días.
+          }
+          @case ('restore_undone') {
+            La copia que querías restaurar no se pudo abrir. Tus datos siguen como estaban.
+          }
+          @case ('key_not_saved') {
+            Guarda la clave de recuperación. Sin ella no podrás abrir tus copias en otro ordenador.
+          }
+        }
       </p>
       <button type="button" class="btn btn-sm btn-outline-dark" (click)="open('backups')">
-        {{ notice === 'old' ? 'Ver las copias' : 'Ver la clave' }}
+        {{ notice === 'key_not_saved' ? 'Ver la clave' : 'Ver las copias' }}
       </button>
     </div>
   }

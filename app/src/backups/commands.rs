@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::async_runtime::spawn_blocking;
-use tauri::{AppHandle, Runtime, State, WebviewWindow};
+use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 use ts_rs::TS;
 
 use super::{Backups, Copy, Kind, Problem};
+use crate::chat::Chat;
 use crate::question::{Asking, Question, ask};
 use crate::status::{AppError, Database};
 
@@ -44,6 +45,8 @@ pub(crate) async fn backups_get(backups: Shared<'_>) -> Result<BackupsState, App
 pub(crate) enum BackupsNotice {
     /// There is no correct copy of the last days.
     Old,
+    /// The database of the last restore did not open, and the data from before is back.
+    RestoreUndone,
     /// Without the recovery key, the copies are lost with this computer.
     KeyNotSaved,
 }
@@ -52,8 +55,10 @@ pub(crate) enum BackupsNotice {
 const OLD: store::Millis = 3 * 24 * 60 * 60 * 1000;
 
 pub(super) fn notice(backups: &Backups, now: store::Millis) -> Option<BackupsNotice> {
-    let newest = backups.list().iter().map(|copy| copy.at).max();
-    let old = match newest {
+    if backups.was_undone() {
+        return Some(BackupsNotice::RestoreUndone);
+    }
+    let old = match backups.newest_own() {
         Some(at) => now - at > OLD,
         None => backups.problem().is_some(),
     };
@@ -105,6 +110,7 @@ pub(crate) async fn backups_restore<R: Runtime>(
     recovery: Option<String>,
 ) -> Result<(), AppError> {
     let store = database.store()?.clone();
+    check_quiet(&app)?;
     let copies = backups.list();
     let copy = copies.iter().find(|copy| copy.name == name);
     let copy = copy.ok_or(Problem::NotFound)?;
@@ -113,7 +119,8 @@ pub(crate) async fn backups_restore<R: Runtime>(
         text: format!(
             "¿Volver a los datos del {}?\n\n\
              Todo lo que hay ahora se cambia por lo de esa copia: conversaciones, límites y \
-             sitios permitidos. Lo que borraste después vuelve a aparecer.\n\n\
+             sitios permitidos. Lo que borraste después vuelve a aparecer, y el borrado \
+             automático de conversaciones se queda apagado hasta que lo elijas otra vez.\n\n\
              Antes se guarda una copia de lo que tienes ahora. La app se abrirá otra vez.",
             super::names::shown(copy.at)
         ),
@@ -123,11 +130,21 @@ pub(crate) async fn backups_restore<R: Runtime>(
     if !ask(window, &asking, question).await? {
         return Ok(());
     }
+    check_quiet(&app)?;
     work(&backups, move |backups| {
         backups.restore(&name, recovery.as_deref(), &store, store::now())
     })
     .await?;
     restart(&app);
+    Ok(())
+}
+
+/// The rest of a reply would be in no copy.
+fn check_quiet<R: Runtime>(app: &AppHandle<R>) -> Result<(), AppError> {
+    let engine = app.state::<Chat>().started();
+    if engine.is_some_and(|engine| engine.is_busy()) {
+        return Err(AppError::refused("turn_running", &"a reply is running"));
+    }
     Ok(())
 }
 

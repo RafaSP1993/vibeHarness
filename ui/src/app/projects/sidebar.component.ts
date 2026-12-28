@@ -5,10 +5,12 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { ConversationListComponent } from '../chat/conversation-list/conversation-list.component';
 import { CoreService } from '../core/core.service';
@@ -61,10 +63,14 @@ export class SidebarComponent {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    // Also a notification changes the project.
+    effect(() => {
+      this.workspace.id();
+      untracked(() => this.look(''));
+    });
   }
 
   protected chooseProject(id: string): void {
-    this.look('');
     this.naming.set(null);
     this.options.set(false);
     this.projectChosen.emit(id);
@@ -115,7 +121,6 @@ export class SidebarComponent {
     await this.attempt(async () => {
       if (!(await this.workspace.deleteProject(project))) return;
       this.options.set(false);
-      this.look('');
       this.projectDeleted.emit(project.id);
       this.focus('#project');
     });

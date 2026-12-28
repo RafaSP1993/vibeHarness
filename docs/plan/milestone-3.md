@@ -271,7 +271,7 @@ pub struct NewMessage { pub id: Id, pub instance_id: Id, pub text: String,
 - The core cuts the quoted text from the saved message and copies its labels. It only accepts complete messages of the same conversation.
 - A quote is sent before the message as lines that start with `> `, with a line above that says who wrote it. Every kind of line break is turned into the same one, so no text can end its own quote. It is saved as data, whoever wrote it.
 - With a new model, the message and the model of the conversation are saved together. The replay record of each reply is sent back as it is, because the format is the same.
-- The count of tokens of an earlier call is only valid with the same model and the same instructions. Otherwise the size in bytes is used, which is never lower.
+- The count of tokens of an earlier call is exact with the same model and the same instructions. With new instructions, their size in bytes is added. With another model, the count is doubled. The size in bytes is used when it is lower or there is no count. (Changed after the review: with bytes alone, one change of the instructions blocked long conversations.)
 
 - [x] **Step 1: Write the failing tests**
 
@@ -508,8 +508,8 @@ indexes_the_conversations_that_already_exist()
 - [x] **Step 1: Write the failing tests:** what each event does with the window in front, behind and hidden; the grouping, with the paused clock; the text never contains a title; and in the installed app: closing keeps the process and the reply ends, opening again shows it, *Salir* ends the process with the database closed.
 - [x] **Step 2:** Run them. Expected: they fail; the process ends when the window closes.
 - [x] **Step 3:** Implement. Windows only shows notifications of an app with an identifier. Check first whether the shortcut of our installer has it; if not, write it in the registry of the user during the installation and remove it on uninstall. The shortcut has it: the installer of Tauri writes it.
-- [ ] **Step 4:** Compare the memory with the window open and hidden. Write the numbers here.
-- [ ] **Step 5:** Commit `feat(app): go on working with the window closed`.
+- [x] **Step 4:** Compare the memory with the window open and hidden. Write the numbers here. In the Windows of CI, without conversations: 108 MB open and 112 MB hidden, in 7 processes. Hiding saves nothing, and costs nothing.
+- [x] **Step 5:** Commit `feat(app): go on working with the window closed`.
 
 ---
 
@@ -517,10 +517,10 @@ indexes_the_conversations_that_already_exist()
 
 **Files:** Modify `scripts/{chat-app.mjs,test-installer.ps1}`, `docs/architecture/*.md`, `docs/plan/{roadmap,milestone-3}.md`, `README.md`.
 
-- [ ] **Step 1:** Test in the installed app: two projects, instructions, quote, change of model, three waiting messages, kill, held messages, copy, more messages, restore, and compare with what was there. The simulated model says which model and instructions it received.
-- [ ] **Step 2:** Install the version of milestone 2, write, install this one over it. Expected: the copy before the update exists and every conversation is there.
-- [ ] **Step 3:** Fresh review of the whole milestone, and one round of fixes, each with its test.
-- [ ] **Step 4:** Update the threat model, the contract and the schema with what was built.
+- [x] **Step 1:** Test in the installed app: two projects, instructions, quote, change of model, three waiting messages, kill, held messages, copy, more messages, restore, and compare with what was there. The simulated model says which model and instructions it received.
+- [x] **Step 2:** Install the version of milestone 2, write, install this one over it. Expected: the copy before the update exists and every conversation is there.
+- [x] **Step 3:** Fresh review of the whole milestone, and one round of fixes, each with its test.
+- [x] **Step 4:** Update the threat model, the contract and the schema with what was built.
 - [ ] **Step 5:** Demo to the user.
 
 ## Test Strategy
@@ -551,11 +551,11 @@ indexes_the_conversations_that_already_exist()
 
 ## Done when
 
-- [ ] The user can work in several projects, each with its own instructions, conversations and search.
-- [ ] No waiting message is lost or sent twice, also when the app is killed.
-- [ ] A restored copy matches the original in every table, also with only the recovery key.
-- [ ] A deleted conversation leaves no text in the database or its files.
-- [ ] CI passes with 80% of lines or more, and all the attacks fail.
+- [x] The user can work in several projects, each with its own instructions, conversations and search.
+- [x] No waiting message is lost or sent twice, also when the app is killed.
+- [x] A restored copy matches the original in every table, also with only the recovery key.
+- [x] A deleted conversation leaves no text in the database or its files.
+- [x] CI passes with 80% of lines or more, and all the attacks fail.
 - [ ] Demo to the user, who approves before milestone 4.
 
 **Order:** 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8, then 9 → 10 → 11 → 12 → 13. Task 12 does not depend on 9 to 11 and can go before.

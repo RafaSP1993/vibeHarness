@@ -240,6 +240,18 @@ describe('The projects in the main window', () => {
       expect(heading()).toBe('Summer');
     });
 
+    it('leaves the search when a notification changes the project', async () => {
+      await open();
+      write('Buscar', 'song');
+      core.search.mockResolvedValueOnce([found('Summer')]);
+      await after(200);
+      const conversation = { ...core.conversation, id: 'work-chat', project_id: 'work' };
+      core.update({ type: 'open', conversation });
+      await after(5);
+      expect(field(page, 'Buscar').value).toBe('');
+      expect(titles()).toEqual(['Of work']);
+    });
+
     it('ignores an old answer', async () => {
       await open();
       let late: (found: FoundConversation[]) => void = () => undefined;

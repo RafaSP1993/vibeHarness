@@ -158,6 +158,7 @@ The first two steps, except the sandbox (E2), are built in milestone 1 of the [r
 - The audit chain shows accidental changes, partial edits and edits made without redoing it. Someone with full access to the file can rebuild the whole chain or cut its end.
 - The erased arguments of an approval can stay in the write-ahead file until SQLite reuses it or the app closes. Disk encryption protects them.
 - To check a certificate, Windows can ask by itself for the addresses written in it. Those requests do not go through our network exit; they carry no data of the user.
+- A copy of another computer, or of a folder that is no longer connected, does not expire. What was deleted later is still in it, encrypted.
 - The network library keeps copies of a key while it sends a request, and does not erase them from memory.
 - In an instance without private data, injected content can still trigger an action that normal tool permissions allow.
 - Users may approve without reading. We reduce the number of prompts, but cannot remove this risk.

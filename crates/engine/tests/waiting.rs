@@ -245,13 +245,11 @@ async fn one_that_does_not_fit_spends_nothing() {
     work.await.unwrap();
     app.engine.stop(turn);
     let messages = quiet(&app).await;
-    assert_eq!(messages.last().unwrap().turn_status, Status::Failed);
-    let (_, refusal) = app.engine.refusal(app.chat.id).unwrap();
-    assert_eq!(refusal, engine::Refusal::ContextTooLarge);
-    assert_eq!(
-        (app.calls(), queue(&app).await),
-        (1, vec!["c (held)".into()])
-    );
+    assert_eq!(questions(&messages), ["a"]);
+    assert_eq!(messages.last().unwrap().turn_status, Status::Stopped);
+    // It stays where the user can change it.
+    let held: Vec<_> = waiting(&app).await.iter().map(|one| one.held).collect();
+    assert_eq!((app.calls(), held), (1, vec![true, true]));
 }
 
 /// Opens a copy of the data, as if the app had been killed now.
@@ -373,4 +371,37 @@ async fn the_window_knows_of_each_change() {
     app.engine.stop(turn);
     news().await;
     quiet(&app).await;
+}
+
+#[tokio::test]
+async fn an_edit_that_does_not_fit_is_refused() {
+    let app = App::new([stuck("One")]).await;
+    app.window(21_000).await;
+    app.send("a").await;
+    let id = wait(&app, "b").await;
+    let long = "x".repeat(5_000);
+    let refusal = refused(app.engine.edit_waiting(id, 1, &long).await);
+    assert_eq!(refusal, SendError::ContextTooLarge.to_string());
+    assert_eq!(queue(&app).await, ["b"]);
+}
+
+#[tokio::test]
+async fn what_no_longer_fits_stays_in_the_queue() {
+    // A stopped reply has no count, so its text counts in full.
+    let shown = "x".repeat(2_500);
+    let app = App::new([stuck(&shown)]).await;
+    app.window(21_000).await;
+    let first = app.send("a").await;
+    let long = "x".repeat(1_500);
+    let id = wait(&app, &long).await;
+    app.wait_for_text(&shown).await;
+    app.engine.stop(first);
+    let messages = quiet(&app).await;
+    assert_eq!(questions(&messages), ["a"]);
+    assert_eq!(queue(&app).await, [format!("{long} (held)")]);
+    let refusal = refused(app.engine.send_now(id).await);
+    assert_eq!(refusal, SendError::ContextTooLarge.to_string());
+    // The conversation still works.
+    app.send("c").await;
+    assert_eq!(questions(&quiet(&app).await), ["a", "c"]);
 }
