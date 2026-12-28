@@ -47,7 +47,13 @@ header {
   border-bottom: 1px solid var(--bs-border-color);
 }
 
+.cite {
+  position: absolute;
+  z-index: 1;
+}
+
 .view {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

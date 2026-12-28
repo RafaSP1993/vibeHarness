@@ -7,7 +7,9 @@ import type { CallProblem } from '../generated/CallProblem';
 import type { ChatUpdate } from '../generated/ChatUpdate';
 import type { LiveReply } from '../generated/LiveReply';
 import type { Message } from '../generated/Message';
+import type { QuotePlace } from '../generated/QuotePlace';
 import type { TurnRefusal } from '../generated/TurnRefusal';
+import type { WaitingMessage } from '../generated/WaitingMessage';
 import { toTurns, withNewInstructions } from './turns';
 
 type PartUpdate = Extract<ChatUpdate, { type: 'part_started' | 'part_delta' }>;
@@ -32,6 +34,8 @@ export class OpenConversation {
   readonly retrying = signal<{ problem: CallProblem; seconds: number } | null>(null);
   private readonly saved = signal<Message[]>([]);
   private readonly live = signal<LiveReply | null>(null);
+  /** The messages that wait their turn. */
+  readonly waiting = signal<WaitingMessage[]>([]);
   private readonly refusal = signal<TurnRefusal | null>(null);
 
   readonly turns = computed(() => {
@@ -52,7 +56,7 @@ export class OpenConversation {
   private again = false;
   private held: PartUpdate[] = [];
   /** Sent, but not accepted yet. The same message again must have the same identifier. */
-  private pending: { id: string; chat: string; text: string } | null = null;
+  private pending: { id: string; content: string } | null = null;
   private created: { id: string; project: string; model: string } | null = null;
   private retryingTurn = false;
 
@@ -66,6 +70,7 @@ export class OpenConversation {
     this.id.set(id);
     this.saved.set([]);
     this.live.set(null);
+    this.waiting.set([]);
     this.refusal.set(null);
     this.older.set(null);
     this.retrying.set(null);
@@ -85,7 +90,12 @@ export class OpenConversation {
   }
 
   /** Says in which conversation the core accepted the message, if it did. */
-  async send(text: string, projectId: string, modelId: string): Promise<string | null> {
+  async send(
+    text: string,
+    projectId: string,
+    modelId: string,
+    quotes: QuotePlace[] = [],
+  ): Promise<string | null> {
     this.refused.set(null);
     const from = this.id();
     try {
@@ -98,10 +108,11 @@ export class OpenConversation {
         this.created = wanted;
         id = (await this.core.createConversation(wanted.id, projectId, modelId)).id;
       }
+      const content = JSON.stringify([id, text, quotes, modelId]);
       let message = this.pending;
-      if (message?.chat !== id || message.text !== text) message = { id: newId(), chat: id, text };
+      if (message?.content !== content) message = { id: newId(), content };
       this.pending = message;
-      const turn = await this.core.sendMessage(message.id, id, text);
+      const turn = await this.core.sendMessage(message.id, id, text, quotes, modelId || null);
       if (this.id() !== from) return id;
       this.pending = null;
       if (from === null) await this.open(id);
@@ -117,6 +128,40 @@ export class OpenConversation {
   stop(): Promise<void> {
     const turn = this.running();
     return this.attempt(() => (turn ? this.core.stopTurn(turn) : Promise.resolve()));
+  }
+
+  /** Says if the core accepted the text. */
+  async edit(id: string, version: number, text: string): Promise<boolean> {
+    let saved = false;
+    await this.attempt(async () => {
+      await this.core.editWaiting(id, version, text);
+      saved = true;
+    });
+    return saved;
+  }
+
+  remove(id: string): Promise<void> {
+    return this.attempt(() => this.core.removeWaiting(id));
+  }
+
+  sendNow(id: string): Promise<void> {
+    return this.attempt(() => this.core.sendNow(id));
+  }
+
+  /** Reads the older messages until this one, and says if it found it. */
+  async bring(messageId: string): Promise<boolean> {
+    const id = this.id();
+    while (!this.message(messageId)) {
+      const cursor = this.older();
+      if (cursor === null) return false;
+      await this.showOlder();
+      if (this.id() !== id || this.older() === cursor) return false;
+    }
+    return true;
+  }
+
+  message(id: string): Message | undefined {
+    return this.saved().find((one) => one.id === id);
   }
 
   async retry(turnId: string): Promise<void> {
@@ -172,7 +217,7 @@ export class OpenConversation {
     const id = this.id();
     if (id === null) return;
     try {
-      const page = await this.core.messages(id);
+      const [page, waiting] = await Promise.all([this.core.messages(id), this.core.waiting(id)]);
       if (this.id() !== id) {
         this.again = true;
         return;
@@ -182,6 +227,7 @@ export class OpenConversation {
       // Without a message in common, there could be a gap.
       if (first < 0) this.older.set(page.next_cursor);
       this.saved.set([...before.slice(0, Math.max(first, 0)), ...page.items]);
+      this.waiting.set(waiting);
       this.live.set(page.live);
       this.refusal.set(page.refusal);
       this.loaded.set(true);
@@ -201,6 +247,9 @@ export class OpenConversation {
         if (update.instance_id !== this.id()) return;
         this.retrying.set(null);
         void this.read();
+        break;
+      case 'queue_changed':
+        if (update.instance_id === this.id()) void this.read();
         break;
       case 'retrying':
         if (update.instance_id === this.id()) this.retrying.set(update);

@@ -8,7 +8,7 @@
     }
     @case ('codeblock') {
       @if (piece.info) {
-        <div class="small text-body-secondary" [textContent]="piece.info"></div>
+        <div class="added small text-body-secondary" [textContent]="piece.info"></div>
       }
       <pre
         class="p-3 bg-body-tertiary"
@@ -60,7 +60,7 @@
         (keydown)="ignoreRepeated($event)"
       >
         <bdi><app-pieces [pieces]="piece.pieces" /></bdi>
-        <bdi [textContent]="' (' + piece.host + ')'"></bdi>
+        <bdi class="added" [textContent]="' (' + piece.host + ')'"></bdi>
       </button>
     }
     @case ('list') {

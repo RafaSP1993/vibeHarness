@@ -3,6 +3,7 @@ import type { ChatUpdate } from '../generated/ChatUpdate';
 import type { Message } from '../generated/Message';
 import type { MessagePage } from '../generated/MessagePage';
 import type { TurnStatus } from '../generated/TurnStatus';
+import type { WaitingMessage } from '../generated/WaitingMessage';
 
 export function question(turn: string, text: string, status: TurnStatus = 'completed'): Message {
   return {
@@ -38,6 +39,11 @@ export function reply(turn: string, text: string, status: TurnStatus = 'complete
   };
 }
 
+export function waiting(id: string, more: Partial<WaitingMessage> = {}): WaitingMessage {
+  const text = `Text of ${id}`;
+  return { id, text, quotes: [], model_id: null, held: false, version: 1, ...more };
+}
+
 export function page(items: Message[], more: Partial<MessagePage> = {}): MessagePage {
   return { items, next_cursor: null, live: null, refusal: null, ...more };
 }
@@ -55,6 +61,11 @@ export class FakeCore {
   readonly watch = vi.fn(() => Promise.resolve());
   readonly confirmRead = vi.fn(() => Promise.resolve());
   readonly messages = vi.fn<CoreService['messages']>(() => Promise.resolve(this.page));
+  queue: WaitingMessage[] = [];
+  readonly waiting = vi.fn<CoreService['waiting']>(() => Promise.resolve(this.queue));
+  readonly editWaiting = vi.fn(() => Promise.resolve());
+  readonly removeWaiting = vi.fn(() => Promise.resolve());
+  readonly sendNow = vi.fn(() => Promise.resolve());
   readonly sendMessage = vi.fn<CoreService['sendMessage']>(() => Promise.resolve('t'));
   readonly stopTurn = vi.fn(() => Promise.resolve());
   readonly retryTurn = vi.fn(() => Promise.resolve());

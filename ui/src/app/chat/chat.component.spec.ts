@@ -1,8 +1,8 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import type { CoreService } from '../core/core.service';
-import { button, field, refusal, render } from '../testing';
+import { button, expectAccessible, field, refusal, render } from '../testing';
 import { ChatComponent } from './chat.component';
-import { FakeCore, page as messages, question, reply, settle } from './testing';
+import { FakeCore, page as messages, question, reply, settle, waiting } from './testing';
 
 describe('ChatComponent', () => {
   let core: FakeCore;
@@ -232,5 +232,104 @@ describe('ChatComponent', () => {
     expect(field(page, 'Escribe un mensaje' /* the box */)).toBeTruthy();
     expect(page.querySelector('.view')?.getAttribute('aria-label')).toBe('Mensajes');
     expect(document.activeElement === page.querySelector('textarea')).toBe(page.isConnected);
+  });
+
+  it('changes the model inside a conversation', async () => {
+    core.conversation.model_id = 'small';
+    await start();
+    await click('Hola');
+    const model = field(page, 'Modelo') as unknown as HTMLSelectElement;
+    expect(model.value).toBe('small');
+    await write('One');
+    await click('Enviar');
+    model.value = 'large';
+    model.dispatchEvent(new Event('change'));
+    await write('Two');
+    await click('Enviar');
+    expect(core.sendMessage.mock.calls.map((call) => call[4])).toEqual(['small', 'large']);
+    await click('Nueva conversación');
+    expect((field(page, 'Modelo') as unknown as HTMLSelectElement).value).toBe('large');
+  });
+
+  it('keeps the model that can no longer be chosen until the user changes it', async () => {
+    core.conversation.model_id = 'retired';
+    await start();
+    await click('Hola');
+    const model = field(page, 'Modelo') as unknown as HTMLSelectElement;
+    expect(model.selectedOptions[0].textContent).toContain('El de antes');
+    await write('One');
+    await click('Enviar');
+    expect(core.sendMessage.mock.calls[0][4]).toBeNull();
+  });
+
+  it('quotes the selected text, and shows where a quote comes from', async () => {
+    const asked = question('u', 'Sure?');
+    const source = { message_id: 't-reply', author: 'model' as const };
+    asked.parts.unshift({ kind: 'quote', text: 'big', source });
+    core.page = messages([question('t', 'Hola'), reply('t', 'A **big** boat'), asked]);
+    await start();
+    await click('Hola');
+    // It is not in the simulated browser.
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    const strong = page.querySelector('strong') as HTMLElement;
+    document.getSelection()?.selectAllChildren(strong);
+    document.dispatchEvent(new Event('selectionchange'));
+    await stable();
+    await click('Citar');
+    expect(page.querySelector('footer .quoted')?.textContent).toContain('big');
+    expect(document.activeElement).toBe(page.querySelector('textarea'));
+    document.getSelection()?.removeAllRanges();
+    document.dispatchEvent(new Event('selectionchange'));
+    await stable();
+    expect(page.querySelector('.cite')).toBeNull();
+    await expectAccessible(page);
+    await write('This one');
+    await click('Enviar');
+    expect(core.sendMessage.mock.calls[0][3]).toEqual([
+      { message_id: 't-reply', start: 4, end: 7 },
+    ]);
+
+    const shown = vi.fn();
+    Element.prototype.scrollIntoView = shown;
+    page.querySelector<HTMLButtonElement>('.question .quoted')?.click();
+    await stable();
+    expect(shown.mock.contexts).toEqual([page.querySelector('[data-message="t-reply"]')]);
+  });
+
+  it('reads the older messages to find the source of a quote', async () => {
+    const asked = question('u', 'Sure?');
+    asked.parts.unshift({
+      kind: 'quote',
+      text: 'big',
+      source: { message_id: 't-question', author: 'user' },
+    });
+    core.page = messages([asked], { next_cursor: '5' });
+    core.messages.mockImplementation((_, cursor) =>
+      Promise.resolve(cursor ? messages([question('t', 'A big boat')]) : core.page),
+    );
+    await start();
+    await click('Hola');
+    const shown = vi.fn();
+    Element.prototype.scrollIntoView = shown;
+    page.querySelector<HTMLButtonElement>('.quoted')?.click();
+    await stable();
+    expect(shown.mock.contexts).toEqual([page.querySelector('[data-message="t-question"]')]);
+  });
+
+  it('shows what waits and gives back an edit that comes late', async () => {
+    core.page = messages([question('t', 'Hola', 'running')]);
+    core.queue = [waiting('w')];
+    await start();
+    await click('Hola');
+    expect(page.querySelector('app-waiting')?.textContent).toContain('Text of w');
+    await click('Editar');
+    const box = field(page, 'Mensaje en espera');
+    box.value = 'Changed';
+    box.dispatchEvent(new Event('input'));
+    core.editWaiting.mockRejectedValueOnce(refusal('already_sent'));
+    core.queue = [];
+    await click('Guardar');
+    expect(page.querySelector('app-waiting li')).toBeNull();
+    expect(page.querySelector('textarea')?.value).toBe('Changed');
   });
 });

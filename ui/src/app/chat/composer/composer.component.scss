@@ -8,3 +8,19 @@ textarea {
 .stop {
   will-change: transform;
 }
+
+.quoted {
+  display: flex;
+  align-items: start;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+
+  app-quoted {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+[role='status']:empty {
+  display: none;
+}
