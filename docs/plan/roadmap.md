@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Status:** approved 2026-12-27, Tauri 2 included. Detailed plans: [milestone 0](milestone-0.md), finished, [milestone 1](milestone-1.md), finished, and [milestone 2](milestone-2.md), proposed.
+**Status:** approved 2026-12-27, Tauri 2 included. Detailed plans: [milestone 0](milestone-0.md), finished, [milestone 1](milestone-1.md), finished, [milestone 2](milestone-2.md), finished, and [milestone 3](milestone-3.md), proposed.
 **Specs:** [context](../architecture/context-architecture.md), [threats](../architecture/threat-model.md), [messages](../architecture/message-format.md), [database](../architecture/database-schema.md), [UI contract](../architecture/api-contract.md).
 
 This roadmap only fixes the order and the result of each milestone. **Each milestone gets its own detailed plan just before it starts**, using what the previous one taught us.
@@ -66,8 +66,8 @@ There are no models or real tools yet, so everything is tested with simulated on
 **Done when:** you can use it for real work, and a restored backup matches the original.
 
 ### 4. Several models
-- OpenAI, Gemini, Mistral and OpenAI-compatible adapters, including local models with Ollama.
-- Model switch, allowed providers per project, retries and fallback, statistics screen.
+- Claude (Anthropic), OpenAI, Gemini and OpenAI-compatible adapters next to the Mistral one, including local models with Ollama.
+- Model switch between providers in the same conversation (among the Mistral models, from milestone 3), allowed providers per project, retries and fallback, statistics screen.
 
 **Done when:** one conversation passes through every provider and keeps its history.
 
