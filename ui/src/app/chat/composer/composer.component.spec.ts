@@ -87,6 +87,14 @@ describe('ComposerComponent', () => {
     expect(stopped).toHaveBeenCalledOnce();
   });
 
+  it('paints the stop button apart, so that it goes away whole', async () => {
+    const { page, fixture } = await show(true);
+    expect(getComputedStyle(button(page, 'Detener')).willChange).toBe('transform');
+    fixture.componentRef.setInput('running', false);
+    await fixture.whenStable();
+    expect(page.textContent).not.toContain('Detener');
+  });
+
   it('takes what is written meanwhile to the new conversation', async () => {
     const { fixture, box, write, enter } = await show();
     await move(fixture, null);

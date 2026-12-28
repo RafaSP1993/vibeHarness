@@ -3,3 +3,8 @@ textarea {
   resize: none;
   field-sizing: content;
 }
+
+// Its own layer: no line of its border stays on the screen when it goes away.
+.stop {
+  will-change: transform;
+}

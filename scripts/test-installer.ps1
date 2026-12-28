@@ -17,6 +17,9 @@ public static class Window {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
     [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr window, uint relation);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out Rect inside);
+    [DllImport("user32.dll")] public static extern int MapWindowPoints(IntPtr from, IntPtr to, ref Rect points, uint count);
 }
 '@
 
@@ -43,6 +46,16 @@ function Wait-Until($seconds, $condition) {
     & $condition
 }
 
+# The taskbar must not cover the buttons at the bottom.
+function Assert-Visible($window, $name) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $free = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $page = New-Object Window+Rect
+    $null = [Window]::GetClientRect($window, [ref]$page)
+    $null = [Window]::MapWindowPoints($window, [IntPtr]::Zero, [ref]$page, 2)
+    $fits = $page.Left -ge $free.Left -and $page.Top -ge $free.Top -and $page.Right -le $free.Right -and $page.Bottom -le $free.Bottom
+    Assert $fits "$name is whole on the screen ($($page.Left),$($page.Top) to $($page.Right),$($page.Bottom); free: $free)"
+}
 function Close-Protected {
     $window = [Window]::FindWindow([NullString]::Value, 'vibeHarness: ventana protegida')
     $null = [Window]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
@@ -58,6 +71,7 @@ Start-Sleep 10
 $first.Refresh()
 Assert (-not $first.HasExited) 'the app keeps running'
 Assert ($first.MainWindowTitle -eq 'vibeHarness') "the main window is open (title: '$($first.MainWindowTitle)')"
+Assert-Visible $first.MainWindowHandle 'the main window'
 Assert (Test-Path $database) 'the database exists'
 Assert (Test-Path "$data\logs\app.log") 'the technical log exists'
 # Until then another copy waits to be heard, and its request comes late.
@@ -92,6 +106,7 @@ node "$PSScriptRoot\attack-app.mjs" $browser $data "${env:ProgramFiles(x86)}\Mic
 Assert ($LASTEXITCODE -eq 0) 'code injected in the main window achieves nothing'
 $protected = [Window]::FindWindow([NullString]::Value, 'vibeHarness: ventana protegida')
 Assert ($protected -ne [IntPtr]::Zero) 'the protected window has its fixed title'
+Assert-Visible $protected 'the protected window'
 $owner = [Window]::GetWindow($protected, 4)
 Assert ($owner -eq [Window]::FindWindow([NullString]::Value, 'vibeHarness')) 'the main window owns the protected one'
 Close-Protected
