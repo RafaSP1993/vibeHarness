@@ -11,6 +11,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::audit;
 use crate::budgets::read_cost;
 use crate::names::Name;
+use crate::projects::clean_name;
 use crate::{Millis, Store, StoreError};
 
 const PAGE: usize = 50;
@@ -50,6 +51,8 @@ pub struct Instance {
     pub model_id: Id,
     /// Empty before the first message.
     pub title: String,
+    /// Changes with the title that the user gives.
+    pub version: u32,
     /// Of all that it has seen.
     pub labels: Labels,
     pub updated_at: Millis,
@@ -140,6 +143,10 @@ pub enum ConversationError {
     NothingToRetry,
     #[error("the identifier is already used for something else")]
     Changed,
+    #[error("it was changed in another place")]
+    VersionConflict,
+    #[error("the title is empty or too long")]
+    BadTitle,
     #[error(transparent)]
     Store(#[from] StoreError),
 }
@@ -171,6 +178,19 @@ impl Store {
 
     pub async fn instance(&self, id: Id) -> Result<Option<Instance>, StoreError> {
         self.read(move |connection| instance(connection, id)).await
+    }
+
+    /// `version` is the one that the user was seeing.
+    pub async fn rename_instance(
+        &self,
+        id: Id,
+        version: u32,
+        title: &str,
+    ) -> Result<Instance, ConversationError> {
+        let title = clean_name(title).filter(|title| !title.is_empty());
+        let title = title.ok_or(ConversationError::BadTitle)?;
+        self.write(move |connection| rename(connection, id, version, &title))
+            .await?
     }
 
     /// The conversations of a project, from the last one used.
@@ -280,17 +300,33 @@ fn create(connection: &Connection, id: Id, project_id: Id, model_id: Id) -> Answ
     let sql = "INSERT INTO instances
                    (id, project_id, kind, title, model_id, created_at, updated_at)
                SELECT ?1, projects.id, 'chat', '', models.id, ?4, ?4 FROM projects, models
-               WHERE projects.id = ?2 AND models.id = ?3 AND enabled = 1";
+               WHERE projects.id = ?2 AND deleting = 0 AND models.id = ?3 AND enabled = 1";
     let ids = [id, project_id, model_id].map(|id| id.to_string());
     connection.execute(sql, params![ids[0], ids[1], ids[2], audit::now()])?;
     Ok(instance(connection, id)?.ok_or(ConversationError::NotFound))
 }
 
+fn rename(connection: &Connection, id: Id, version: u32, title: &str) -> Answer<Instance> {
+    let Some(before) = instance(connection, id)? else {
+        return Ok(Err(ConversationError::NotFound));
+    };
+    if before.title == title {
+        return Ok(Ok(before));
+    }
+    if before.version != version {
+        return Ok(Err(ConversationError::VersionConflict));
+    }
+    let sql = "UPDATE instances SET title = ?2, version = version + 1 WHERE id = ?1";
+    connection.execute(sql, [&id.to_string(), title])?;
+    Ok(instance(connection, id)?.ok_or(ConversationError::NotFound))
+}
+
 const INSTANCE: &str = "SELECT id, project_id, model_id, title, has_private, has_untrusted,
-                               updated_at FROM instances";
+                               updated_at, version FROM instances";
 
 fn instance(connection: &Connection, id: Id) -> Result<Option<Instance>, StoreError> {
-    let mut statement = connection.prepare_cached(&format!("{INSTANCE} WHERE id = ?1"))?;
+    let mut statement =
+        connection.prepare_cached(&format!("{INSTANCE} WHERE id = ?1 AND deleting = 0"))?;
     let mut rows = statement.query([id.to_string()])?;
     rows.next()?.map(read_instance).transpose()
 }
@@ -306,6 +342,7 @@ fn read_instance(row: &Row) -> Result<Instance, StoreError> {
             untrusted: row.get(5)?,
         },
         updated_at: row.get(6)?,
+        version: row.get(7)?,
     })
 }
 
@@ -315,7 +352,7 @@ fn instances(
     after: Option<(Millis, Id)>,
 ) -> Result<Page<Instance, (Millis, Id)>, StoreError> {
     let sql = format!(
-        "{INSTANCE} WHERE project_id = ?1 AND kind = 'chat'
+        "{INSTANCE} WHERE project_id = ?1 AND kind = 'chat' AND deleting = 0
              AND (?2 IS NULL OR (updated_at, id) < (?2, ?3))
          ORDER BY updated_at DESC, id DESC LIMIT ?4"
     );

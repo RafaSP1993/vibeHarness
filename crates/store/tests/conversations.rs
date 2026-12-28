@@ -207,13 +207,13 @@ async fn a_finished_message_cannot_change() {
         .unwrap();
     for sql in [
         "UPDATE parts SET body = 'x'",
-        "INSERT INTO parts SELECT message_id, 9, type, origin, authority, untrusted, private, body
-         FROM parts WHERE origin = 'model'",
-        "INSERT INTO parts SELECT message_id, 9, type, origin, authority, untrusted, private, body
-         FROM parts WHERE origin = 'user'",
+        "INSERT INTO parts SELECT message_id, 9, type, origin, authority, untrusted, private, body,
+         NULL, NULL, NULL FROM parts WHERE origin = 'model'",
+        "INSERT INTO parts SELECT message_id, 9, type, origin, authority, untrusted, private, body,
+         NULL, NULL, NULL FROM parts WHERE origin = 'user'",
         "INSERT OR REPLACE INTO parts
-         SELECT message_id, 0, type, origin, authority, untrusted, private, 'x'
-         FROM parts WHERE origin = 'user'",
+         SELECT message_id, 0, type, origin, authority, untrusted, private, 'x',
+         NULL, NULL, NULL FROM parts WHERE origin = 'user'",
     ] {
         let result = store.write(|connection| Ok(connection.execute(sql, [])?));
         let error = result.await.unwrap_err().to_string();
@@ -588,7 +588,7 @@ async fn conversations_of_another_project_are_not_listed() {
     let (_dir, store) = new_store();
     store
         .write(|connection| {
-            let sql = "INSERT INTO projects VALUES (?1, 'Other', 0)";
+            let sql = "INSERT INTO projects (id, name, created_at) VALUES (?1, 'Other', 0)";
             Ok(connection.execute(sql, [OTHER])?)
         })
         .await

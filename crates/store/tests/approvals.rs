@@ -394,7 +394,10 @@ async fn saving_domains_replaces_the_list() {
     let id = other.to_string();
     test.store
         .write(move |connection| {
-            connection.execute("INSERT INTO projects VALUES (?1, 'Other', 0)", [id])?;
+            connection.execute(
+                "INSERT INTO projects (id, name, created_at) VALUES (?1, 'Other', 0)",
+                [id],
+            )?;
             Ok(())
         })
         .await

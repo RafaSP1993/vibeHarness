@@ -9,6 +9,7 @@ mod domains;
 mod error;
 mod names;
 mod open;
+mod projects;
 mod queue;
 mod readers;
 mod snapshot;
@@ -27,8 +28,8 @@ pub use conversations::{
     ConversationError, Instance, Model, Page, PastReply, PastTurn, Started, Status, StoredCall,
     StoredMessage,
 };
-pub use domains::Project;
 pub use error::StoreError;
+pub use projects::{Instructions, Project, ProjectError};
 use queue::Queue;
 pub use snapshot::{check_copy, needs_migration, snapshot_of};
 

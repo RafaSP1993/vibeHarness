@@ -215,7 +215,7 @@ This task goes before the first migration of the milestone, so the current conve
 **Interfaces — produces:**
 
 ```rust
-pub struct Project { pub id: Id, pub name: String, pub version: u32 }
+pub struct Project { pub id: Id, pub name: String, pub version: u32, pub allowed_hosts: Vec<Host> }
 pub struct Instructions { pub version: u32, pub body: String, pub at: Millis }   // version 0 is "none yet"
 impl Store {
     pub async fn create_project(&self, id: Id, name: &str) -> Result<Project, ProjectError>
@@ -230,7 +230,7 @@ pub enum ProjectError { NotFound, VersionConflict, TooLong, EmptyName, LastProje
 
 **Migration 005:** `version` and `deleting` in `projects` and `instances`; `instruction_versions`; `instruction_version` in `model_calls`; `queued_messages` (Task 5); `usage_history` (Task 6); part type `quote` with `source_message_id`, `start` and `end`. Changing the types of `parts` means a new table with the same triggers. The source of a quote is not a foreign key.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 migration_005_keeps_every_conversation()        // a database made with version 4
@@ -243,10 +243,10 @@ each_project_sees_only_its_own()                // conversations, instructions a
 a_change_of_instructions_is_in_the_audit()      // the hash, never the text
 ```
 
-- [ ] **Step 2:** Run them. Expected: they do not compile.
-- [ ] **Step 3:** Implement. Undo is saving the text of an old version as a new one.
-- [ ] **Step 4:** `cargo test -p store`. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(store): save projects and their instructions`.
+- [x] **Step 2:** Run them. Expected: they do not compile.
+- [x] **Step 3:** Implement. Undo is saving the text of an old version as a new one.
+- [x] **Step 4:** `cargo test -p store`. Expected: all pass.
+- [x] **Step 5:** Commit `feat(store): save projects and their instructions`.
 
 ---
 

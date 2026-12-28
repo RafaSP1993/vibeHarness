@@ -724,6 +724,8 @@ fn refusal(database: &Database, error: ConversationError) -> AppError {
         ConversationError::Running => "turn_running",
         ConversationError::NotFound => "not_found",
         ConversationError::NotTheLast | ConversationError::NothingToRetry => "turn_not_retryable",
+        ConversationError::VersionConflict => "version_conflict",
+        ConversationError::BadTitle => return AppError::invalid("title"),
         ConversationError::Changed => return AppError::invalid("id"),
         ConversationError::Store(error) => return database.failed(error),
     };
