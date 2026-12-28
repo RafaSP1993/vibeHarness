@@ -75,6 +75,8 @@ $null = New-ItemProperty $options -Name 'vibeharness.exe' -Value '--remote-debug
 $third = Start-Process $app -PassThru
 node "$PSScriptRoot\inspect-app.mjs" $data
 Assert ($LASTEXITCODE -eq 0) 'each window does only what it can'
+$offline = @(Get-Browsers | Where-Object { $_.CommandLine -like '*MAP `* ~NOTFOUND*' })
+Assert ($offline.Count -eq 2) 'the browsers of both windows have no network'
 node "$PSScriptRoot\attack-app.mjs" $data "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
 Assert ($LASTEXITCODE -eq 0) 'code injected in the main window achieves nothing'
 $protected = [Window]::FindWindow([NullString]::Value, 'vibeHarness: ventana protegida')
