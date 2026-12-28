@@ -85,6 +85,16 @@ node "$PSScriptRoot\inspect-app.mjs" $browser $data
 Assert ($LASTEXITCODE -eq 0) 'each window does only what it can'
 $offline = @(Get-Browsers | Where-Object { $_.CommandLine -like '*MAP `* ~NOTFOUND*' })
 Assert ($offline.Count -eq 2) 'the browsers of both windows have no network'
+foreach ($i in 1..20) {
+    Write-Host "== round $i"
+    node "$PSScriptRoot\attack-app.mjs" $browser $data "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" | Select-String 'WORKED|NEVER|:.*:|problems|arrived|rror'
+    Close-Protected
+    $null = $third.CloseMainWindow()
+    $null = $third.WaitForExit(15000)
+    $null = Wait-Until 30 { -not (Get-Browsers) }
+    $third = Start-Process $app -PassThru
+    node "$PSScriptRoot\inspect-app.mjs" $browser $data
+}
 node "$PSScriptRoot\attack-app.mjs" $browser $data "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
 Assert ($LASTEXITCODE -eq 0) 'code injected in the main window achieves nothing'
 $protected = [Window]::FindWindow([NullString]::Value, 'vibeHarness: ventana protegida')
