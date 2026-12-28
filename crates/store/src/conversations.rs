@@ -193,6 +193,15 @@ impl Store {
             .await
     }
 
+    /// Whether a message with this identifier is saved.
+    pub async fn is_message(&self, id: Id) -> Result<bool, StoreError> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM messages WHERE id = ?1)";
+        self.read(move |connection| {
+            Ok(connection.query_row(sql, [id.to_string()], |row| row.get(0))?)
+        })
+        .await
+    }
+
     /// The whole conversation, with the last attempt of each turn.
     pub async fn history(&self, instance_id: Id) -> Result<Vec<PastTurn>, StoreError> {
         self.read(move |connection| history(connection, instance_id))
