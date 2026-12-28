@@ -2,15 +2,14 @@
 
 use std::time::Duration;
 
-use domain::{
-    CallError, Charged, ErrorKind, Event, Id, Labels, Part, PartBody, PartKind, StopReason, Usage,
-};
+use domain::{CallError, Charged, ErrorKind, Event, Id, Labels, Part, PartBody, StopReason, Usage};
 use providers::{CallInput, Stream};
-use store::{Call, CallEnd, Model, Status, StoreError};
+use store::{BudgetError, Call, CallEnd, Model, Scope, Status, StoreError};
 use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 
 use crate::history::{self, POLICY, POLICY_VERSION, Prompt};
+use crate::updates::{Live, Refusal, Update};
 use crate::{Engine, MAX_OUTPUT};
 
 /// Before the second call and before the third one.
@@ -18,27 +17,41 @@ const WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(4)];
 /// The longest wait that a provider can ask for.
 const LONGEST_WAIT: Duration = Duration::from_secs(60);
 const SAVE_EVERY: Duration = Duration::from_secs(1);
+/// So that many conversations at once do not overload the window.
+const GROUP_EVERY: Duration = Duration::from_millis(40);
 
 type End = watch::Receiver<Option<Status>>;
 
-/// Runs a turn and says how it ended.
-pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> Status {
+/// How a turn ended, and why if there was no call.
+pub type Outcome = (Status, Option<Refusal>);
+
+const NOT_SAVED: Outcome = (Status::Failed, Some(Refusal::Storage));
+
+pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> Outcome {
     let Ok((model, prompt)) = prepare(&engine, instance_id).await else {
-        return Status::Failed;
+        return NOT_SAVED;
     };
     let mut waits = WAITS.into_iter();
     loop {
         if let Some(status) = *end.borrow() {
-            return status;
+            return (status, None);
         }
         let highest = model.prices.highest(prompt.tokens, MAX_OUTPUT.into());
         let start = engine
             .store
             .start_call(turn_id, highest, POLICY_VERSION, store::now());
-        // Also when a limit refuses it.
-        let Ok(call) = start.await else {
-            return Status::Failed;
+        let call = match start.await {
+            Ok(call) => call,
+            Err(BudgetError::Exceeded { scope, limit, used }) => {
+                if scope == Scope::DayCost {
+                    engine.warn_of_day(100).await;
+                }
+                return (Status::Failed, Some(Refusal::Limit { scope, limit, used }));
+            }
+            Err(BudgetError::Store(_)) => return NOT_SAVED,
         };
+        let message_id = call.message_id;
+        let mut live = Live::start(&engine.updates, instance_id, turn_id, message_id);
         let input = CallInput {
             call_id: call.id,
             instance_id,
@@ -48,7 +61,7 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
             max_output: MAX_OUTPUT,
         };
         let mut reply = Reply::new(prompt.labels);
-        let result = receive(&engine, &call, input, &mut reply, &mut end).await;
+        let result = receive(&engine, &call, input, &mut reply, &mut live, &mut end).await;
         let empty = reply.parts.is_empty();
         let (record, error) = reply.close(result);
         let mut status = record.status;
@@ -57,6 +70,7 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
             // The end of the turn also ends the call. The user can ask for the reply again.
             status = Status::Failed;
         }
+        let kind = error.as_ref().map(|error| error.kind);
         let wait = match error {
             Some(error) if empty && is_temporary(error.kind) => waits.next().map(|wait| {
                 let asked = error.retry_after.unwrap_or(wait);
@@ -64,12 +78,27 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
             }),
             _ => None,
         };
+        live.end(match kind {
+            Some(kind) => Update::CallFailed {
+                instance_id,
+                turn_id,
+                message_id,
+                kind,
+                retry_in: wait,
+            },
+            None => Update::CallFinished {
+                instance_id,
+                turn_id,
+                message_id,
+            },
+        });
+        engine.warn_of_day(0).await;
         let Some(wait) = wait else {
-            return status;
+            return (status, None);
         };
         tokio::select! {
             () = sleep(wait) => {}
-            status = ordered(&mut end) => return status,
+            status = ordered(&mut end) => return (status, None),
         }
     }
 }
@@ -114,6 +143,7 @@ async fn receive(
     call: &Call,
     input: CallInput,
     reply: &mut Reply,
+    live: &mut Live,
     end: &mut End,
 ) -> Ended {
     if let Some(status) = *end.borrow() {
@@ -129,6 +159,8 @@ async fn receive(
     };
     let mut save = interval(SAVE_EVERY);
     save.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut group = interval(GROUP_EVERY);
+    group.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         tokio::select! {
             biased;
@@ -140,8 +172,12 @@ async fn receive(
                     reply.changed = saved.is_err();
                 }
             }
+            _ = group.tick(), if live.is_pending() => live.flush(),
             event = stream.next() => match event {
-                Ok(Some(event)) => reply.add(event),
+                Ok(Some(event)) => {
+                    live.add(&event);
+                    reply.add(event);
+                }
                 Ok(None) => return finish(stream, reply),
                 Err(error) => return Ended::Failed(error),
             },
@@ -186,21 +222,13 @@ impl Reply {
     fn add(&mut self, event: Event) {
         match event {
             Event::PartStarted { kind, .. } => {
-                self.parts.push(match kind {
-                    PartKind::Text => PartBody::Text(String::new()),
-                    PartKind::Reasoning => PartBody::Reasoning(String::new()),
-                    PartKind::Refusal => PartBody::Refusal(String::new()),
-                    PartKind::Unknown { provider, kind } => PartBody::Unknown { provider, kind },
-                });
+                self.parts.push(PartBody::empty(kind));
                 self.first_token_at.get_or_insert_with(store::now);
                 self.changed = true;
             }
-            Event::PartDelta { text: more, .. } => {
-                if let Some(
-                    PartBody::Text(text) | PartBody::Reasoning(text) | PartBody::Refusal(text),
-                ) = self.parts.last_mut()
-                {
-                    text.push_str(&more);
+            Event::PartDelta { text, .. } => {
+                if let Some(body) = self.parts.last_mut() {
+                    body.push_str(&text);
                     self.changed = true;
                 }
             }

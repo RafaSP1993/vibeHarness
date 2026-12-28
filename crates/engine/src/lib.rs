@@ -4,15 +4,18 @@
 mod history;
 pub mod simulated;
 mod turn;
+mod updates;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use domain::Id;
+use domain::{Id, Micros};
 use providers::Provider;
-use store::{ConversationError, PastTurn, Started, Status, Store, StoreError};
+use store::{ConversationError, PastTurn, Scope, Started, Status, Store, StoreError};
 use tokio::sync::watch;
+
+pub use updates::{Fragment, Refusal, Snapshot, Subscription, SubscriptionId, Update, Updates};
 
 /// The most tokens of a reply, with its reasoning.
 const MAX_OUTPUT: u32 = 16_384;
@@ -50,6 +53,7 @@ impl From<StoreError> for SendError {
 pub struct Engine {
     store: Store,
     provider: Arc<dyn Provider>,
+    updates: Updates,
     state: Arc<Mutex<State>>,
     /// How many turns run.
     count: watch::Sender<usize>,
@@ -58,15 +62,17 @@ pub struct Engine {
 #[derive(Default)]
 struct State {
     closing: bool,
+    warned: Warned,
     /// To each turn, how it must end.
     running: HashMap<Id, watch::Sender<Option<Status>>>,
 }
 
 impl Engine {
-    pub fn new(store: Store, provider: Arc<dyn Provider>) -> Self {
+    pub fn new(store: Store, provider: Arc<dyn Provider>, updates: Updates) -> Self {
         Self {
             store,
             provider,
+            updates,
             state: Arc::default(),
             count: watch::Sender::new(0),
         }
@@ -115,6 +121,11 @@ impl Engine {
             Ok(())
         })
         .await
+    }
+
+    /// Where the windows subscribe.
+    pub fn updates(&self) -> &Updates {
+        &self.updates
     }
 
     /// Ends the reply and keeps its text. If it had already ended, it does nothing.
@@ -190,11 +201,13 @@ impl Engine {
             let _ = self.store.finish_turn(turn_id, Status::Interrupted).await;
             return;
         }
+        self.turn_changed(instance_id, turn_id, Status::Running, None);
         let engine = self.clone();
         tokio::spawn(async move {
             let run = turn::run(engine.clone(), turn_id, instance_id, end);
             // Also if it panics, the conversation has to stay usable.
-            let status = tokio::spawn(run).await.unwrap_or(Status::Failed);
+            let outcome = tokio::spawn(run).await;
+            let (status, refusal) = outcome.unwrap_or((Status::Failed, None));
             let save = || engine.store.finish_turn(turn_id, status);
             // Without this, the conversation would accept nothing else.
             while turn::insist(save).await.is_err() && !engine.state().closing {
@@ -207,8 +220,52 @@ impl Engine {
                 state.running.remove(&turn_id);
             }
             drop(state);
+            engine.turn_changed(instance_id, turn_id, status, refusal);
             engine.count.send_modify(|count| *count -= 1);
         });
+    }
+}
+
+/// What was already warned: day, limit and percent.
+type Warned = Option<(String, Micros, u8)>;
+
+impl Engine {
+    fn turn_changed(&self, instance_id: Id, turn_id: Id, status: Status, refusal: Option<Refusal>) {
+        self.updates.publish(Update::TurnChanged {
+            instance_id,
+            turn_id,
+            status,
+            refusal,
+        });
+    }
+
+    /// Warns once at 80% and once at 100% of the limit of the day. `least` is what is already
+    /// known, because a call that does not fit also reaches the limit.
+    async fn warn_of_day(&self, least: u8) {
+        let Ok(day) = self.store.day_spending(store::now()).await else {
+            return;
+        };
+        let Some(limit) = day.limit else {
+            return;
+        };
+        let used = i128::from(day.used.get()) * 100;
+        let reached = |percent: u8| used >= i128::from(limit.get()) * i128::from(percent);
+        let percent = match () {
+            () if least == 100 || reached(100) => 100,
+            () if reached(80) => 80,
+            () => return,
+        };
+        let mut state = self.state();
+        let before = match &state.warned {
+            Some((date, old, percent)) if *date == day.date && *old == limit => *percent,
+            _ => 0,
+        };
+        if percent > before {
+            state.warned = Some((day.date, limit, percent));
+            let scope = Scope::DayCost;
+            self.updates
+                .publish(Update::BudgetWarning { scope, percent });
+        }
     }
 }
 

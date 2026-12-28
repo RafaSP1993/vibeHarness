@@ -49,6 +49,25 @@ pub enum PartBody {
     Unknown { provider: String, kind: String },
 }
 
+impl PartBody {
+    pub fn empty(kind: PartKind) -> Self {
+        match kind {
+            PartKind::Text => Self::Text(String::new()),
+            PartKind::Reasoning => Self::Reasoning(String::new()),
+            PartKind::Refusal => Self::Refusal(String::new()),
+            PartKind::Unknown { provider, kind } => Self::Unknown { provider, kind },
+        }
+    }
+
+    /// An unknown part has no text.
+    pub fn push_str(&mut self, more: &str) {
+        match self {
+            Self::Text(text) | Self::Reasoning(text) | Self::Refusal(text) => text.push_str(more),
+            Self::Unknown { .. } => {}
+        }
+    }
+}
+
 /// Without the text, which may be private.
 impl fmt::Debug for PartBody {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

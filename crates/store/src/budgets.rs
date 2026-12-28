@@ -16,6 +16,15 @@ pub struct Limits {
     pub day_cost: Option<Micros>,
 }
 
+/// Money of one day, with what is reserved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DaySpending {
+    /// The day of the computer: `2026-12-28`.
+    pub date: String,
+    pub used: Micros,
+    pub limit: Option<Micros>,
+}
+
 /// The limit that refused a call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
@@ -43,6 +52,18 @@ pub enum BudgetError {
 impl Store {
     pub async fn limits(&self) -> Result<Limits, StoreError> {
         self.read(limits).await
+    }
+
+    pub async fn day_spending(&self, now: Millis) -> Result<DaySpending, StoreError> {
+        self.read(move |connection| {
+            let date = local_day(connection, now)?;
+            Ok(DaySpending {
+                used: used(connection, "day", &date)?.cost,
+                limit: limits(connection)?.day_cost,
+                date,
+            })
+        })
+        .await
     }
 
     pub async fn save_limits(&self, limits: Limits) -> Result<(), StoreError> {
@@ -106,11 +127,7 @@ pub(crate) fn reserve(
 ) -> Result<Result<Reservation, BudgetError>, StoreError> {
     let limits = limits(connection)?;
     let turn_id = turn_id.to_string();
-    let day: String = connection.query_row(
-        "SELECT date(?1, 'unixepoch', 'localtime')",
-        [now.div_euclid(1000)],
-        |row| row.get(0),
-    )?;
+    let day = local_day(connection, now)?;
     let turn = used(connection, "turn_id", &turn_id)?;
     let today = used(connection, "day", &day)?;
 
@@ -150,6 +167,11 @@ pub(crate) fn settle(connection: &Connection, id: Id, cost: Micros) -> Result<()
         return Err(rusqlite::Error::StatementChangedRows(changed).into());
     }
     Ok(())
+}
+
+fn local_day(connection: &Connection, now: Millis) -> Result<String, StoreError> {
+    let sql = "SELECT date(?1, 'unixepoch', 'localtime')";
+    Ok(connection.query_row(sql, [now.div_euclid(1000)], |row| row.get(0))?)
 }
 
 struct Used {

@@ -1,151 +1,15 @@
-use std::sync::Arc;
+mod common;
+
 use std::time::Duration;
 
-use domain::{
-    CallError, Charged, ErrorKind, Event, Id, Labels, Micros, Part, PartBody, PartKind, StopReason,
-};
-use engine::simulated::{Simulated, Step, end, reply};
-use engine::{Engine, MAX_MESSAGE, NewMessage, SendError};
+use domain::{Charged, ErrorKind, Event, Id, Labels, PartBody, PartKind, StopReason};
+use engine::simulated::{Step, end, reply};
+use engine::{MAX_MESSAGE, NewMessage, SendError};
 use providers::Sent;
-use store::{ConversationError, Instance, Limits, Started, Status, Store, StoredMessage};
-use tempfile::{TempDir, tempdir};
+use store::{ConversationError, Started, Status, Store};
 use tokio::time::{Instant, sleep, timeout};
 
-const PERSONAL: &str = "01980000-0000-7000-8000-000000000001";
-const QUICK: Duration = Duration::from_millis(1);
-const LONG: Duration = Duration::from_secs(600);
-/// 100 tokens read and 50 written, with the price of the default model.
-const COST: i64 = 175;
-
-struct App {
-    engine: Engine,
-    store: Store,
-    model: Arc<Simulated>,
-    chat: Instance,
-    _dir: TempDir,
-}
-
-impl App {
-    async fn new(scripts: impl IntoIterator<Item = Vec<Step>>) -> Self {
-        let dir = tempdir().unwrap();
-        let store = Store::open(&dir.path().join("app.db")).unwrap();
-        let model = Arc::new(Simulated::new(scripts));
-        Self {
-            engine: Engine::new(store.clone(), model.clone()),
-            chat: new_chat(&store).await,
-            store,
-            model,
-            _dir: dir,
-        }
-    }
-
-    async fn try_send(&self, text: &str) -> Result<Started, SendError> {
-        let message = NewMessage {
-            id: Id::new(),
-            instance_id: self.chat.id,
-            text: text.into(),
-        };
-        self.engine.send(message).await
-    }
-
-    async fn send(&self, text: &str) -> Id {
-        turn_of(self.try_send(text).await)
-    }
-
-    async fn messages(&self) -> Vec<StoredMessage> {
-        messages(&self.store, &self.chat).await
-    }
-
-    /// The messages once nothing runs.
-    async fn ended(&self) -> Vec<StoredMessage> {
-        ended(&self.store, &self.chat).await
-    }
-
-    async fn limit(&self, turn_cost: Option<i64>, day_cost: Option<i64>) {
-        let micros = |value| Micros::new(value).unwrap();
-        let limits = Limits {
-            turn_cost: turn_cost.map(micros),
-            turn_calls: 25,
-            day_cost: day_cost.map(micros),
-        };
-        self.store.save_limits(limits).await.unwrap();
-    }
-
-    fn calls(&self) -> usize {
-        self.model.received().len()
-    }
-
-    async fn wait_for_text(&self, text: &str) {
-        let wait = async {
-            while self.messages().await.get(1).map(shown).as_deref() != Some(text) {
-                pause().await;
-            }
-        };
-        timeout(Duration::from_secs(5), wait)
-            .await
-            .expect("no text");
-    }
-}
-
-async fn new_chat(store: &Store) -> Instance {
-    let model = store.models().await.unwrap()[0].id;
-    let project = PERSONAL.parse().unwrap();
-    let made = store.create_instance(Id::new(), project, model).await;
-    made.unwrap()
-}
-
-async fn messages(store: &Store, chat: &Instance) -> Vec<StoredMessage> {
-    store.messages(chat.id, None).await.unwrap().items
-}
-
-async fn ended(store: &Store, chat: &Instance) -> Vec<StoredMessage> {
-    loop {
-        let messages = messages(store, chat).await;
-        if messages.iter().all(|m| m.turn_status != Status::Running) {
-            return messages;
-        }
-        pause().await;
-    }
-}
-
-/// Also with the clock of the test stopped, it lets the database work.
-async fn pause() {
-    tokio::task::spawn_blocking(|| std::thread::sleep(Duration::from_millis(5)))
-        .await
-        .unwrap();
-}
-
-fn turn_of(started: Result<Started, SendError>) -> Id {
-    match started {
-        Ok(Started::New { turn_id }) => turn_id,
-        other => panic!("{other:?}"),
-    }
-}
-
-fn shown(message: &StoredMessage) -> String {
-    let text = |part: &Part| match part.body() {
-        PartBody::Text(text) => text.clone(),
-        other => format!("[{other:?}]"),
-    };
-    message.parts.iter().map(text).collect()
-}
-
-fn failure(kind: ErrorKind) -> CallError {
-    CallError {
-        kind,
-        code: None,
-        retry_after: None,
-        charged: Charged::No,
-    }
-}
-
-/// Writes one piece and then says nothing else.
-fn stuck(text: &str) -> Vec<Step> {
-    let mut steps = reply(text, Duration::ZERO);
-    steps.truncate(3);
-    steps.push(Step::Wait(LONG));
-    steps
-}
+use common::*;
 
 #[tokio::test]
 async fn a_message_gets_its_reply() {
