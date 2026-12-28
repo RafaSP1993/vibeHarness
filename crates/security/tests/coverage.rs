@@ -58,6 +58,11 @@ fn every_threat_is_covered() {
     for folder in ["app/src", "app/tests", "crates", "ui/src"] {
         sources(&root().join(folder), &mut code);
     }
+    let ignored: Vec<_> = code
+        .split("#[ignore")
+        .skip(1)
+        .filter_map(|after| after.split_once("fn ")?.1.split('(').next())
+        .collect();
     for (id, cells) in coverage {
         let [tests, later, ..] = cells[..] else {
             panic!("{id} needs its tests and its milestone");
@@ -65,10 +70,7 @@ fn every_threat_is_covered() {
         let tests: Vec<_> = tests.split('`').skip(1).step_by(2).collect();
         assert!(!tests.is_empty() || !later.is_empty(), "{id} has nothing");
         for test in tests {
-            assert!(
-                !code.contains(&format!("#[ignore]\nfn {test}()")),
-                "{id}: `{test}` does not run"
-            );
+            assert!(!ignored.contains(&test), "{id}: `{test}` does not run");
             let exists = code.contains(&format!("fn {test}()"))
                 || code.contains(&format!("it('{test}'"))
                 || (test.starts_with("scripts/") && root().join(test).is_file());
