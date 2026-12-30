@@ -10,7 +10,7 @@
 
 **Spec:** [roadmap.md](roadmap.md) (milestone 3), [api-contract.md](../architecture/api-contract.md) sections 4 and 6, [context-architecture.md](../architecture/context-architecture.md) sections 4 to 6, [database-schema.md](../architecture/database-schema.md) sections 5 and 6, [threat-model.md](../architecture/threat-model.md).
 
-**Status:** approved by the user on 2026-12-28, with the five decisions at the end. In progress.
+**Status:** approved by the user on 2026-12-28, with the five decisions at the end. Finished and accepted on 2026-12-30.
 
 ## Global Constraints
 
@@ -521,7 +521,7 @@ indexes_the_conversations_that_already_exist()
 - [x] **Step 2:** Install the version of milestone 2, write, install this one over it. Expected: the copy before the update exists and every conversation is there.
 - [x] **Step 3:** Fresh review of the whole milestone, and one round of fixes, each with its test.
 - [x] **Step 4:** Update the threat model, the contract and the schema with what was built.
-- [ ] **Step 5:** Demo to the user.
+- [x] **Step 5:** Demo to the user.
 
 ## Test Strategy
 
@@ -556,7 +556,7 @@ indexes_the_conversations_that_already_exist()
 - [x] A restored copy matches the original in every table, also with only the recovery key.
 - [x] A deleted conversation leaves no text in the database or its files.
 - [x] CI passes with 80% of lines or more, and all the attacks fail.
-- [ ] Demo to the user, who approves before milestone 4.
+- [x] Demo to the user, who approves before milestone 4.
 
 **Order:** 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8, then 9 → 10 → 11 → 12 → 13. Task 12 does not depend on 9 to 11 and can go before.
 
