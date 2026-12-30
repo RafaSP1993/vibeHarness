@@ -10,7 +10,7 @@
 
 **Spec:** [roadmap.md](roadmap.md) (milestone 4), [message-format.md](../architecture/message-format.md) sections 2 and 6 to 8, [context-architecture.md](../architecture/context-architecture.md) sections 6 and 8, [threat-model.md](../architecture/threat-model.md) (S3, I6, D3), [api-contract.md](../architecture/api-contract.md), [database-schema.md](../architecture/database-schema.md).
 
-**Status:** proposed on 2026-12-28, waiting for the user's review and the decisions at the end. It starts when milestone 3 is accepted.
+**Status:** proposed on 2026-12-28, waiting for the user's review and the decisions at the end. Milestone 3 was accepted on 2026-12-30, and this plan was checked that day against what it built.
 
 ## Global Constraints
 
@@ -167,7 +167,7 @@ This is the Gemini prototype that milestone 0 left pending, extended to the othe
 
 ### Task 2: Catalog and prices
 
-**Files:** Create `crates/store/src/{catalog.rs,migrations/007_providers.sql}`. Modify `crates/domain/src/call.rs`, `crates/store/src/{lib.rs,calls.rs,conversations.rs}`.
+**Files:** Create `crates/store/src/{catalog.rs,migrations/007_providers.sql}`. Modify `crates/domain/src/call.rs`, `crates/store/src/{lib.rs,calls.rs,conversations.rs,deletion.rs}`.
 
 **Interfaces — produces:**
 
@@ -184,7 +184,7 @@ impl Prices {
 pub provider: String, pub max_output: u32, pub effort: Option<String>
 ```
 
-**Migration 007** (005 and 006 belong to milestone 3):
+**Migration 007:**
 
 - `providers`: the rows `anthropic`, `openai`, `gemini` and `ollama`, and the column `default_allowed`, 1 only for `mistral`.
 - `models`: `max_output` and `effort`. 16,384 tokens for Mistral, as now, and 32,768 for the cloud models of this milestone, because their reasoning counts in it. Effort `medium` for all of them.
@@ -192,6 +192,7 @@ pub provider: String, pub max_output: u32, pub effort: Option<String>
 - `project_providers (project_id, provider_id)`, with Mistral for every existing project.
 - `fallback_model_id` in `projects`, empty.
 - `fallback_from` in `model_calls`: the model that should have answered, or empty. Also an index on `started_at`, for the statistics.
+- `usage_history`: `has_maximum`, 1 if some cost added there is not exact. It is 1 in the old rows, because it was not saved. Deleting a conversation fills it from now on.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -249,7 +250,8 @@ Engine::new(store: Store, providers: Providers, updates: Updates) -> Engine
 - A complete reply of the same format goes as its replay record. Any other goes as its visible text, without the reasoning, and never says which model wrote it.
 - `same_start` is true if the call used the current `prompt_version` and `instruction_version`. As versions only grow, the false ones are always the oldest.
 - A reply that the provider refused is shown on screen but is never sent back.
-- The count of tokens of an earlier call is only valid with the same model and instructions, as in milestone 3.
+- The count of tokens of an earlier call is used as in milestone 3: exact with the same setup, plus the size of the instructions if they changed, and doubled with another model.
+- **Except for a local model:** there the count of another model is not used, only the size in bytes. A cloud provider refuses what does not fit, but Ollama could cut it without saying so.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -260,6 +262,7 @@ coming_back_uses_the_old_records()              // A, B, A: the first reply of A
 new_instructions_mark_the_old_records()         // undoing the change too
 a_refused_reply_is_not_sent_back()
 labels_survive_a_change_of_provider()
+a_local_model_ignores_the_count_of_another_one()
 a_model_without_adapter_says_so()               // no call, and the message is kept
 mistral_sends_the_same_bytes_as_before()        // fixtures made before this task
 ```
@@ -469,7 +472,7 @@ a_local_call_costs_nothing_and_counts()
 
 ### Task 8: Providers allowed in each project
 
-**Files:** Create `crates/store/src/allowed.rs`. Modify `crates/store/src/{calls.rs,projects.rs}`, `crates/engine/src/{lib.rs,turn.rs,updates.rs}`.
+**Files:** Create `crates/store/src/allowed.rs`. Modify `crates/store/src/{calls.rs,projects.rs}`, `crates/engine/src/{lib.rs,turn.rs,updates.rs}`, `app/src/backups/mod.rs`.
 
 **Interfaces — produces:**
 
@@ -480,8 +483,8 @@ impl Store {
     pub async fn save_project_providers(&self, new: ProjectProviders) -> Result<ProjectProviders, ProjectError>
     pub async fn default_providers(&self) -> Result<Vec<String>, StoreError>      // for new projects
     pub async fn save_default_providers(&self, allowed: Vec<String>) -> Result<(), StoreError>
-    pub async fn start_call(&self, turn_id: Id, model_id: Id, fallback_from: Option<Id>,
-                            highest: Micros, prompt_version: u32, now: Millis) -> Result<Call, StartError>
+    pub async fn start_call(&self, turn_id: Id, highest: Micros, setup: Setup,
+                            fallback_from: Option<Id>, now: Millis) -> Result<Call, StartError>
 }
 pub enum StartError { Budget(BudgetError), NotAllowed }     // BudgetError already has Store
 // ProjectError gains: FallbackNotAllowed. SendError and Refusal gain: ProviderNotAllowed
@@ -490,9 +493,10 @@ pub enum StartError { Budget(BudgetError), NotAllowed }     // BudgetError alrea
 **Rules:**
 
 - `start_call` checks the provider in the same transaction that records the call. Without its row in `project_providers`, there is no call.
-- `send` checks it before, so the text stays in the box. A waiting message that fails becomes `held`, as in milestone 3.
+- `send` checks it before, so the text stays in the box. A waiting message is checked before its turn starts and becomes `held`, like one that does not fit.
 - A new project starts with the providers marked `default_allowed`: only Mistral, until the user changes it in the protected window.
 - `version` is the one of the project, so a rename and this change cannot overwrite each other.
+- Restoring a copy could bring back a provider that the user had taken out. So each project keeps from the copy only what it allows now, or what the default list of now allows if the project no longer exists. The default list stays as it is now, and the fallbacks are cleared. The question of the restore says it.
 - Saving a key allows nothing by itself. Taking a provider out does not cut a reply that is being written.
 - The change is only in the protected window, and goes to the audit log with the names of the providers.
 
@@ -504,13 +508,14 @@ taking_it_out_between_two_retries_stops_them()
 each_project_has_its_own_list()
 a_new_project_starts_with_the_default_ones()
 existing_projects_only_have_mistral()
+a_restored_copy_allows_nothing_more()           // in app/src/backups
 the_fallback_must_be_allowed()                  // when saving, and when its provider is taken out
 the_change_is_in_the_audit()
 ```
 
-- [ ] **Step 2:** `cargo test -p store -p engine`. Expected: they do not compile.
+- [ ] **Step 2:** `cargo test -p store -p engine -p vibeharness`. Expected: they do not compile.
 - [ ] **Step 3:** Implement. Taking out the provider of the fallback also clears the fallback.
-- [ ] **Step 4:** `cargo test -p store -p engine`. Expected: all pass.
+- [ ] **Step 4:** `cargo test -p store -p engine -p vibeharness`. Expected: all pass.
 - [ ] **Step 5:** Commit `feat(store): choose the providers of each project`.
 
 ---
@@ -591,7 +596,7 @@ impl Store {
 }
 ```
 
-- The totals add `model_calls` and `usage_history`, so deleting a conversation does not change what was spent. The times come only from the calls that still exist.
+- The totals add `model_calls` and `usage_history`, so deleting a conversation does not change what was spent. The times come only from the calls that still exist. `has_maximum` comes from both.
 - Stopped calls count, but not as errors. Speed is the output after the first token divided by its time, only for complete calls.
 - No project means all of them. This is the only query that crosses projects, and it returns numbers, never texts.
 - The day is the one that the limits already use.
@@ -601,6 +606,7 @@ impl Store {
 ```rust
 adds_calls_by_model()                           // by hand, with 3 models and 2 days
 a_deleted_conversation_still_counts_once()
+a_deleted_unknown_cost_is_still_marked()
 the_first_day_and_the_last_are_included()
 a_project_only_sees_its_own()
 an_unknown_cost_is_marked()
@@ -640,9 +646,9 @@ the_same_total_as_the_spending_of_the_day()
 
 ### Task 12: Providers on screen
 
-**Files:** Create `ui/src/app/chat/model-picker/`, `ui/src/app/protected/providers/`. Modify `ui/src/app/protected/keys/`, `ui/src/app/chat/{composer,turn}/`.
+**Files:** Create `ui/src/app/chat/model-picker/`, `ui/src/app/protected/providers/`. Modify `ui/src/app/protected/keys/`, `ui/src/app/chat/{chat.component.*,turn/,waiting/}`.
 
-- The list of models is grouped by provider, with the price of each. The ones that cannot be used are at the end, with the reason and a button: *Añadir clave* or *Permitir en este proyecto*, which open the protected window.
+- The list of models replaces the one of milestone 3, next to the box, and is grouped by provider, with the price of each. The ones that cannot be used are at the end, with the reason and a button: *Añadir clave* or *Permitir en este proyecto*, which open the protected window.
 - The first time that a conversation goes to a new provider, a line above the box says it before sending: *"Claude recibirá toda esta conversación"*. It does not ask for a click.
 - A reply of the fallback says *"Respondió Mistral Large 4 porque Claude Opus 5.6 no estaba disponible"*.
 - Protected window, *Proveedores*: for each project, which providers can be used and the fallback model, *Ninguno* at the start. Also the ones of new projects, and the local models with their context.
@@ -683,13 +689,13 @@ the_same_total_as_the_spending_of_the_day()
 
 ### Task 14: Real app, review and demo
 
-**Files:** Modify `scripts/{chat-app.mjs,test-installer.ps1}`, `docs/security/coverage.md`, `docs/architecture/*.md`, `docs/plan/{roadmap,milestone-4}.md`, `README.md`.
+**Files:** Modify `scripts/{chat-app,daily-app}.mjs`, `scripts/test-installer.ps1`, `docs/security/coverage.md`, `docs/architecture/*.md`, `docs/plan/{roadmap,milestone-4}.md`, `README.md`.
 
-- [ ] **Step 1:** Test in the installed demo, with one simulated model per format: a conversation goes through the five providers and returns to the first one, with new instructions in the middle. Each simulated model checks the history that it receives.
+- [ ] **Step 1:** Test in the installed demo, with one simulated model per format: a conversation goes through the five providers and returns to the first one, with new instructions in the middle. Each simulated model checks the history that it receives. Closing the window only hides it: the test ends the app from the menu of the icon next to the clock.
 - [ ] **Step 2:** In the same test: one provider fails and the fallback answers; a provider is taken out of the project and nothing more reaches it.
 - [ ] **Step 3:** Install the version of milestone 3, write, and install this one over it. Expected: every conversation is there and only Mistral is allowed.
 - [ ] **Step 4:** Fresh review of the whole milestone, and one round of fixes, each with its test.
-- [ ] **Step 5:** Update the threat model, its coverage (I6 and D3), the format, the contract and the schema with what was built.
+- [ ] **Step 5:** Update the threat model, the format, the contract and the schema with what was built. In `coverage.md`, fill the rows I6 and D3, and add one row for each new threat of this plan.
 - [ ] **Step 6:** Demo to the user on their computer, with their real keys: one conversation through every provider, and its cost compared with the panel of each one.
 
 ## Test Strategy
@@ -713,6 +719,7 @@ the_same_total_as_the_spending_of_the_day()
 | I6, data goes to an unwanted provider | Completed: allowed per project, only from the protected window, and checked in the transaction that records the call |
 | D3, a provider fails | Completed: retries with a limit, a pause after 5 failures, and an optional fallback inside the allowed list |
 | S3, a false server receives the messages | The cloud ones keep TLS and the key tied to its host. **New, accepted:** a program of this computer that takes the port of Ollama first could read the conversations sent to a local model. It never gets a key, and a program like that can already read the files of the user |
+| **New:** a restored copy allows again a provider that the user had taken out | A restore never allows more than what was allowed before it |
 | I4, a tool reaches internal services | The way to Ollama is not an address that a tool can ask for, and only has three paths |
 | **New:** a "local" model that runs in the cloud | Refused in the list, when saving and before each turn |
 | **New:** a changed replay record gives orders or breaks the conversation | Only known blocks of the assistant are accepted; without them, the conversation goes on with its text |
