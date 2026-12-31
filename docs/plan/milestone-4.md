@@ -10,7 +10,7 @@
 
 **Spec:** [roadmap.md](roadmap.md) (milestone 4), [message-format.md](../architecture/message-format.md) sections 2 and 6 to 8, [context-architecture.md](../architecture/context-architecture.md) sections 6 and 8, [threat-model.md](../architecture/threat-model.md) (S3, I6, D3), [api-contract.md](../architecture/api-contract.md), [database-schema.md](../architecture/database-schema.md).
 
-**Status:** proposed on 2026-12-28, waiting for the user's review and the decisions at the end. Milestone 3 was accepted on 2026-12-30, and this plan was checked that day against what it built.
+**Status:** approved by the user on 2026-12-31, with the five decisions at the end as recommended. In progress. Checked on 2026-12-30 against what milestone 3 built.
 
 ## Global Constraints
 
