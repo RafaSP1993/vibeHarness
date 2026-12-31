@@ -117,6 +117,9 @@ const providers = {
       model,
       messages: [{ role: 'system', content: rules }, ...items],
       stream,
+      // An error, instead of cutting the conversation in silence.
+      truncate: false,
+      shift: false,
       options: { num_ctx: 4096, num_predict: most },
     }),
     reply: (answer) => [answer.message],
@@ -264,7 +267,8 @@ const pause = () => new Promise((done) => setTimeout(done, 1500));
 await mkdir(folder, { recursive: true });
 for (const [name, body] of Object.entries(cases)) {
   if (only && only !== name) continue;
-  if (name === 'error-key' && provider === 'ollama') continue;
+  // It has no key, and accepts any limit.
+  if (provider === 'ollama' && ['error-key', 'error-field'].includes(name)) continue;
   const answer = await send(body, name === 'error-key' ? 'INVENTED-KEY' : key);
   const content = await answer.text();
   console.log(name, answer.status, content.length);

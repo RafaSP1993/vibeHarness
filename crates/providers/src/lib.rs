@@ -1,7 +1,9 @@
 //! Turns our messages into requests of each provider, and its replies into our events.
 
 mod http;
+mod lines;
 pub mod mistral;
+pub mod ollama;
 mod sse;
 
 use std::pin::Pin;
@@ -20,6 +22,8 @@ pub struct CallInput {
     /// The ones of the user for the project.
     pub instructions: Option<String>,
     pub history: Vec<Sent>,
+    /// The input and the reply together.
+    pub context_window: u64,
     pub max_output: u32,
     /// `None` if the model has no such choice.
     pub effort: Option<String>,

@@ -78,6 +78,7 @@ mod tests {
             policy: "Be brief.".into(),
             instructions: None,
             history,
+            context_window: 128_000,
             max_output: 16_384,
             effort: None,
         }

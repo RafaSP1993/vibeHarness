@@ -1,0 +1,6 @@
+{"model":"qwen3:0.6b","created_at":"2026-12-31T03:02:46.763610054Z","message":{"role":"assistant","content":"","thinking":"Okay"},"done":false}
+{"model":"qwen3:0.6b","created_at":"2026-12-31T03:02:46.784765091Z","message":{"role":"assistant","content":"","thinking":","},"done":false}
+{"model":"qwen3:0.6b","created_at":"2026-12-31T03:02:46.808966794Z","message":{"role":"assistant","content":"","thinking":" the"},"done":false}
+{"model":"qwen3:0.6b","created_at":"2026-12-31T03:02:46.828276846Z","message":{"role":"assistant","content":"","thinking":" user"},"done":false}
+{"model":"qwen3:0.6b","created_at":"2026-12-31T03:02:49.315071776Z","message":{"role":"assistant","content":"","thinking":" is"},"done":false}
+{"error":"an error was encountered while running the model: unexpected EOF"}

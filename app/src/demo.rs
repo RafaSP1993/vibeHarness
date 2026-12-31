@@ -137,6 +137,7 @@ mod tests {
             policy: String::new(),
             instructions: instructions.map(Into::into),
             history: vec![Sent::User(message.into())],
+            context_window: 128_000,
             max_output: 1,
             effort: None,
         }

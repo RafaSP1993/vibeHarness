@@ -81,6 +81,7 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
             policy: POLICY.into(),
             instructions: context.instructions.clone(),
             history: prompt.sent.clone(),
+            context_window: context.model.context_window,
             max_output: context.model.max_output,
             effort: context.model.effort.clone(),
         };

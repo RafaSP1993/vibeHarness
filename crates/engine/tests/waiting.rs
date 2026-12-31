@@ -295,6 +295,8 @@ async fn a_waiting_message_keeps_its_quote_and_its_model() {
     app.send("a").await;
     let seen = app.ended().await;
     let turn = app.send("b").await;
+    // Or the next one would take its script.
+    app.wait_for_live("Two").await;
     let models = app.store.models().await.unwrap();
     let source = QuoteRange {
         message_id: seen[1].id,
