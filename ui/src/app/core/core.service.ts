@@ -9,6 +9,7 @@ import type { Conversation } from '../generated/Conversation';
 import type { ConversationPage } from '../generated/ConversationPage';
 import type { FoundConversation } from '../generated/FoundConversation';
 import type { InstructionsVersion } from '../generated/InstructionsVersion';
+import type { LocalModels } from '../generated/LocalModels';
 import type { MessagePage } from '../generated/MessagePage';
 import type { ModelChoice } from '../generated/ModelChoice';
 import type { PendingApproval } from '../generated/PendingApproval';
@@ -211,5 +212,15 @@ export class CoreService {
   }
   saveDefaultProviders(allowed: string[]): Promise<void> {
     return invoke('default_providers_save', { allowed });
+  }
+  /** The models of this computer: the installed ones and the saved ones. */
+  localModels(): Promise<LocalModels> {
+    return invoke('local_models_list');
+  }
+  saveLocalModel(name: string, context: number): Promise<void> {
+    return invoke('local_models_save', { name, context });
+  }
+  removeLocalModel(id: string): Promise<void> {
+    return invoke('local_models_remove', { id });
   }
 }

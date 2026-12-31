@@ -11,6 +11,7 @@ const core = {
   backups: never,
   retention: never,
   defaultProviders: never,
+  localModels: never,
 };
 
 async function show(section: string): Promise<HTMLElement> {

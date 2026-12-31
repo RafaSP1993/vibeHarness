@@ -13,11 +13,15 @@ const PROBLEMS: Record<CallProblem, Ending> = {
   rate_limit: { text: 'El proveedor no acepta más peticiones por ahora. Espera un poco.' },
   overloaded: { text: 'El proveedor está saturado. Espera un poco.' },
   timeout: { text: 'El proveedor ha tardado demasiado en responder.' },
-  network: { text: 'Se ha cortado la conexión. Comprueba tu internet.' },
+  network: {
+    text: 'No se ha podido conectar. Comprueba tu internet, o abre Ollama si el modelo es de este ordenador.',
+  },
   context_too_long: { text: 'La conversación ya no cabe en el modelo. Empieza una nueva.' },
   auth: { text: 'Falta la clave del proveedor, o no es válida.', section: 'keys' },
   billing: { text: 'Tu cuenta del proveedor no tiene saldo o un pago. Revísalo en su web.' },
-  invalid_request: { text: 'El proveedor no ha entendido la petición. Es un fallo de la app.' },
+  invalid_request: {
+    text: 'El proveedor no ha aceptado la petición. Si el modelo es de este ordenador, comprueba que sigue en Ollama.',
+  },
   content_policy: { text: 'El proveedor no permite este contenido. Escríbelo de otra manera.' },
 };
 
