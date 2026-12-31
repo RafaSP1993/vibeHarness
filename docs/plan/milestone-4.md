@@ -680,7 +680,7 @@ the_same_total_as_the_spending_of_the_day()
 
 ### Task 13: Statistics on screen
 
-**Files:** Create `ui/src/app/stats/`. Modify `ui/src/app/app.ts`.
+**Files:** Create `ui/src/app/stats/`. Modify `ui/src/app/chat/chat.component.*`.
 
 - Filters: 7, 30 or 90 days, and one project or all of them.
 - Above, what was spent and the number of calls. Below, a bar for each day, divided by provider, and a table with one row per model: calls, errors, tokens, cached part, cost, time to the first word and speed. Each column can be sorted.
@@ -688,11 +688,11 @@ the_same_total_as_the_spending_of_the_day()
 - The colors are never the only sign, and the bars have the same data in a table for screen readers.
 - A line explains that speed also depends on the length of each question, so it is not a test of quality.
 
-- [ ] **Step 1: Write the failing tests** for each point above, and: without data it says so; a late answer of an earlier filter is ignored; amounts under one cent are not shown as zero; no accessibility violation of axe.
-- [ ] **Step 2:** `npm test`. Expected: the new ones fail.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** `npm test`, `npm run lint` and screenshots, light and dark. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(ui): show the statistics`.
+- [x] **Step 1: Write the failing tests** for each point above, and: without data it says so; a late answer of an earlier filter is ignored; amounts under one cent are not shown as zero; no accessibility violation of axe.
+- [x] **Step 2:** `npm test`. Expected: the new ones fail.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** `npm test`, `npm run lint` and screenshots. The app only has light colors. Expected: all pass.
+- [x] **Step 5:** Commit `feat(ui): show the statistics`.
 
 ---
 

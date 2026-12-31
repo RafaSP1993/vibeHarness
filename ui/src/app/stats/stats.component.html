@@ -1,0 +1,187 @@
+<main>
+  <header>
+    <h1 class="h5 mb-0">Estadísticas</h1>
+    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="closed.emit()">
+      Cerrar
+    </button>
+  </header>
+  <div class="body">
+    <div class="filters">
+      <div>
+        <label class="form-label small mb-1" for="stats-period">Días</label>
+        <select
+          #chosen
+          id="stats-period"
+          class="form-select form-select-sm"
+          (change)="choosePeriod(chosen.value)"
+        >
+          @for (one of periods; track one) {
+            <option [value]="one" [selected]="one === period()">Últimos {{ one }} días</option>
+          }
+        </select>
+      </div>
+      <div>
+        <label class="form-label small mb-1" for="stats-project">Proyecto</label>
+        <select
+          #choice
+          id="stats-project"
+          class="form-select form-select-sm"
+          (change)="chooseProject(choice.value)"
+        >
+          <option value="">Todos</option>
+          @for (one of projects(); track one.id) {
+            <option [value]="one.id" [selected]="one.id === project()">{{ one.name }}</option>
+          }
+        </select>
+      </div>
+    </div>
+
+    @if (problem(); as problem) {
+      <app-problem [problem]="problem" />
+    } @else if (!shown()) {
+      <p class="text-body-secondary">Leyendo…</p>
+    } @else if (!rows().length) {
+      <p>No hay llamadas en estos días. Aquí verás lo que gasta y tarda cada modelo.</p>
+    } @else {
+      <p class="total" role="status">
+        {{ total().maximum ? 'Como máximo' : '' }} <strong>{{ total().cost }}</strong> en
+        {{ total().calls }}
+      </p>
+
+      @if (spent().length) {
+        <section aria-labelledby="by-day">
+          <h2 class="h6" id="by-day">Gasto de cada día</h2>
+          <ul class="legend">
+            @for (provider of legend(); track provider) {
+              <li>
+                <span class="mark" [attr.data-provider]="provider"></span
+                >{{ providerName(provider) }}
+              </li>
+            }
+          </ul>
+          <!-- The same data is in the table below. -->
+          <div class="chart" aria-hidden="true" (pointerleave)="pointed.set(null)">
+            <span class="top">{{ money(top()) }}</span>
+            <div class="bars">
+              @for (day of days(); track day.day) {
+                <div
+                  class="bar"
+                  [class.pointed]="pointed() === day"
+                  (pointerenter)="pointed.set(day)"
+                >
+                  @for (part of day.parts; track part.provider) {
+                    <span
+                      [attr.data-provider]="part.provider"
+                      [style.height.%]="(part.cost / top()) * 100"
+                    ></span>
+                  }
+                </div>
+              }
+            </div>
+            <div class="ends">
+              <span>{{ dayName(days()[0].day) }}</span>
+              <span class="reading">
+                @if (pointed(); as day) {
+                  {{ dayName(day.day) }}:
+                  @for (part of day.parts; track part.provider) {
+                    {{ providerName(part.provider) }} {{ money(part.cost) }}{{ $last ? '' : ', ' }}
+                  } @empty {
+                    sin gasto
+                  }
+                }
+              </span>
+              <span>Hoy</span>
+            </div>
+          </div>
+          <details>
+            <summary>Ver el gasto en una tabla</summary>
+            <div
+              class="wide"
+              tabindex="0"
+              role="region"
+              aria-label="Gasto de cada día en una tabla"
+            >
+              <table class="table table-sm">
+                <thead>
+                  <tr>
+                    <th scope="col">Día</th>
+                    @for (provider of legend(); track provider) {
+                      <th scope="col" class="text-end">{{ providerName(provider) }}</th>
+                    }
+                    <th scope="col" class="text-end">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (day of spent(); track day.day) {
+                    <tr>
+                      <th scope="row">{{ dayName(day.day) }}</th>
+                      @for (provider of legend(); track provider) {
+                        <td class="text-end">{{ costIn(day, provider) }}</td>
+                      }
+                      <td class="text-end">{{ money(day.total) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+      }
+
+      <section aria-labelledby="by-model">
+        <h2 class="h6" id="by-model">Cada modelo</h2>
+        <div class="wide" tabindex="0" role="region" aria-label="Tabla de los modelos">
+          <table class="models table">
+            <thead>
+              <tr>
+                @for (column of columns; track column[0]) {
+                  <th scope="col" [attr.aria-sort]="orderOf(column[0])">
+                    <button type="button" (click)="sort(column[0])">
+                      {{ column[1] }}
+                      <span aria-hidden="true">{{
+                        { ascending: '▲', descending: '▼' }[orderOf(column[0]) ?? '']
+                      }}</span>
+                    </button>
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rows(); track row.id) {
+                <tr>
+                  <th scope="row">
+                    {{ row.values.name }}
+                    <span class="more">{{ providerName(row.provider) }}</span>
+                  </th>
+                  <td>{{ number(row.values.calls) }}</td>
+                  <td>{{ number(row.values.errors) }}</td>
+                  <td>{{ number(row.values.tokens) }}</td>
+                  <td>{{ part(row.values.cached) }}</td>
+                  <td>
+                    {{ row.cost }}
+                    @if (row.maximum) {
+                      <span class="more">como máximo</span>
+                    }
+                  </td>
+                  <td>
+                    {{ time(row.values.first) }}
+                    @if (row.slow) {
+                      <span class="more">lentas: {{ row.slow }}</span>
+                    }
+                  </td>
+                  <td>
+                    {{ number(row.values.speed) }}{{ row.values.speed === null ? '' : ' tokens/s' }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="small text-body-secondary">
+          La velocidad también depende de lo larga que sea cada pregunta: no mide la calidad de un
+          modelo. «Lentas» es lo que superan solo 5 de cada 100 respuestas.
+        </p>
+      </section>
+    }
+  </div>
+</main>

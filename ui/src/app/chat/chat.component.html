@@ -5,7 +5,7 @@
     (projectChosen)="chooseProject($event)"
     (projectDeleted)="projectDeleted($event)"
     (conversationDeleted)="conversationDeleted($event)"
-    (instructionsAsked)="instructing.set(true)"
+    (instructionsAsked)="showInstructions()"
   />
   @if (today(); as today) {
     <p class="today" [class.near]="today.near">
@@ -17,6 +17,14 @@
       }
     </p>
   }
+  <button
+    type="button"
+    class="btn btn-sm btn-link align-self-start px-0"
+    [attr.aria-pressed]="counting()"
+    (click)="showStats()"
+  >
+    Estadísticas
+  </button>
   <app-status />
 </aside>
 
@@ -24,7 +32,11 @@
   <app-instructions [project]="project" (closed)="instructing.set(false)" />
 }
 
-<main [hidden]="instructing()">
+@if (counting()) {
+  <app-stats [projects]="workspace.projects()" (closed)="counting.set(false)" />
+}
+
+<main [hidden]="instructing() || counting()">
   <header>
     <h1 class="h5 mb-0 text-truncate" dir="auto">
       {{ open.id() === null ? 'Nueva conversación' : current()?.title || 'Conversación' }}

@@ -114,6 +114,7 @@ export class FakeCore {
   readonly instructionsHistory = vi.fn<CoreService['instructionsHistory']>(() =>
     Promise.resolve([]),
   );
+  readonly stats = vi.fn<CoreService['stats']>(() => Promise.resolve({ models: [], days: [] }));
   readonly spendingToday = vi.fn(() => Promise.resolve(this.spent));
   readonly backupsNotice = vi.fn<CoreService['backupsNotice']>(() => Promise.resolve(null));
   readonly appStatus = vi.fn(() =>
