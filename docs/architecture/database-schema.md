@@ -59,8 +59,8 @@ Real agents wait seconds for the model, so real load should be far lower. This w
 | Table | Main columns |
 |---|---|
 | `providers` | name, kind, base_url, key_ref, data_policy |
-| `models` | provider_id, name, context_window, capabilities, enabled |
-| `model_prices` | model_id, valid_from, prices |
+| `models` | provider_id, name, context_window, max_output, effort, capabilities, enabled |
+| `model_prices` | model_id, valid_from, prices, and the ones of a long request |
 
 `key_ref` points to the operating system's key store. **API keys are never in the database.**
 
@@ -121,7 +121,7 @@ Design versions never change, so every run can be traced to its exact design.
 |---|---|
 | `budgets` | scope (`turn`, `day`), max_cost (empty is no limit), max_calls. Nodes and runs come in milestone 9 |
 | `spending` | turn_id, day, state (`reserved`, `settled`), cost. Reserved before each call, so that a crash still counts |
-| `usage_history` | day, project_id, model_id, calls, errors, tokens, cost |
+| `usage_history` | day, project_id, model_id, calls, errors, tokens, cost, has_maximum |
 | `audit_log` | seq, time, actor, action, object_id, args_hash, prev_hash, hash |
 
 Triggers stop any change or deletion in `audit_log`.

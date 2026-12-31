@@ -6,10 +6,10 @@ use domain::{Charged, ErrorKind, Id, Micros, Part, Prices, Replay, Role, StopRea
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::audit::{self, Actor, Entry};
-use crate::budgets::{self, read_cost};
-use crate::conversations::{MessageRow, read_id, save_parts};
+use crate::budgets;
+use crate::conversations::{MessageRow, save_parts};
 use crate::names::Name;
-use crate::{BudgetError, Millis, Status, Store, StoreError};
+use crate::{BudgetError, Millis, Status, Store, StoreError, catalog};
 
 /// With what a call is made. A count of tokens is only valid for the same.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,27 +118,14 @@ fn start(
     setup: Setup,
     now: Millis,
 ) -> Result<Result<Call, BudgetError>, StoreError> {
-    let sql = "SELECT instance_id, models.name, model_prices.id, input, cached, output
-               FROM turns
-               JOIN models ON models.id = ?3
-               JOIN model_prices ON model_prices.model_id = models.id
-               WHERE turns.id = ?1 AND status = 'running' AND valid_from <= ?2
-               ORDER BY valid_from DESC LIMIT 1";
+    let sql = "SELECT instance_id FROM turns WHERE id = ?1 AND status = 'running'";
     let mut statement = connection.prepare_cached(sql)?;
-    let mut rows = statement.query(params![
-        turn_id.to_string(),
-        now,
-        setup.model_id.to_string()
-    ])?;
-    let row = rows.next()?.ok_or(StoreError::Invalid)?;
-    let instance_id = read_id(row, 0)?;
-    let model: String = row.get(1)?;
-    let price_id = read_id(row, 2)?;
-    let prices = Prices {
-        input: read_cost(row, 3)?,
-        cached: read_cost(row, 4)?,
-        output: read_cost(row, 5)?,
-    };
+    let instance_id = statement
+        .query_row([turn_id.to_string()], |row| row.get::<_, String>(0))
+        .optional()?;
+    let instance_id = instance_id.and_then(|id| id.parse().ok());
+    let instance_id: Id = instance_id.ok_or(StoreError::Invalid)?;
+    let model = catalog::model(connection, setup.model_id, now)?.ok_or(StoreError::Invalid)?;
     let reservation = match budgets::reserve(connection, turn_id, highest, now)? {
         Ok(reservation) => reservation,
         Err(refusal) => return Ok(Err(refusal)),
@@ -146,7 +133,7 @@ fn start(
     let call = Call {
         id: Id::new(),
         message_id: Id::new(),
-        prices,
+        prices: model.prices,
         highest,
         spending_id: reservation.id,
     };
@@ -160,7 +147,7 @@ fn start(
             call.id.to_string(),
             turn_id.to_string(),
             setup.model_id.to_string(),
-            price_id.to_string(),
+            model.price_id.to_string(),
             call.spending_id.to_string(),
             setup.prompt_version,
             highest.get(),
@@ -181,7 +168,7 @@ fn start(
     let entry = Entry {
         actor: Actor::Harness,
         action: "call_started",
-        object_id: Some(format!("{} {model}", call.id)),
+        object_id: Some(format!("{} {}", call.id, model.name)),
         args_hash: None,
     };
     audit::append(connection, &entry)?;

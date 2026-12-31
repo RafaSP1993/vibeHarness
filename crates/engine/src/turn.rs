@@ -8,9 +8,9 @@ use store::{BudgetError, Call, CallEnd, ConversationError, Scope, Status, StoreE
 use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 
+use crate::Engine;
 use crate::history::{self, Context, POLICY, Prompt};
 use crate::updates::{Live, Refusal, Update};
-use crate::{Engine, MAX_OUTPUT};
 
 /// Before the second call and before the third one.
 const WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(4)];
@@ -41,7 +41,7 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
             return (status, None);
         }
         let prices = &context.model.prices;
-        let highest = prices.highest(prompt.tokens, MAX_OUTPUT.into());
+        let highest = prices.highest(prompt.tokens, context.model.max_output.into());
         let start = engine
             .store
             .start_call(turn_id, highest, context.setup, store::now());
@@ -64,7 +64,7 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
             policy: POLICY.into(),
             instructions: context.instructions.clone(),
             history: prompt.sent.clone(),
-            max_output: MAX_OUTPUT,
+            max_output: context.model.max_output,
         };
         let mut reply = Reply::new(prompt.labels);
         let result = receive(&engine, &call, input, &mut reply, &mut live, &mut end).await;

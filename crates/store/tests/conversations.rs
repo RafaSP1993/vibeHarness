@@ -129,7 +129,7 @@ async fn the_first_model_is_the_default_and_has_its_price() {
     );
     assert_eq!(models[0].provider, "mistral");
     assert_eq!(models[0].context_window, 1_048_576);
-    assert_eq!(models[0].prices.output, micros(2_100_000));
+    assert_eq!(models[0].prices.normal.output, micros(2_100_000));
 }
 
 #[tokio::test]

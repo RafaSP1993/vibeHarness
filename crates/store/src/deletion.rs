@@ -197,11 +197,14 @@ fn delete_next(connection: &Connection) -> Result<bool, StoreError> {
 /// Adds the calls of a conversation to the totals that stay.
 fn save_totals(connection: &Connection, instance_id: &str) -> Result<(), StoreError> {
     let sql = "INSERT INTO usage_history
+                   (day, project_id, model_id, calls, errors, input_uncached, cache_read,
+                    cache_write, output, reasoning, cost, has_maximum)
                SELECT date(calls.started_at / 1000, 'unixepoch', 'localtime') AS day,
                       project_id, calls.model_id, count(*), sum(calls.status = 'failed'),
                       sum(ifnull(input_uncached, 0)), sum(ifnull(cache_read, 0)),
                       sum(ifnull(cache_write, 0)), sum(ifnull(output, 0)),
-                      sum(ifnull(reasoning, 0)), sum(cost)
+                      sum(ifnull(reasoning, 0)), sum(cost),
+                      max(cost_is_maximum)
                FROM model_calls AS calls
                JOIN turns ON turns.id = calls.turn_id
                JOIN instances ON instances.id = turns.instance_id
@@ -214,7 +217,8 @@ fn save_totals(connection: &Connection, instance_id: &str) -> Result<(), StoreEr
                    cache_write = cache_write + excluded.cache_write,
                    output = output + excluded.output,
                    reasoning = reasoning + excluded.reasoning,
-                   cost = cost + excluded.cost";
+                   cost = cost + excluded.cost,
+                   has_maximum = max(has_maximum, excluded.has_maximum)";
     connection.execute(sql, params![instance_id])?;
     Ok(())
 }
