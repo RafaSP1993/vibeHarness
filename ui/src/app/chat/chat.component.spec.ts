@@ -185,6 +185,7 @@ describe('ChatComponent', () => {
     await stable();
     expect(core.messages.mock.lastCall?.[0]).toBe('far');
     expect(core.conversations.mock.lastCall?.[0]).toBe('work');
+    expect(core.models.mock.calls).toEqual([['home'], ['work']]);
     expect(page.querySelector('h1')?.textContent).toContain('Lejos');
     expect(page.querySelector('[aria-current]')?.textContent).toContain('Lejos');
     const read = core.messages.mock.calls.length;

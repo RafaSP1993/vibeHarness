@@ -6,8 +6,14 @@ use crate::question::{Asking, Question, ask};
 use crate::status::AppError;
 
 const MAX_LENGTH: usize = 2048;
-/// Where Mistral's users choose if their requests can be used for training.
-const PRIVACY_PANEL: &str = "https://admin.mistral.ai/";
+/// Where the users of each provider see its keys, its spending and what it does with their data.
+const PANELS: &[(&str, &str)] = &[
+    ("anthropic", "https://platform.claude.com/"),
+    ("gemini", "https://aistudio.google.com/"),
+    ("mistral", "https://admin.mistral.ai/"),
+    ("openai", "https://platform.openai.com/"),
+];
+
 #[tauri::command]
 pub(crate) async fn link_open<R: Runtime>(
     window: WebviewWindow<R>,
@@ -22,8 +28,11 @@ pub(crate) async fn link_open<R: Runtime>(
 pub(crate) async fn privacy_panel_open<R: Runtime>(
     window: WebviewWindow<R>,
     asking: State<'_, Asking>,
+    provider: String,
 ) -> Result<(), AppError> {
-    ask_and_open(window, &asking, PRIVACY_PANEL).await
+    let panel = PANELS.iter().find(|(name, _)| *name == provider);
+    let (_, url) = panel.ok_or_else(|| AppError::invalid("provider"))?;
+    ask_and_open(window, &asking, url).await
 }
 
 async fn ask_and_open<R: Runtime>(
@@ -131,12 +140,20 @@ mod tests {
 
     #[test]
     fn the_privacy_panel_can_be_opened() {
-        assert_eq!(check(PRIVACY_PANEL).unwrap().as_str(), PRIVACY_PANEL);
         let (app, _dir) = app();
         open_protected(app.handle(), Section::Keys).unwrap();
         let window = app.get_webview_window(PROTECTED).unwrap();
-        // Without a browser here, after the question.
-        let error = call(&window, "privacy_panel_open", json!({})).unwrap_err();
-        assert_eq!(error["code"], "link_not_opened");
+        let open = |provider: &str| {
+            let body = json!({ "provider": provider });
+            call(&window, "privacy_panel_open", body).unwrap_err()["code"].clone()
+        };
+        for (provider, url) in PANELS {
+            assert_eq!(check(url).unwrap().as_str(), *url);
+            // Without a browser here, after the question.
+            assert_eq!(open(provider), "link_not_opened");
+        }
+        for wrong in ["", "ollama", "https://example.com/"] {
+            assert_eq!(open(wrong), "validation_failed");
+        }
     }
 }

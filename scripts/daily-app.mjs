@@ -58,9 +58,9 @@ const newest = (copies, kind) =>
 
 const steps = {
   projects: async () => {
-    const [large, medium] = await call("models_list");
     const [work, home] = [newId(), newId()];
     await call("projects_create", { id: work, name: "Trabajo" });
+    const [large, medium] = await call("models_list", { projectId: work });
     await call("projects_create", { id: home, name: "Casa" });
     const instructions = { projectId: work, version: 0, body: "Sé breve" };
     await call("instructions_save", instructions);
@@ -147,7 +147,7 @@ const steps = {
     guarded.close();
     save(await everything());
     const [{ id: projectId }] = await call("projects_list");
-    const [{ id: modelId }] = await call("models_list");
+    const [{ id: modelId }] = await call("models_list", { projectId });
     const { id } = await call("instances_create", {
       id: newId(),
       projectId,

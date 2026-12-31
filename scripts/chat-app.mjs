@@ -138,7 +138,7 @@ const steps = {
     await limitOfToday(null);
   },
   "false origin": async () => {
-    const [{ id: modelId }] = await call("models_list");
+    const [{ id: modelId }] = await call("models_list", { projectId });
     const { id } = await call("instances_create", {
       id: newId(),
       projectId,
@@ -163,7 +163,7 @@ const steps = {
     );
   },
   "a forged quote": async () => {
-    const [{ id: modelId }] = await call("models_list");
+    const [{ id: modelId }] = await call("models_list", { projectId });
     const create = () =>
       call("instances_create", { id: newId(), projectId, modelId });
     const [{ id }, other] = await Promise.all([create(), create()]);
@@ -203,7 +203,7 @@ const steps = {
     }
   },
   "a full queue": async () => {
-    const [{ id: modelId }] = await call("models_list");
+    const [{ id: modelId }] = await call("models_list", { projectId });
     const { id: instanceId } = await call("instances_create", {
       id: newId(),
       projectId,
@@ -260,7 +260,7 @@ const steps = {
     const { used } = await call("spending_today");
     const limit = used + 100_000;
     await limitOfToday(limit);
-    const [{ id: modelId }] = await call("models_list");
+    const [{ id: modelId }] = await call("models_list", { projectId });
     const ids = Array.from({ length: 30 }, newId);
     await Promise.all(
       ids.map((id) => call("instances_create", { id, projectId, modelId })),

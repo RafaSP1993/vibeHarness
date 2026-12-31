@@ -3,7 +3,11 @@ import type { CallProblem } from "./CallProblem";
 import type { ReplyEnd } from "./ReplyEnd";
 import type { TurnStatus } from "./TurnStatus";
 
-export type CallInfo = { model: string, status: TurnStatus, end: ReplyEnd | null, error: CallProblem | null, 
+export type CallInfo = { model: string, 
+/**
+ * The one that should have answered, if this one replaced it.
+ */
+instead_of: string | null, status: TurnStatus, end: ReplyEnd | null, error: CallProblem | null, 
 /**
  * Without a value, the provider did not say it.
  */
