@@ -8,8 +8,6 @@ use domain::{CallError, Event, PartKind, Replay, StopReason, Usage};
 use providers::{Answer, CallInput, Provider, Sent, Stream};
 use tokio::time::{Instant, sleep_until};
 
-const FORMAT: &str = "simulated.v1";
-
 #[derive(Clone, Debug)]
 pub enum Step {
     Wait(Duration),
@@ -22,6 +20,8 @@ type Answers = fn(&CallInput) -> Vec<Step>;
 
 /// Plays each script once. Without any left, it answers in the same way to every message.
 pub struct Simulated {
+    id: &'static str,
+    format: &'static str,
     scripts: Mutex<VecDeque<Vec<Step>>>,
     answers: Answers,
     received: Mutex<Vec<CallInput>>,
@@ -37,6 +37,8 @@ impl Default for Simulated {
 impl Simulated {
     pub fn new(scripts: impl IntoIterator<Item = Vec<Step>>) -> Self {
         Self {
+            id: "mistral",
+            format: "simulated.v1",
             scripts: Mutex::new(scripts.into_iter().collect()),
             answers: |input| {
                 let text = format!("Respuesta de prueba a: {}", question(input));
@@ -49,6 +51,15 @@ impl Simulated {
     pub fn answering(answers: Answers) -> Self {
         Self {
             answers,
+            ..Self::default()
+        }
+    }
+
+    /// In the place of a provider, with its own format.
+    pub fn named(id: &'static str, format: &'static str) -> Self {
+        Self {
+            id,
+            format,
             ..Self::default()
         }
     }
@@ -69,8 +80,12 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Provider for Simulated {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
     fn format(&self) -> &'static str {
-        FORMAT
+        self.format
     }
 
     fn call(&self, input: CallInput) -> Answer<'_, Box<dyn Stream>> {
@@ -88,6 +103,7 @@ impl Provider for Simulated {
                 return Err(error.clone());
             }
             let stream: Box<dyn Stream> = Box::new(Script {
+                format: self.format,
                 steps,
                 text: String::new(),
                 until: None,
@@ -98,6 +114,7 @@ impl Provider for Simulated {
 }
 
 struct Script {
+    format: &'static str,
     steps: VecDeque<Step>,
     text: String,
     /// End of the wait in the front.
@@ -131,7 +148,7 @@ impl Stream for Script {
 
     fn replay(self: Box<Self>) -> Result<Replay, CallError> {
         Ok(Replay {
-            format: FORMAT.into(),
+            format: self.format.into(),
             body: self.text.into_bytes(),
         })
     }

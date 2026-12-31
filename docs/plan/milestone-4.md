@@ -251,7 +251,7 @@ Engine::new(store: Store, providers: Providers, updates: Updates) -> Engine
 - The count of tokens of an earlier call is used as in milestone 3: exact with the same setup, plus the size of the instructions if they changed, and doubled with another model.
 - **Except for a local model:** there the count of another model is not used, only the size in bytes. A cloud provider refuses what does not fit, but Ollama could cut it without saying so.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 each_model_uses_its_provider()                  // two simulated ones, with different formats
@@ -265,10 +265,10 @@ a_model_without_adapter_says_so()               // no call, and the message is k
 mistral_sends_the_same_bytes_as_before()        // fixtures made before this task
 ```
 
-- [ ] **Step 2:** `cargo test -p providers -p engine`. Expected: they do not compile.
-- [ ] **Step 3:** Move to `http.rs` what is not Mistral's: `Reply`, `read_error` and `from_network`. Mistral ignores `same_start`, because its reasoning is not signed.
-- [ ] **Step 4:** `cargo test --workspace`. Expected: all pass, without changes in the tests of Mistral apart from the new names.
-- [ ] **Step 5:** Commit `refactor(engine): choose the provider of each call`.
+- [x] **Step 2:** `cargo test -p providers -p engine`. Expected: they do not compile.
+- [x] **Step 3:** Move to `http.rs` what is not Mistral's: `Reply`, `read_error` and `from_network`. Mistral ignores `same_start`, because its reasoning is not signed.
+- [x] **Step 4:** `cargo test --workspace`. Expected: all pass, without changes in the tests of Mistral apart from the new names.
+- [x] **Step 5:** Commit `refactor(engine): choose the provider of each call`.
 
 ---
 

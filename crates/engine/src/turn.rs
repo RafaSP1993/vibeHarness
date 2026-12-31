@@ -3,14 +3,14 @@
 use std::time::Duration;
 
 use domain::{CallError, Charged, ErrorKind, Event, Id, Labels, Part, PartBody, StopReason, Usage};
-use providers::{CallInput, Stream};
-use store::{BudgetError, Call, CallEnd, ConversationError, Scope, Status, StoreError};
+use providers::{CallInput, Provider, Stream};
+use store::{BudgetError, Call, CallEnd, Scope, Status, StoreError};
 use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 
-use crate::Engine;
 use crate::history::{self, Context, POLICY, Prompt};
 use crate::updates::{Live, Refusal, Update};
+use crate::{Engine, SendError};
 
 /// Before the second call and before the third one.
 const WAITS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(4)];
@@ -28,8 +28,13 @@ pub type Outcome = (Status, Option<Refusal>);
 const NOT_SAVED: Outcome = (Status::Failed, Some(Refusal::Storage));
 
 pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> Outcome {
-    let Ok((context, prompt)) = prepare(&engine, instance_id).await else {
-        return NOT_SAVED;
+    let (context, prompt) = match prepare(&engine, instance_id).await {
+        Ok(ready) => ready,
+        // As the size, a message that waited is only checked here.
+        Err(SendError::ModelNotAvailable) => {
+            return (Status::Failed, Some(Refusal::ModelNotAvailable));
+        }
+        Err(_) => return NOT_SAVED,
     };
     // A message that waited is only checked here.
     if context.check(&prompt).is_err() {
@@ -65,9 +70,19 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
             instructions: context.instructions.clone(),
             history: prompt.sent.clone(),
             max_output: context.model.max_output,
+            effort: context.model.effort.clone(),
         };
         let mut reply = Reply::new(prompt.labels);
-        let result = receive(&engine, &call, input, &mut reply, &mut live, &mut end).await;
+        let result = receive(
+            &engine,
+            &call,
+            &*context.provider,
+            input,
+            &mut reply,
+            &mut live,
+            &mut end,
+        )
+        .await;
         live.flush();
         let empty = reply.parts.is_empty();
         let (record, error) = reply.close(result);
@@ -110,7 +125,7 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
     }
 }
 
-async fn prepare(engine: &Engine, instance_id: Id) -> Result<(Context, Prompt), ConversationError> {
+async fn prepare(engine: &Engine, instance_id: Id) -> Result<(Context, Prompt), SendError> {
     let context = engine.context(instance_id, None).await?;
     let turns = history::to_answer(engine.store.history(instance_id).await?);
     let prompt = context.prompt(&turns);
@@ -144,6 +159,7 @@ enum Ended {
 async fn receive(
     engine: &Engine,
     call: &Call,
+    provider: &dyn Provider,
     input: CallInput,
     reply: &mut Reply,
     live: &mut Live,
@@ -155,7 +171,7 @@ async fn receive(
     let mut stream = tokio::select! {
         biased;
         status = ordered(end) => return Ended::Ordered(status, Charged::Unknown),
-        stream = engine.provider.call(input) => match stream {
+        stream = provider.call(input) => match stream {
             Ok(stream) => stream,
             Err(error) => return Ended::Failed(error),
         },

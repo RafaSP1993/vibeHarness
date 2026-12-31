@@ -7,7 +7,7 @@ use common::*;
 use domain::{Charged, ErrorKind, Id, PartBody};
 use engine::simulated::{Step, reply};
 use engine::{Engine, NewMessage, Refusal, Subscription, Update, Updates};
-use providers::{Answer, CallInput, Provider, Stream};
+use providers::{Answer, CallInput, Provider, Providers, Stream};
 use store::{Scope, Status};
 use tokio::time::timeout;
 
@@ -218,6 +218,10 @@ async fn the_reason_of_a_refusal_is_kept_until_the_next_turn() {
 struct Broken;
 
 impl Provider for Broken {
+    fn id(&self) -> &'static str {
+        "mistral"
+    }
+
     fn format(&self) -> &'static str {
         "broken"
     }
@@ -230,7 +234,11 @@ impl Provider for Broken {
 #[tokio::test]
 async fn a_panic_leaves_no_reply_behind() {
     let app = App::new([]).await;
-    let engine = Engine::new(app.store.clone(), Arc::new(Broken), Updates::default());
+    let engine = Engine::new(
+        app.store.clone(),
+        Providers::new(vec![Arc::new(Broken)]),
+        Updates::default(),
+    );
     let mut window = engine.updates().subscribe();
     let message = NewMessage::new(Id::new(), app.chat.id, "Hola".into());
     let turn_id = turn_of(engine.send(message).await);

@@ -1,7 +1,9 @@
 //! What is sent to the model.
 
-use domain::{Labels, Origin, Part, PartBody};
-use providers::Sent;
+use std::sync::Arc;
+
+use domain::{Labels, Origin, Part, PartBody, StopReason};
+use providers::{Provider, Sent};
 use store::{Model, PastReply, PastTurn, Setup};
 
 use crate::SendError;
@@ -24,8 +26,7 @@ const OTHER_MODEL: u64 = 2;
 
 /// What a turn uses in all its calls.
 pub struct Context {
-    /// The one of the records that the provider accepts.
-    pub format: &'static str,
+    pub provider: Arc<dyn Provider>,
     pub setup: Setup,
     pub model: Model,
     /// The ones of the user.
@@ -81,10 +82,10 @@ impl Context {
             let Some(reply) = &turn.reply else {
                 continue;
             };
-            if let Some(sent) = answer(reply, self.format) {
+            if let Some(sent) = self.answer(reply) {
                 let length = match &sent {
                     Sent::User(text) | Sent::Reply(text) => text.len(),
-                    Sent::Replay(record) => record.len(),
+                    Sent::Replay { record, .. } => record.len(),
                 };
                 prompt.tokens = prompt.tokens.saturating_add(size(length));
                 prompt.sent.push(sent);
@@ -98,6 +99,9 @@ impl Context {
                 } else if reply.setup.model_id == self.setup.model_id {
                     // Only the instructions are new.
                     prompt.tokens.min(counted.saturating_add(system))
+                } else if self.model.provider == store::LOCAL {
+                    // It could cut the conversation without saying so, so nothing is guessed.
+                    prompt.tokens
                 } else {
                     let more = counted.saturating_mul(OTHER_MODEL).saturating_add(system);
                     prompt.tokens.min(more)
@@ -106,6 +110,23 @@ impl Context {
         }
         prompt.tokens = prompt.tokens.saturating_add(MARGIN);
         prompt
+    }
+
+    /// `None` for a reply without text, which has nothing to say, or that the provider refused.
+    fn answer(&self, reply: &PastReply) -> Option<Sent> {
+        let text = text(&reply.parts);
+        if text.is_empty() || reply.stop_reason == Some(StopReason::Refused) {
+            return None;
+        }
+        let replay = reply.replay.as_ref().filter(|_| reply.complete);
+        match replay.filter(|replay| replay.format == self.provider.format()) {
+            Some(replay) => Some(Sent::Replay {
+                record: replay.body.clone(),
+                same_start: reply.setup.prompt_version == self.setup.prompt_version
+                    && reply.setup.instruction_version == self.setup.instruction_version,
+            }),
+            None => Some(Sent::Reply(text)),
+        }
     }
 }
 
@@ -128,20 +149,6 @@ fn counted(reply: &PastReply) -> Option<u64> {
     let cache = usage.cache_read.unwrap_or(0);
     let cache = cache.saturating_add(usage.cache_write.unwrap_or(0));
     Some(read.saturating_add(cache).saturating_add(usage.output?))
-}
-
-/// A reply without text has nothing to say.
-fn answer(reply: &PastReply, format: &str) -> Option<Sent> {
-    let text = text(&reply.parts);
-    if text.is_empty() {
-        return None;
-    }
-    match &reply.replay {
-        Some(replay) if reply.complete && replay.format == format => {
-            Some(Sent::Replay(replay.body.clone()))
-        }
-        _ => Some(Sent::Reply(text)),
-    }
 }
 
 /// The quotes and then the text of the user.
@@ -187,6 +194,7 @@ mod tests {
     use domain::{Id, Micros, Prices, Rates, Replay, Usage};
 
     use super::*;
+    use crate::simulated::Simulated;
 
     const PERSONAL: &str = "01980000-0000-7000-8000-000000000001";
 
@@ -206,7 +214,7 @@ mod tests {
             output: Micros::ZERO,
         };
         Context {
-            format,
+            provider: Arc::new(Simulated::named("x", format)),
             setup: setup(),
             model: Model {
                 id,
@@ -245,6 +253,7 @@ mod tests {
             complete,
             parts: bodies.iter().map(part).collect(),
             setup: setup(),
+            stop_reason: None,
             usage: Usage::default(),
             replay: complete.then(|| Replay {
                 format: "x.v1".into(),
@@ -257,7 +266,7 @@ mod tests {
         let show = |sent: &Sent| match sent {
             Sent::User(text) => format!("user {text}"),
             Sent::Reply(text) => format!("reply {text}"),
-            Sent::Replay(body) => format!("replay {}", String::from_utf8_lossy(body)),
+            Sent::Replay { record, .. } => format!("replay {}", String::from_utf8_lossy(record)),
         };
         context(format)
             .prompt(turns)
@@ -356,6 +365,21 @@ mod tests {
         changed.setup.model_id = Id::new();
         let count = changed.prompt(&turns).tokens;
         assert!((122_000..126_000 + system).contains(&count), "{count}");
+    }
+
+    /// It could cut the conversation without saying so.
+    #[test]
+    fn a_local_model_ignores_the_count_of_another_one() {
+        let long = "x".repeat(300_000);
+        let mut known = reply(true, &[PartBody::Text("x".into())]);
+        known.usage.input_uncached = Some(60_000);
+        known.usage.output = Some(1_000);
+        let turns = [turn(&long, Some(known))];
+        let mut local = context("x.v1");
+        local.model.provider = store::LOCAL.into();
+        assert!(local.prompt(&turns).tokens < 65_000);
+        local.setup.model_id = Id::new();
+        assert!(local.prompt(&turns).tokens > 300_000);
     }
 
     #[test]

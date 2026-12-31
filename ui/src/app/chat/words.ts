@@ -29,6 +29,7 @@ const REFUSALS: Record<RefusalReason, Ending> = {
   context_too_large: {
     text: 'La conversación no cabe en este modelo. Elige otro más grande o empieza una nueva.',
   },
+  model_not_available: { text: 'Ese modelo ya no está disponible. Elige otro.' },
 };
 
 /** What the user has to know about the end of a turn, or `null` if it ended well. */

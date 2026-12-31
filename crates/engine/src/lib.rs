@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use domain::{Id, Micros};
-use providers::Provider;
+use providers::Providers;
 pub use store::NewMessage;
 use store::{
     ConversationError, PastTurn, ProjectError, Scope, Setup, Started, Status, Store, StoreError,
@@ -35,6 +35,8 @@ pub enum SendError {
     Invalid,
     #[error("the conversation does not fit in the model")]
     ContextTooLarge,
+    #[error("the app cannot call the provider of the model")]
+    ModelNotAvailable,
     #[error("the app is closing")]
     Closing,
     #[error(transparent)]
@@ -51,7 +53,7 @@ impl From<StoreError> for SendError {
 #[derive(Clone)]
 pub struct Engine {
     store: Store,
-    provider: Arc<dyn Provider>,
+    providers: Providers,
     updates: Updates,
     state: Arc<Mutex<State>>,
     /// How many turns run.
@@ -78,10 +80,10 @@ struct Running {
 }
 
 impl Engine {
-    pub fn new(store: Store, provider: Arc<dyn Provider>, updates: Updates) -> Self {
+    pub fn new(store: Store, providers: Providers, updates: Updates) -> Self {
         Self {
             store,
-            provider,
+            providers,
             updates,
             state: Arc::default(),
             count: watch::Sender::new(0),
@@ -206,11 +208,7 @@ impl Engine {
     }
 
     /// What the next call uses. `model_id` is the new one, if it changes.
-    async fn context(
-        &self,
-        instance_id: Id,
-        model_id: Option<Id>,
-    ) -> Result<Context, ConversationError> {
+    async fn context(&self, instance_id: Id, model_id: Option<Id>) -> Result<Context, SendError> {
         let instance = self.store.instance(instance_id).await?;
         let instance = instance.ok_or(ConversationError::NotFound)?;
         let model = self
@@ -223,8 +221,9 @@ impl Engine {
             ProjectError::Store(error) => error.into(),
             _ => ConversationError::NotFound,
         })?;
+        let provider = self.providers.get(&model.provider);
         Ok(Context {
-            format: self.provider.format(),
+            provider: provider.ok_or(SendError::ModelNotAvailable)?,
             setup: Setup {
                 model_id: model.id,
                 prompt_version: POLICY_VERSION,
@@ -289,9 +288,10 @@ impl Engine {
         // Also if it panics, the conversation has to stay usable.
         let outcome = tokio::spawn(run).await;
         let (status, refusal) = outcome.unwrap_or((Status::Failed, None));
-        // In the conversation, a message that does not fit would block all that comes later.
+        // In the conversation, a message that cannot be sent would block all that comes later.
         if let Ok(Some(message)) = self.store.next_waiting(instance_id).await
-            && let Err(SendError::ContextTooLarge) = self.check_fits(&message).await
+            && let Err(SendError::ContextTooLarge | SendError::ModelNotAvailable) =
+                self.check_fits(&message).await
         {
             let _ = self.store.hold_waiting(instance_id).await;
         }

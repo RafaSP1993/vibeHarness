@@ -17,7 +17,8 @@ pub fn request_body(input: &CallInput) -> Result<Vec<u8>, ReplayError> {
         let message = match sent {
             Sent::User(text) => json!({ "role": "user", "content": text }),
             Sent::Reply(text) => json!({ "role": "assistant", "content": text }),
-            Sent::Replay(record) => read_record(record)?,
+            // Its reasoning is not signed, so it can follow any system message.
+            Sent::Replay { record, .. } => read_record(record)?,
         };
         // Mistral refuses an empty message, but not two of the user in a row.
         if message["content"] != "" {
@@ -78,6 +79,14 @@ mod tests {
             instructions: None,
             history,
             max_output: 16_384,
+            effort: None,
+        }
+    }
+
+    fn replay(record: impl Into<Vec<u8>>) -> Sent {
+        Sent::Replay {
+            record: record.into(),
+            same_start: true,
         }
     }
 
@@ -111,6 +120,32 @@ mod tests {
             })
         );
         assert_eq!(key.as_str().unwrap().len(), 64);
+    }
+
+    /// The cache of open conversations depends on it.
+    #[test]
+    fn mistral_gets_the_same_bytes_as_before() {
+        let record = json!({ "role": "assistant", "content": [
+            { "type": "thinking", "thinking": [{ "type": "text", "text": "Mmm" }] },
+            { "type": "text", "text": "391" },
+        ]});
+        let mut input = input(vec![
+            Sent::User("¿17 × 23?".into()),
+            replay(record.to_string()),
+            Sent::User("Hola".into()),
+            Sent::Reply("Dime".into()),
+            Sent::User("Gracias".into()),
+        ]);
+        input.instance_id = "01990000-0000-7000-8000-000000000001".parse().unwrap();
+        input.instructions = Some("Speak French.".into());
+        let body = String::from_utf8(request_body(&input).unwrap()).unwrap();
+        // Of the identifier of the conversation. In two parts, so that no tool takes it for a secret.
+        let hash = [
+            "032aa676e9ef32b995a41963afa05ed9",
+            "5706291e11a8434c2ab055ebf658d4ce",
+        ];
+        let before = include_str!("../fixtures/mistral/request.json").trim_end();
+        assert_eq!(body, before.replace("HASH", &hash.concat()));
     }
 
     #[test]
@@ -157,7 +192,7 @@ mod tests {
             { "type": "thinking", "thinking": [{ "type": "text", "text": "Mmm" }] },
             { "type": "text", "text": "391" },
         ]});
-        let input = input(vec![Sent::Replay(reply.to_string().into_bytes())]);
+        let input = input(vec![replay(reply.to_string())]);
         assert_eq!(body(&input)["messages"][1], reply);
     }
 
@@ -167,7 +202,7 @@ mod tests {
         let input = input(vec![
             Sent::User("One".into()),
             Sent::Reply(String::new()),
-            Sent::Replay(empty.into_bytes()),
+            replay(empty),
             Sent::User("Two".into()),
         ]);
         let messages = &body(&input)["messages"];
@@ -194,7 +229,7 @@ mod tests {
             r#"{"role":"assistant","content":[{"type":"thinking","thinking":"x"}]}"#,
             r#"{"role":"assistant","content":"x"},{"role":"system","content":"x"}"#,
         ] {
-            let input = input(vec![Sent::Replay(record.into())]);
+            let input = input(vec![replay(record)]);
             assert_eq!(request_body(&input), Err(ReplayError), "{record}");
         }
     }

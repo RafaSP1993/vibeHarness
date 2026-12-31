@@ -90,6 +90,7 @@ pub struct PastReply {
     pub complete: bool,
     pub parts: Vec<Part>,
     pub setup: Setup,
+    pub stop_reason: Option<StopReason>,
     pub usage: Usage,
     pub replay: Option<Replay>,
 }
@@ -382,7 +383,8 @@ fn messages(
 fn history(connection: &Connection, instance_id: Id) -> Result<Vec<PastTurn>, StoreError> {
     let sql = "SELECT question.id, reply.id, reply.complete, input_uncached, cache_read,
                       cache_write, output, reasoning, format, replay_records.body,
-                      call.model_id, call.prompt_version, call.instruction_version
+                      call.model_id, call.prompt_version, call.instruction_version,
+                      call.stop_reason
                FROM turns
                JOIN messages AS question ON question.turn_id = turns.id AND question.role = 'user'
                LEFT JOIN model_calls AS call ON call.turn_id = turns.id AND call.seq =
@@ -413,6 +415,7 @@ fn history(connection: &Connection, instance_id: Id) -> Result<Vec<PastTurn>, St
                     prompt_version: row.get(11)?,
                     instruction_version: row.get(12)?,
                 },
+                stop_reason: read_optional_name(row, 13)?,
                 usage: read_usage(row, 3)?,
                 replay,
             })
