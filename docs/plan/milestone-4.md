@@ -158,7 +158,7 @@ This is the Gemini prototype that milestone 0 left pending, extended to the othe
 | OpenAI | Does `store: false` return the encrypted reasoning by default? What happens with that of another model? Is `phase` returned? |
 | Gemini | Does `store: false` work during several turns with its signatures? Is the cache used? Is a `model_output` step that it did not write accepted? |
 | Gemini | Which status has a reply that is cut or blocked, and does the usage separate the cache writes? |
-| Ollama | What does `/api/chat` do with an input longer than `num_ctx`? What does an error look like in the middle of a reply? |
+| Ollama | What does `/api/chat` do with an input longer than `num_ctx`? What does an error look like in the middle of a reply? **Checked on 2026-12-31 with 0.40.26:** it cuts the input to half of the context without saying so, unless `truncate` and `shift` are `false`. The error is a last line with only `error`. |
 
 - [ ] **Step 4:** If Gemini fails without storage, use `generateContent` with `store: false`, the fallback of [message-format.md](../architecture/message-format.md), and correct Task 6 before starting it.
 - [ ] **Step 5:** Commit `docs: check the services of each provider`.
@@ -427,25 +427,28 @@ a_reply_of_another_provider_is_accepted()       // the form chosen in Task 1
 pub enum LocalPath { Chat, Tags, Show }          // /api/chat, /api/tags, /api/show
 impl Exit { pub async fn send_local(&self, path: LocalPath, body: Vec<u8>) -> Result<Response, NetworkError> }
 // providers
-pub struct Installed { pub name: String, pub digest: String, pub largest_context: u32 }
-impl Ollama { pub async fn installed(&self) -> Result<Vec<Installed>, CallError> }
+pub struct Installed { pub name: String, pub largest_context: u32 }
+impl Ollama {
+    pub async fn installed(&self) -> Result<Vec<Installed>, CallError>
+    pub async fn check(&self, name: &str) -> Result<Installed, CallError>
+}
 // store
 pub async fn save_local_model(&self, name: &str, context: u32) -> Result<Model, StoreError>
-pub async fn disable_local_model(&self, id: Id) -> Result<(), StoreError>
+pub async fn disable_local_model(&self, id: Id) -> Result<bool, StoreError>   // false if it was not there
 ```
 
 **Rules:**
 
 - The address is always `http://127.0.0.1:11434`, written in the code. It has its own connections, without a key, a proxy or redirects. A tool still cannot reach this computer.
 - It waits 2 seconds to connect and up to 10 minutes without receiving anything, because loading a model takes time.
-- A model with `remote_host` or `remote_model` is not shown and cannot be saved. It is checked again before the first call of each turn.
+- A model with `remote_host` or `remote_model` is not shown and cannot be saved. Neither can a name with the tag `cloud` or one that ends in `-cloud`: Ollama sends it to its cloud without looking at what is installed. It is checked again before each call.
 - The user chooses which installed models to use, and their context: 8,192, 16,384 (the default), 32,768, 65,536 or 131,072 tokens, never above the largest of the model. More context needs more memory.
-- Request: `model`, `messages`, `stream: true`, `options: { num_ctx, num_predict }`. `num_predict` is a quarter of the context. The size is checked before the call, so Ollama never has to cut the conversation.
+- Request: `model`, `messages`, `stream: true`, `truncate: false`, `shift: false`, `options: { num_ctx, num_predict }`. `num_predict` is a quarter of the context. The size is checked before the call, so Ollama never has to cut the conversation. If it still does not fit, those two fields make it an error (a 400 that says `context length`) instead of a silent cut. Checked with Ollama 0.40.26 on 2026-12-31.
 - Its replay record is only the visible text, with the format `ollama.chat.v1`.
 - `done_reason`: `stop` → `Completed`, `length` → `MaxOutput`, any other → `Other`. A line with `error` is `Overloaded`. A 404 is `InvalidRequest`.
 - Its cost is zero, with a price of zero in the catalog. The limit of calls per turn still counts.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 only_these_three_paths_exist()
@@ -461,10 +464,10 @@ a_long_conversation_is_refused_before_the_call()
 a_local_call_costs_nothing_and_counts()
 ```
 
-- [ ] **Step 2:** `cargo test -p security -p providers -p store`. Expected: they do not compile.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** `cargo test -p security -p providers -p store`. Expected: all pass, and the earlier network attacks too.
-- [ ] **Step 5:** Commit `feat(providers): use local models with Ollama`.
+- [x] **Step 2:** `cargo test -p security -p providers -p store`. Expected: they do not compile.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** `cargo test -p security -p providers -p store`. Expected: all pass, and the earlier network attacks too.
+- [x] **Step 5:** Commit `feat(providers): use local models with Ollama`.
 
 ---
 
@@ -642,14 +645,15 @@ the_same_total_as_the_spending_of_the_day()
 - `messages_list` also gives, for each reply, the model that should have answered, if it was another one.
 - `privacy_panel_open` takes the name of a provider. The addresses are fixed in the core: `admin.mistral.ai`, `platform.claude.com`, `platform.openai.com` and `aistudio.google.com`.
 - New errors: `provider_not_allowed`, `local_server_closed`, `local_model_in_cloud`.
-- Done in two parts: first all but the local models, whose commands and attacks come with Task 7.
+- `local_models_list` also works with Ollama closed: it says so and gives only the saved ones.
+- Done in two parts: first all but the local models, whose commands come after Task 7. The attack kit tries every command of the protected window from the main one, so it includes them.
 
-- [ ] **Step 1: Write the failing tests:** each command with a right input, an unknown name and an old version; the list of commands of each window is exactly the expected one; a message to a provider that is not allowed gives `provider_not_allowed` and saves nothing; no answer has a key or a text of the provider.
-- [ ] **Step 2:** `cargo test -p vibeharness`. Expected: they fail with an unknown command.
-- [ ] **Step 3:** Implement, and generate the TypeScript types.
-- [ ] **Step 4:** Add to the attack kit, from the main window: allowing a provider, changing the fallback, adding a local model, sending to a model of a provider that is not allowed, and reaching `127.0.0.1:11434`.
-- [ ] **Step 5:** `cargo test --workspace`, and the Installer job. Expected: all pass and all the attacks fail.
-- [ ] **Step 6:** Commit `feat(app): add the commands of providers`.
+- [x] **Step 1: Write the failing tests:** each command with a right input, an unknown name and an old version; the list of commands of each window is exactly the expected one; a message to a provider that is not allowed gives `provider_not_allowed` and saves nothing; no answer has a key or a text of the provider.
+- [x] **Step 2:** `cargo test -p vibeharness`. Expected: they fail with an unknown command.
+- [x] **Step 3:** Implement, and generate the TypeScript types.
+- [x] **Step 4:** Add to the attack kit, from the main window: allowing a provider, changing the fallback, adding a local model, sending to a model of a provider that is not allowed, and reaching `127.0.0.1:11434`.
+- [x] **Step 5:** `cargo test --workspace`, and the Installer job. Expected: all pass and all the attacks fail.
+- [x] **Step 6:** Commit `feat(app): add the commands of providers`.
 
 ---
 

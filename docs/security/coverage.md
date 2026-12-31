@@ -8,7 +8,7 @@ One row for each threat of the [threat model](../architecture/threat-model.md). 
 |---|---|---|
 | S1 | `scripts/attack-app.mjs`, `scripts/inspect-app.mjs`, `every_command_belongs_to_one_window`, `each_window_has_exactly_its_commands`, `the_policy_is_the_reviewed_one`, `only_the_app_can_be_opened`, `a_profile_is_never_used_twice` | |
 | S2 | `shows markup and false messages as they are`, `labels_never_clear`, `origin_and_labels_cannot_be_sent`, `shows who wrote each message from its origin`, `scripts/chat-app.mjs` | |
-| S3 | `an_unknown_certificate_is_refused`, `a_key_only_goes_to_its_host`, `the_key_only_goes_to_its_provider` | |
+| S3 | `an_unknown_certificate_is_refused`, `a_key_only_goes_to_its_host`, `the_key_only_goes_to_its_provider`, `no_key_goes_to_the_local_server`, `a_model_in_the_cloud_is_refused` | |
 | S4 | `copies_started_together_leave_only_one`, `other_errors_are_reported` | Commands in the sandbox cannot reach the pipe: 7 |
 | T1 | `private_data_asks_before_leaving`, `labels_and_origin_are_saved_with_each_part`, `labels_pass_to_the_reply` | Untrusted content in tool results: 7 |
 | T2 | | Memory: 8 |
@@ -21,7 +21,7 @@ One row for each threat of the [threat model](../architecture/threat-model.md). 
 | I1 | `private_data_never_leaves_without_asking`, `only_web_addresses_can_be_opened`, `blocked_addresses_do_not_leave` | Tools that use the network: 7 |
 | I2 | `scripts/attack-app.mjs`, `shows an image as its description and address`, `shows where a link really goes and asks the core to open it`, `after_a_no_there_is_a_pause`, `a_yes_without_time_to_read_asks_again` | |
 | I3 | `a_secret_is_never_printed`, `no_answer_contains_a_key`, `hides the key and forgets it after saving`, `a_panic_logs_its_place_but_not_its_text`, `debug_leaves_out_the_arguments` | |
-| I4 | `internal_addresses_are_refused`, `disguised_addresses_are_refused`, `the_checked_ip_is_the_one_used`, `one_internal_ip_refuses_the_name`, `redirects_are_not_followed` | |
+| I4 | `internal_addresses_are_refused`, `disguised_addresses_are_refused`, `the_checked_ip_is_the_one_used`, `one_internal_ip_refuses_the_name`, `redirects_are_not_followed`, `a_tool_still_cannot_reach_this_computer` | |
 | I5 | `domains_are_saved_for_each_project`, `each_project_sees_only_its_own`, `conversations_of_another_project_are_not_listed`, `never_finds_another_project` | |
 | I6 | `a_provider_that_is_not_allowed_gets_nothing`, `a_provider_that_is_not_allowed_has_no_call`, `taking_it_out_between_two_retries_stops_them`, `each_project_has_its_own_list`, `a_restored_copy_allows_nothing_more`, `the_fallback_must_be_allowed`, `the_fallback_obeys_the_project`, `a_refusal_never_changes_the_provider` | |
 | I7 | | Context: 5 |

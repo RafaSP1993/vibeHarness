@@ -81,6 +81,7 @@ mod tests {
             policy: "Be brief.".into(),
             instructions: None,
             history: vec![Sent::User("Hola".into())],
+            context_window: 128_000,
             max_output: 1_000,
             effort: None,
         }

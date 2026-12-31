@@ -1,0 +1,2 @@
+404
+{"error":"model 'qwen3:0.6b-no-such-model' not found"}

@@ -1306,6 +1306,8 @@ mod tests {
 
     #[test]
     fn the_updates_reach_the_window() {
+        use std::sync::mpsc::RecvTimeoutError;
+
         let (app, _dir) = app();
         let window = main(&app);
         let chat = new_chat(&window);
@@ -1340,10 +1342,15 @@ mod tests {
         // Another page replaces the one before.
         let other = Channel::new(|_| Ok(()));
         block_on(updates_open(app.state::<Chat>(), other)).unwrap();
-        while received.try_recv().is_ok() {}
+        // One update can still be on its way. Then the old channel closes.
+        let closed = loop {
+            if let Err(error) = received.recv_timeout(Duration::from_secs(10)) {
+                break error;
+            }
+        };
+        assert_eq!(closed, RecvTimeoutError::Disconnected);
         send(&window, &chat, "Hola").unwrap();
         wait_for(&window, &chat, "completed");
-        assert!(received.try_recv().is_err());
     }
 
     #[test]

@@ -10,15 +10,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use domain::Host;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::net::TcpListener;
 use tokio_rustls::TlsAcceptor;
 use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::rustls::pki_types::PrivateKeyDer;
-use tokio_rustls::server::TlsStream;
 
 use super::exit::{Exit, Lookup, NetworkLimits, PublicOnly};
+use super::local::Local;
 use crate::{KeyStore, MemoryKeys, Secret};
 
 const MISTRAL: &str = "api.mistral.ai";
@@ -72,7 +72,7 @@ impl Server {
                 let (parts, requests, closed) = (parts.clone(), requests.clone(), closed.clone());
                 tokio::spawn(async move {
                     if let Ok(stream) = handshake.await {
-                        answer(stream, &parts, &requests).await;
+                        answer(stream, |_| parts.clone(), &requests).await;
                         closed.fetch_add(1, Ordering::SeqCst);
                     }
                 });
@@ -96,7 +96,7 @@ impl Server {
 }
 
 /// The next request with its whole body, or `None` if the other side closes.
-async fn read_request(stream: &mut TlsStream<TcpStream>) -> Option<String> {
+async fn read_request(stream: &mut (impl AsyncRead + Unpin)) -> Option<String> {
     let mut received = Vec::new();
     let mut buffer = vec![0; 64 * 1024];
     loop {
@@ -118,10 +118,15 @@ async fn read_request(stream: &mut TlsStream<TcpStream>) -> Option<String> {
     }
 }
 
-async fn answer(mut stream: TlsStream<TcpStream>, parts: &[String], requests: &Mutex<Vec<String>>) {
+async fn answer(
+    mut stream: impl AsyncRead + AsyncWrite + Unpin,
+    parts_for: impl Fn(&str) -> Vec<String>,
+    requests: &Mutex<Vec<String>>,
+) {
     while let Some(request) = read_request(&mut stream).await {
+        let parts = parts_for(&request);
         requests.lock().unwrap().push(request);
-        for part in parts {
+        for part in &parts {
             if stream.write_all(part.as_bytes()).await.is_err() {
                 break;
             }
@@ -187,4 +192,50 @@ pub fn exit_to(server: &Server, limits: NetworkLimits) -> Exit {
 pub fn exit_without_keys(server: &Server) -> Exit {
     let lookup = answers(vec![vec![server.address]]).0;
     exit_with_keys(MemoryKeys::default(), lookup, server, limits())
+}
+
+/// A server like the one of the local models: without TLS, and with an answer for each path.
+pub struct LocalServer {
+    pub address: SocketAddr,
+    requests: Arc<Mutex<Vec<String>>>,
+}
+
+impl LocalServer {
+    pub async fn start(answers: Vec<(&'static str, Vec<String>)>) -> Self {
+        let listener = TcpListener::bind((PUBLIC, 0)).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let received = requests.clone();
+        let answers = Arc::new(answers);
+        tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let (answers, received) = (answers.clone(), received.clone());
+                tokio::spawn(async move {
+                    let parts_for = |request: &str| {
+                        let path = request.split(' ').nth(1).unwrap();
+                        let found = answers.iter().find(|(known, _)| *known == path);
+                        found.expect("a known path").1.clone()
+                    };
+                    answer(stream, parts_for, &received).await;
+                });
+            }
+        });
+        Self { address, requests }
+    }
+
+    pub fn requests(&self) -> Vec<String> {
+        self.requests.lock().unwrap().clone()
+    }
+}
+
+/// An exit whose local models are at this address. It has a key, that must not go there.
+pub fn exit_to_local(address: SocketAddr) -> Exit {
+    let keys = MemoryKeys::default();
+    let key = Secret::parse("INVENTED-KEY".into()).unwrap();
+    keys.set("ollama", &Host::parse(HOST).unwrap(), key)
+        .unwrap();
+    let mut exit = Exit::new(Arc::new(keys), limits()).unwrap();
+    exit.local = Local::at(address, 1_000_000).unwrap();
+    exit
 }

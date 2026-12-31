@@ -1,6 +1,6 @@
 use domain::{Id, Micros, Rates};
 use rusqlite::Connection;
-use store::{Model, Store};
+use store::{LOCAL, Model, Store};
 use tempfile::{TempDir, tempdir};
 
 fn new_store() -> (TempDir, Store) {
@@ -188,4 +188,69 @@ async fn migration_007_keeps_every_conversation() {
         ])
     });
     assert_eq!(read.await.unwrap(), [0, 1, 0]);
+}
+
+async fn local(store: &Store) -> Vec<Model> {
+    let models = store.models().await.unwrap();
+    models
+        .into_iter()
+        .filter(|one| one.provider == LOCAL)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_local_model_is_saved_without_cost() {
+    let (_dir, store) = new_store();
+    let first = store.save_local_model("qwen3:8b", 16_384).await.unwrap();
+    assert_eq!(
+        (first.name.as_str(), first.shown_name.as_str()),
+        ("qwen3:8b", "qwen3:8b")
+    );
+    assert_eq!((first.context_window, first.max_output), (16_384, 4_096));
+    assert_eq!(
+        (first.effort.as_deref(), millionths(first.prices.normal)),
+        (None, [0; 4])
+    );
+    assert_eq!(local(&store).await, std::slice::from_ref(&first));
+    // Mistral is still the default one.
+    assert_eq!(store.models().await.unwrap()[0].provider, "mistral");
+
+    // Again only changes its context.
+    let again = store.save_local_model("qwen3:8b", 32_768).await.unwrap();
+    assert_eq!(
+        (again.id, again.context_window, again.max_output),
+        (first.id, 32_768, 8_192)
+    );
+    assert_eq!(local(&store).await, [again]);
+}
+
+#[tokio::test]
+async fn a_local_model_that_is_taken_out_can_come_back() {
+    let (_dir, store) = new_store();
+    let saved = store.save_local_model("qwen3:8b", 16_384).await.unwrap();
+    let project_id = "01980000-0000-7000-8000-000000000001".parse().unwrap();
+    let mut project = store.project_providers(project_id).await.unwrap();
+    project.allowed.push(LOCAL.into());
+    project.fallback = Some(saved.id);
+    store.save_project_providers(project).await.unwrap();
+
+    assert!(store.disable_local_model(saved.id).await.unwrap());
+    assert_eq!(local(&store).await, []);
+    // Nothing answers with it any more.
+    let project = store.project_providers(project_id).await.unwrap();
+    assert_eq!(project.fallback, None);
+    assert!(!store.disable_local_model(saved.id).await.unwrap());
+
+    let back = store.save_local_model("qwen3:8b", 8_192).await.unwrap();
+    assert_eq!(back.id, saved.id);
+    assert_eq!(local(&store).await.len(), 1);
+}
+
+#[tokio::test]
+async fn only_a_local_model_can_be_taken_out() {
+    let (_dir, store) = new_store();
+    let mistral = store.models().await.unwrap()[0].id;
+    assert!(!store.disable_local_model(mistral).await.unwrap());
+    assert!(!store.disable_local_model(Id::new()).await.unwrap());
+    assert_eq!(store.models().await.unwrap().len(), 3);
 }

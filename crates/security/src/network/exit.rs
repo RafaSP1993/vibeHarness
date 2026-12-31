@@ -18,6 +18,7 @@ use reqwest::{Method, StatusCode, redirect, retry};
 use zeroize::Zeroizing;
 
 use super::address::{Blocked, check_url, is_public};
+use super::local::Local;
 use crate::{KeyError, KeyStore, Secret};
 
 /// Why a request leaves the computer.
@@ -102,6 +103,14 @@ impl fmt::Debug for Response {
 }
 
 impl Response {
+    pub(super) fn new(inner: reqwest::Response, limit: u64) -> Self {
+        Self {
+            inner,
+            left: limit,
+            cut: false,
+        }
+    }
+
     pub fn status(&self) -> StatusCode {
         self.inner.status()
     }
@@ -146,6 +155,7 @@ pub struct Exit {
     /// Separate from the one of providers, so that a tool never shares a connection with a key.
     tools: reqwest::Client,
     providers: reqwest::Client,
+    pub(super) local: Local,
     keys: Arc<dyn KeyStore>,
     limits: NetworkLimits,
 }
@@ -180,6 +190,7 @@ impl Exit {
         Ok(Self {
             tools: client()?,
             providers: client()?,
+            local: Local::new()?,
             keys,
             limits,
         })
@@ -210,11 +221,7 @@ impl Exit {
             .send()
             .await
             .map_err(|error| explain(&error))?;
-        Ok(Response {
-            inner,
-            left: self.limits.answer,
-            cut: false,
-        })
+        Ok(Response::new(inner, self.limits.answer))
     }
 }
 
@@ -303,7 +310,7 @@ impl fmt::Display for Refused {
 impl Error for Refused {}
 
 /// Keeps only the kind of error: the original one holds the address.
-fn explain(error: &reqwest::Error) -> NetworkError {
+pub(super) fn explain(error: &reqwest::Error) -> NetworkError {
     let mut source = error.source();
     while let Some(cause) = source {
         if cause.is::<Refused>() {

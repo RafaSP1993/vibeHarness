@@ -3,9 +3,10 @@
 use domain::{Id, Long, Prices, Rates};
 use rusqlite::{Connection, Row, params};
 
+use crate::audit::{self, Actor, Entry};
 use crate::budgets::read_cost;
 use crate::conversations::read_id;
-use crate::{Millis, Store, StoreError, audit};
+use crate::{Millis, Store, StoreError};
 
 /// The provider of the models that run on this computer.
 pub const LOCAL: &str = "ollama";
@@ -42,6 +43,70 @@ impl Store {
     pub async fn model_at(&self, id: Id, at: Millis) -> Result<Option<Model>, StoreError> {
         self.read(move |connection| model(connection, id, at)).await
     }
+
+    /// Lets the user choose a model of this computer, or changes its context.
+    pub async fn save_local_model(&self, name: &str, context: u32) -> Result<Model, StoreError> {
+        let name = name.to_owned();
+        self.write(move |connection| {
+            // The input needs most of the context.
+            let sql = "INSERT INTO models
+                           (id, provider_id, name, shown_name, context_window, enabled, max_output)
+                       SELECT ?1, id, ?2, ?2, ?3, 1, ?4 FROM providers WHERE name = ?5
+                       ON CONFLICT (provider_id, name) DO UPDATE SET
+                           context_window = excluded.context_window,
+                           max_output = excluded.max_output,
+                           enabled = 1
+                       RETURNING id";
+            let values = params![Id::new().to_string(), name, context, context / 4, LOCAL];
+            let mut statement = connection.prepare(sql)?;
+            let mut rows = statement.query(values)?;
+            let row = rows.next()?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+            let id = read_id(row, 0)?;
+            drop(rows);
+            let free = "INSERT INTO model_prices
+                            (id, model_id, valid_from, input, cached, cache_write, output)
+                        VALUES (?1, ?2, 0, 0, 0, 0, 0)
+                        ON CONFLICT (model_id, valid_from) DO NOTHING";
+            connection.execute(free, [Id::new().to_string(), id.to_string()])?;
+            record(
+                connection,
+                "local_model_saved",
+                format!("{id} {context} {name}"),
+            )?;
+            let saved = model(connection, id, audit::now())?;
+            Ok(saved.ok_or(rusqlite::Error::QueryReturnedNoRows)?)
+        })
+        .await
+    }
+
+    /// Takes a model of this computer out of the lists, and says if it was there. Its
+    /// conversations and its use stay.
+    pub async fn disable_local_model(&self, id: Id) -> Result<bool, StoreError> {
+        self.write(move |connection| {
+            let sql = "UPDATE models SET enabled = 0
+                       WHERE id = ?1 AND enabled = 1
+                             AND provider_id = (SELECT id FROM providers WHERE name = ?2)";
+            let id = id.to_string();
+            if connection.execute(sql, [id.as_str(), LOCAL])? == 0 {
+                return Ok(false);
+            }
+            let sql = "UPDATE projects SET fallback_model_id = NULL WHERE fallback_model_id = ?1";
+            connection.execute(sql, [&id])?;
+            record(connection, "local_model_removed", id)?;
+            Ok(true)
+        })
+        .await
+    }
+}
+
+fn record(connection: &Connection, action: &'static str, object: String) -> Result<(), StoreError> {
+    let entry = Entry {
+        actor: Actor::User,
+        action,
+        object_id: Some(object),
+        args_hash: None,
+    };
+    audit::append(connection, &entry)
 }
 
 pub(crate) fn model(
