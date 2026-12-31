@@ -1,58 +1,11 @@
 mod common;
 
-use std::sync::Arc;
-
-use common::{App, QUICK, turn_of};
-use domain::{ErrorKind, Event, Id, Labels, PartKind, StopReason};
-use engine::simulated::{Simulated, Step, end, reply};
-use engine::{Engine, NewMessage, Refusal, SendError, Update, Updates};
-use providers::{Providers, Sent};
+use common::{App, CLAUDE, MISTRAL, QUICK, allow, ask, enable, try_ask, turn_of, two_providers};
+use domain::{ErrorKind, Event, Labels, PartKind, StopReason};
+use engine::simulated::{Step, end, reply};
+use engine::{Refusal, SendError, Update};
+use providers::Sent;
 use store::{Started, Status};
-
-const CLAUDE: &str = "claude-opus-5-6";
-const MISTRAL: &str = "mistral-large-4-0";
-
-/// An app that also has Claude.
-async fn two_providers() -> (App, Arc<Simulated>) {
-    let mut app = App::new([]).await;
-    let claude = Arc::new(Simulated::named("anthropic", "claude.v1"));
-    let list = Providers::new(vec![app.model.clone(), claude.clone()]);
-    app.engine = Engine::new(app.store.clone(), list, Updates::default());
-    enable(&app).await;
-    allow(&app, &["anthropic", "mistral"]).await;
-    (app, claude)
-}
-
-async fn enable(app: &App) {
-    let sql = "UPDATE models SET enabled = 1";
-    let write = app
-        .store
-        .write(|connection| Ok(connection.execute(sql, [])?));
-    write.await.unwrap();
-}
-
-async fn allow(app: &App, names: &[&str]) {
-    let project = app.chat.project_id;
-    let mut list = app.store.project_providers(project).await.unwrap();
-    list.allowed = names.iter().map(ToString::to_string).collect();
-    app.store.save_project_providers(list).await.unwrap();
-}
-
-async fn model(app: &App, name: &str) -> Id {
-    let models = app.store.models().await.unwrap();
-    models.iter().find(|model| model.name == name).unwrap().id
-}
-
-async fn try_ask(app: &App, name: &str, text: &str) -> Result<Started, SendError> {
-    let mut message = NewMessage::new(Id::new(), app.chat.id, text.into());
-    message.model_id = Some(model(app, name).await);
-    app.engine.send(message).await
-}
-
-async fn ask(app: &App, name: &str, text: &str) {
-    turn_of(try_ask(app, name, text).await);
-    app.ended().await;
-}
 
 fn thinking(text: &str) -> Vec<Step> {
     let mut steps = vec![

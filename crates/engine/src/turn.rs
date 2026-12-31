@@ -1,10 +1,11 @@
-//! One turn: up to three calls, until one gives a reply.
+//! One turn: up to three calls, until one gives a reply. Then, up to three of the fallback.
 
+use std::array::IntoIter;
 use std::time::Duration;
 
 use domain::{CallError, Charged, ErrorKind, Event, Id, Labels, Part, PartBody, StopReason, Usage};
-use providers::{CallInput, Provider, Stream};
-use store::{BudgetError, Call, CallEnd, Scope, StartError, Status, StoreError};
+use providers::{CallInput, Provider, Sent, Stream};
+use store::{BudgetError, Call, CallEnd, PastTurn, Scope, StartError, Status, StoreError};
 use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 
@@ -30,8 +31,8 @@ const NOT_SAVED: Outcome = (Status::Failed, Some(Refusal::Storage));
 const NOT_ALLOWED: Outcome = (Status::Failed, Some(Refusal::ProviderNotAllowed));
 
 pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> Outcome {
-    let (context, prompt) = match prepare(&engine, instance_id).await {
-        Ok(ready) => ready,
+    let mut attempt = match prepare(&engine, instance_id).await {
+        Ok(attempt) => attempt,
         // As the size, a message that waited is only checked here.
         Err(SendError::ModelNotAvailable) => {
             return (Status::Failed, Some(Refusal::ModelNotAvailable));
@@ -40,30 +41,36 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
         Err(_) => return NOT_SAVED,
     };
     // A message that waited is only checked here.
-    if context.check(&prompt).is_err() {
+    if attempt.context.check(&attempt.prompt).is_err() {
         return (Status::Failed, Some(Refusal::ContextTooLarge));
     }
-    let mut waits = WAITS.into_iter();
     loop {
+        let (context, prompt) = (&attempt.context, &attempt.prompt);
         if let Some(status) = *end.borrow() {
             return (status, None);
         }
         let prices = &context.model.prices;
         let highest = prices.highest(prompt.tokens, context.model.max_output.into());
+        let now = store::now();
         let start = engine
             .store
-            .start_call(turn_id, highest, context.setup, None, store::now());
+            .start_call(turn_id, highest, context.setup, attempt.replaces, now);
         let call = match start.await {
             Ok(call) => call,
             Err(StartError::Budget(BudgetError::Exceeded { scope, limit, used })) => {
                 if scope == Scope::DayCost {
                     engine.warn_of_day(100).await;
                 }
+                if attempt.replaces.is_some() {
+                    // The user has to know what happened to the first model.
+                    return (Status::Failed, None);
+                }
                 return (Status::Failed, Some(Refusal::Limit { scope, limit, used }));
             }
             Err(StartError::Budget(BudgetError::Store(_))) => return NOT_SAVED,
             // The user can take it out between two calls.
-            Err(StartError::NotAllowed) => return NOT_ALLOWED,
+            Err(StartError::NotAllowed) if attempt.replaces.is_none() => return NOT_ALLOWED,
+            Err(StartError::NotAllowed) => return (Status::Failed, None),
         };
         let message_id = call.message_id;
         let mut live = Live::start(&engine.updates, instance_id, turn_id, message_id);
@@ -98,11 +105,14 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
             status = Status::Failed;
         }
         let kind = error.as_ref().map(|error| error.kind);
-        let wait = match error {
-            Some(error) if empty && is_temporary(error.kind) => waits.next().map(|wait| {
-                let asked = error.retry_after.unwrap_or(wait);
-                asked.clamp(wait, LONGEST_WAIT)
-            }),
+        let provider = context.provider.id();
+        match kind {
+            Some(kind) => engine.health.failed(provider, kind),
+            None if status == Status::Completed => engine.health.worked(provider),
+            None => {}
+        }
+        let wait = match &error {
+            Some(error) if empty => attempt.again(error, engine.health.is_down(provider)),
             _ => None,
         };
         live.end(match kind {
@@ -121,7 +131,23 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
         });
         engine.warn_of_day(0).await;
         let Some(wait) = wait else {
-            return (status, None);
+            match kind {
+                Some(kind) if empty && is_temporary(kind) => {
+                    let Some(next) = attempt.replace(&engine, instance_id).await else {
+                        return (status, None);
+                    };
+                    engine.updates.publish(Update::FallbackStarted {
+                        instance_id,
+                        turn_id,
+                        from: attempt.context.model.id,
+                        to: next.context.model.id,
+                        kind,
+                    });
+                    attempt = next;
+                    continue;
+                }
+                _ => return (status, None),
+            }
         };
         tokio::select! {
             () = sleep(wait) => {}
@@ -130,11 +156,62 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
     }
 }
 
-async fn prepare(engine: &Engine, instance_id: Id) -> Result<(Context, Prompt), SendError> {
+/// The calls to one model.
+struct Attempt {
+    context: Context,
+    turns: Vec<PastTurn>,
+    prompt: Prompt,
+    waits: IntoIter<Duration, 2>,
+    /// The model that should have answered, if this one is the fallback.
+    replaces: Option<Id>,
+}
+
+async fn prepare(engine: &Engine, instance_id: Id) -> Result<Attempt, SendError> {
     let context = engine.context(instance_id, None).await?;
     let turns = history::to_answer(engine.store.history(instance_id).await?);
-    let prompt = context.prompt(&turns);
-    Ok((context, prompt))
+    Ok(Attempt::new(context, turns, None))
+}
+
+impl Attempt {
+    fn new(context: Context, turns: Vec<PastTurn>, replaces: Option<Id>) -> Self {
+        Self {
+            prompt: context.prompt(&turns),
+            context,
+            turns,
+            waits: WAITS.into_iter(),
+            replaces,
+        }
+    }
+
+    /// How long to wait before the same model is asked again, if it is.
+    fn again(&mut self, error: &CallError, is_down: bool) -> Option<Duration> {
+        if is_temporary(error.kind) {
+            let wait = self.waits.next().filter(|_| !is_down)?;
+            let asked = error.retry_after.unwrap_or(wait);
+            return Some(asked.clamp(wait, LONGEST_WAIT));
+        }
+        let record = |sent: &Sent| matches!(sent, Sent::Replay { .. });
+        let invalid = error.kind == ErrorKind::InvalidRequest && error.charged == Charged::No;
+        if invalid && self.prompt.sent.iter().any(record) {
+            // A record can be no longer valid. Text always is.
+            self.context.plain = true;
+            self.prompt = self.context.prompt(&self.turns);
+            return Some(Duration::ZERO);
+        }
+        None
+    }
+
+    /// The fallback of the project, only once.
+    async fn replace(&self, engine: &Engine, instance_id: Id) -> Option<Self> {
+        if self.replaces.is_some() {
+            return None;
+        }
+        let model_id = self.context.model.id;
+        let context = engine.fallback(instance_id, model_id).await?;
+        let next = Self::new(context, self.turns.clone(), Some(model_id));
+        next.context.check(&next.prompt).ok()?;
+        Some(next)
+    }
 }
 
 /// Waits for an order to end.

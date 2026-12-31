@@ -46,6 +46,15 @@ pub enum Update {
         /// If it will be tried again.
         retry_in: Option<Duration>,
     },
+    /// Another model is going to answer, only this time.
+    FallbackStarted {
+        instance_id: Id,
+        turn_id: Id,
+        from: Id,
+        to: Id,
+        /// Of the first model.
+        kind: ErrorKind,
+    },
     PartStarted {
         message_id: Id,
         position: u32,
