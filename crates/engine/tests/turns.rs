@@ -60,9 +60,9 @@ async fn stopping_keeps_the_text() {
     let app = App::new([stuck("One")]).await;
     let turn_id = app.send("Hola").await;
     // It is not saved yet.
-    sleep(Duration::from_millis(200)).await;
+    app.wait_for_live("One").await;
     app.engine.stop(turn_id);
-    let messages = timeout(Duration::from_secs(1), app.ended()).await.unwrap();
+    let messages = timeout(SOON, app.ended()).await.unwrap();
     assert_eq!(messages[1].turn_status, Status::Stopped);
     assert!(!messages[1].complete);
     assert_eq!(shown(&messages[1]), "One");
@@ -82,7 +82,7 @@ async fn trying_again_does_not_send_the_cut_reply() {
     app.send("a").await;
     app.ended().await;
     let turn_id = app.send("b").await;
-    sleep(Duration::from_millis(200)).await;
+    app.wait_for_live("One").await;
     app.engine.stop(turn_id);
     app.ended().await;
     app.engine.retry(turn_id).await.unwrap();
@@ -151,7 +151,7 @@ async fn stopping_before_the_answer_ends_it() {
     let app = App::new([vec![Step::Wait(LONG)]]).await;
     let turn_id = app.send("Hola").await;
     app.engine.stop(turn_id);
-    let messages = timeout(Duration::from_secs(1), app.ended()).await.unwrap();
+    let messages = timeout(SOON, app.ended()).await.unwrap();
     assert_eq!(messages[0].turn_status, Status::Stopped);
 }
 
@@ -285,9 +285,18 @@ async fn stopping_ends_the_wait_too() {
     error.retry_after = Some(Duration::from_secs(60));
     let app = App::new([vec![Step::Fail(error)]]).await;
     let turn_id = app.send("Hola").await;
-    sleep(Duration::from_millis(200)).await;
+    let failed = async {
+        // The call has ended, and its turn waits for the next one.
+        while app.messages().await.get(1).is_none_or(|reply| {
+            let call = reply.call.as_ref().unwrap();
+            call.status == Status::Running
+        }) {
+            pause().await;
+        }
+    };
+    timeout(SOON, failed).await.unwrap();
     app.engine.stop(turn_id);
-    let messages = timeout(Duration::from_secs(1), app.ended()).await.unwrap();
+    let messages = timeout(SOON, app.ended()).await.unwrap();
     assert_eq!(messages[0].turn_status, Status::Stopped);
     assert_eq!(app.calls(), 1);
 }
@@ -402,10 +411,8 @@ async fn the_same_message_is_sent_once() {
 async fn closing_the_app_saves_the_text() {
     let app = App::new([stuck("One")]).await;
     app.send("Hola").await;
-    sleep(Duration::from_millis(200)).await;
-    timeout(Duration::from_secs(1), app.engine.shut_down())
-        .await
-        .unwrap();
+    app.wait_for_live("One").await;
+    timeout(SOON, app.engine.shut_down()).await.unwrap();
     let messages = app.messages().await;
     assert_eq!(messages[1].turn_status, Status::Interrupted);
     assert_eq!(shown(&messages[1]), "One");
