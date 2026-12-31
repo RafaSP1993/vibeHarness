@@ -554,17 +554,19 @@ impl Health {
 - Only `Overloaded`, `Timeout` and `Network` count for `Health`.
 - The fallback happens once per turn, with the model of the project, if its provider is still allowed, the conversation fits in it and the limits accept its price. It is a new call with its own retries.
 - The fallback never changes the model of the conversation: the next message tries the first one again. The reply says who wrote it and why.
+- If the fallback fails too, the screen explains the error of the first model. `StoredCall.fallback_from` says which calls are of a fallback.
 - If some text arrived, there is no retry and no fallback: the text is kept, as now.
 - All the calls count for the limit of 25 per turn.
 
-- [ ] **Step 1: Write the failing tests**, with two simulated providers and the paused clock:
+- [x] **Step 1: Write the failing tests**, with two simulated providers and the paused clock:
 
 ```rust
 without_a_fallback_nothing_changes()
 the_fallback_answers_after_the_retries()
-the_fallback_is_used_once()                     // it fails too → the turn fails, with the first error
+the_fallback_is_used_once()                     // it fails too → the turn fails; both errors are saved
 a_refusal_never_changes_the_provider()          // nor Auth, Billing or ContentPolicy
-the_fallback_obeys_the_project_and_the_limits()
+the_fallback_obeys_the_project()
+the_fallback_obeys_the_limits()
 a_fallback_where_it_does_not_fit_is_not_used()
 the_conversation_keeps_its_model()
 five_failures_skip_the_retries_for_a_minute()   // and one that works clears it
@@ -574,10 +576,10 @@ stop_also_stops_the_fallback()
 text_that_arrived_is_never_replaced()
 ```
 
-- [ ] **Step 2:** `cargo test -p engine`. Expected: they do not compile.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** `cargo test -p engine`. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(engine): use another model if one is down`.
+- [x] **Step 2:** `cargo test -p engine`. Expected: they do not compile.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** `cargo test -p engine`. Expected: all pass.
+- [x] **Step 5:** Commit `feat(engine): use another model if one is down`.
 
 ---
 

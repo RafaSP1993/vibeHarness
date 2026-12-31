@@ -115,6 +115,8 @@ pub struct StoredCall {
     pub id: Id,
     /// The name that the user sees.
     pub model: String,
+    /// The one that should have answered, if this one replaces it.
+    pub fallback_from: Option<String>,
     pub status: Status,
     pub stop_reason: Option<StopReason>,
     pub error: Option<ErrorKind>,
@@ -342,14 +344,15 @@ fn messages(
     before: Option<i64>,
 ) -> Result<Page<StoredMessage, i64>, StoreError> {
     let sql = "SELECT messages.id, messages.turn_id, turns.status, messages.seq, role, complete,
-                      messages.created_at, calls.id, shown_name, calls.status, stop_reason,
+                      messages.created_at, calls.id, models.shown_name, calls.status, stop_reason,
                       error_kind, input_uncached, cache_read, cache_write, output, reasoning,
                       cost, cost_is_maximum, calls.started_at, first_token_at, calls.finished_at,
-                      calls.instruction_version
+                      calls.instruction_version, replaced.shown_name
                FROM messages
                JOIN turns ON turns.id = messages.turn_id
                LEFT JOIN model_calls AS calls ON calls.id = model_call_id
                LEFT JOIN models ON models.id = calls.model_id
+               LEFT JOIN models AS replaced ON replaced.id = calls.fallback_from
                WHERE messages.instance_id = ?1 AND messages.seq < ?2
                ORDER BY messages.seq DESC LIMIT ?3";
     let mut statement = connection.prepare_cached(sql)?;
@@ -453,6 +456,7 @@ fn read_call(row: &Row) -> Result<StoredCall, StoreError> {
         first_token_at: row.get(20)?,
         finished_at: row.get(21)?,
         instruction_version: row.get(22)?,
+        fallback_from: row.get(23)?,
     })
 }
 

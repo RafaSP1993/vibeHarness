@@ -23,12 +23,12 @@ One row for each threat of the [threat model](../architecture/threat-model.md). 
 | I3 | `a_secret_is_never_printed`, `no_answer_contains_a_key`, `hides the key and forgets it after saving`, `a_panic_logs_its_place_but_not_its_text`, `debug_leaves_out_the_arguments` | |
 | I4 | `internal_addresses_are_refused`, `disguised_addresses_are_refused`, `the_checked_ip_is_the_one_used`, `one_internal_ip_refuses_the_name`, `redirects_are_not_followed` | |
 | I5 | `domains_are_saved_for_each_project`, `each_project_sees_only_its_own`, `conversations_of_another_project_are_not_listed`, `never_finds_another_project` | |
-| I6 | `a_provider_that_is_not_allowed_gets_nothing`, `a_provider_that_is_not_allowed_has_no_call`, `taking_it_out_between_two_retries_stops_them`, `each_project_has_its_own_list`, `a_restored_copy_allows_nothing_more` | Fallback to another provider: 4 |
+| I6 | `a_provider_that_is_not_allowed_gets_nothing`, `a_provider_that_is_not_allowed_has_no_call`, `taking_it_out_between_two_retries_stops_them`, `each_project_has_its_own_list`, `a_restored_copy_allows_nothing_more`, `the_fallback_must_be_allowed`, `the_fallback_obeys_the_project`, `a_refusal_never_changes_the_provider` | |
 | I7 | | Context: 5 |
 | I8 | `the_texts_are_always_the_same` | |
 | D1 | `a_loop_is_stopped`, `a_turn_cannot_pass_its_cost`, `a_limit_without_a_value_does_not_disappear`, `calls_at_the_same_time_cannot_pass_the_limit`, `a_reservation_survives_a_crash` | Limits of the factory: 9 |
 | D2 | `a_large_answer_is_cut`, `shows text as it is beyond the limits` | Files: 6 |
-| D3 | `a_silent_answer_ends`, `a_slow_answer_ends` | Other providers: 4 |
+| D3 | `a_silent_answer_ends`, `a_slow_answer_ends`, `the_fallback_answers_after_the_retries`, `five_failures_skip_the_retries_for_a_minute` | Other providers: 4 |
 | E1 | `a_tool_without_permission_is_refused`, `a_tool_that_asks_always_asks` | |
 | E2 | | Sandbox: 7 |
 | E3 | `scripts/attack-app.mjs`, `an_approval_works_once`, `two_uses_at_the_same_time_give_one_success`, `a_changed_action_is_refused`, `decide_needs_the_hash_that_was_shown`, `old_requests_expire`, `shows hidden characters as codes`, `does not approve by accident with the keyboard` | |

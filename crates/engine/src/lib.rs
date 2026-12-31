@@ -2,6 +2,7 @@
 //! It does not know Tauri or any provider.
 
 mod deletion;
+mod health;
 mod history;
 #[cfg(feature = "simulated")]
 pub mod simulated;
@@ -21,6 +22,7 @@ use store::{
 };
 use tokio::sync::{Notify, watch};
 
+use health::Health;
 use history::{Context, POLICY_VERSION};
 pub use updates::{Fragment, Refusal, Snapshot, Subscription, SubscriptionId, Update, Updates};
 
@@ -57,6 +59,7 @@ pub struct Engine {
     store: Store,
     providers: Providers,
     updates: Updates,
+    health: Health,
     state: Arc<Mutex<State>>,
     /// How many turns run.
     count: watch::Sender<usize>,
@@ -87,6 +90,7 @@ impl Engine {
             store,
             providers,
             updates,
+            health: Health::default(),
             state: Arc::default(),
             count: watch::Sender::new(0),
             marked: Arc::default(),
@@ -239,7 +243,16 @@ impl Engine {
             model,
             instructions: Some(instructions.body).filter(|text| !text.trim().is_empty()),
             labels: instance.labels,
+            plain: false,
         })
+    }
+
+    /// What the project uses if `model_id` is down. `None` without any that can answer.
+    async fn fallback(&self, instance_id: Id, model_id: Id) -> Option<Context> {
+        let instance = self.store.instance(instance_id).await.ok()??;
+        let project = self.store.project_providers(instance.project_id).await;
+        let fallback = project.ok()?.fallback.filter(|id| *id != model_id)?;
+        self.context(instance_id, Some(fallback)).await.ok()
     }
 
     /// Runs a turn that is already open, and the ones of the messages that wait.

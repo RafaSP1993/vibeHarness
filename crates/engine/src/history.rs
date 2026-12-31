@@ -33,6 +33,8 @@ pub struct Context {
     pub instructions: Option<String>,
     /// Of all that the conversation has seen.
     pub labels: Labels,
+    /// Sends no record: all the replies go as text.
+    pub plain: bool,
 }
 
 impl Context {
@@ -118,7 +120,10 @@ impl Context {
         if text.is_empty() || reply.stop_reason == Some(StopReason::Refused) {
             return None;
         }
-        let replay = reply.replay.as_ref().filter(|_| reply.complete);
+        let replay = reply
+            .replay
+            .as_ref()
+            .filter(|_| reply.complete && !self.plain);
         match replay.filter(|replay| replay.format == self.provider.format()) {
             Some(replay) => Some(Sent::Replay {
                 record: replay.body.clone(),
@@ -232,6 +237,7 @@ mod tests {
             },
             instructions: None,
             labels: Labels::default(),
+            plain: false,
         }
     }
 

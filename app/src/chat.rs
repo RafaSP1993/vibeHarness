@@ -590,7 +590,9 @@ fn translate(update: Update) -> Vec<ChatUpdate> {
         Update::QueueChanged { instance_id } => vec![ChatUpdate::QueueChanged {
             instance_id: instance_id.to_string(),
         }],
-        Update::CallStarted { instance_id, .. } | Update::CallFinished { instance_id, .. } => {
+        Update::CallStarted { instance_id, .. }
+        | Update::CallFinished { instance_id, .. }
+        | Update::FallbackStarted { instance_id, .. } => {
             vec![ChatUpdate::Changed {
                 instance_id: instance_id.to_string(),
                 running: true,
