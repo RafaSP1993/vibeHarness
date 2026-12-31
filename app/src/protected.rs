@@ -6,7 +6,7 @@ use domain::{Action, Effect, Host, Micros};
 use security::{KeyError, KeyStore, Secret};
 use serde::{Deserialize, Serialize};
 use store::audit::{self, Actor, Entry};
-use store::{Approval, ApprovalError, Choice, Limits, Project, Retention};
+use store::{Approval, ApprovalError, Choice, LOCAL, Limits, Project, Retention};
 use tauri::State;
 use ts_rs::TS;
 
@@ -49,6 +49,11 @@ impl Keys {
     /// For the only exit to the network, and for the copies.
     pub(crate) fn store(&self) -> Arc<dyn KeyStore> {
         self.0.clone()
+    }
+
+    /// If something can be sent to the provider. The demo needs no key.
+    pub(crate) fn ready(&self, provider: &str) -> bool {
+        cfg!(feature = "demo") || provider == LOCAL || matches!(self.0.host(provider), Ok(Some(_)))
     }
 }
 
@@ -354,7 +359,7 @@ pub(crate) async fn budgets_save(
     saved.map_err(|error| database.failed(&error))
 }
 
-fn known(provider: &str) -> Result<&'static str, AppError> {
+pub(crate) fn known(provider: &str) -> Result<&'static str, AppError> {
     let mut names = PROVIDERS.iter().map(|(name, _)| *name);
     names
         .find(|name| *name == provider)

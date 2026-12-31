@@ -51,7 +51,7 @@ pub(crate) fn main(app: &App<MockRuntime>) -> WebviewWindow<MockRuntime> {
 pub(crate) const PERSONAL: &str = "01980000-0000-7000-8000-000000000001";
 
 pub(crate) fn new_chat(window: &WebviewWindow<MockRuntime>) -> String {
-    let models = call(window, "models_list", json!({})).unwrap();
+    let models = call(window, "models_list", json!({ "projectId": PERSONAL })).unwrap();
     let id = Id::new().to_string();
     let body = json!({ "id": id, "projectId": PERSONAL, "modelId": models[0]["id"] });
     let made = call(window, "instances_create", body).unwrap();

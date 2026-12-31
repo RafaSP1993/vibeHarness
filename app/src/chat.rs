@@ -19,6 +19,8 @@ use tokio::sync::watch;
 use ts_rs::TS;
 
 use crate::log;
+use crate::projects::problem;
+use crate::protected::Keys;
 use crate::status::{AppError, Database};
 
 /// Quitting does not wait longer than this for the replies to end.
@@ -107,6 +109,23 @@ impl Chat {
 pub(crate) struct ModelChoice {
     id: String,
     name: String,
+    provider: String,
+    /// Today, for a million tokens, in millionths of a US dollar.
+    #[ts(type = "number")]
+    input_price: i64,
+    #[ts(type = "number")]
+    output_price: i64,
+    state: ModelState,
+}
+
+/// If it can be used in the project.
+#[derive(Clone, Copy, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub(crate) enum ModelState {
+    Ready,
+    NoKey,
+    NotAllowed,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
@@ -239,6 +258,8 @@ pub(crate) enum TurnStatus {
 #[ts(export)]
 pub(crate) struct CallInfo {
     model: String,
+    /// The one that should have answered, if this one replaced it.
+    instead_of: Option<String>,
     status: TurnStatus,
     end: Option<ReplyEnd>,
     error: Option<CallProblem>,
@@ -351,16 +372,31 @@ pub(crate) enum ChatUpdate {
     },
 }
 
-/// The models that can be chosen. The first one is the default.
+/// The models, and which ones the project can use. The first one is the default.
 #[tauri::command]
 pub(crate) async fn models_list(
     database: State<'_, Database>,
+    keys: State<'_, Keys>,
+    project_id: String,
 ) -> Result<Vec<ModelChoice>, AppError> {
-    let models = database.store()?.models().await;
+    let store = database.store()?;
+    let project = store.project_providers(parse(&project_id, "project_id")?);
+    let project = project.await.map_err(|error| problem(&database, error))?;
+    let models = store.models().await;
     let models = models.map_err(|error| database.failed(&error))?;
     let show = |model: store::Model| ModelChoice {
         id: model.id.to_string(),
         name: model.shown_name,
+        input_price: model.prices.normal.input.get(),
+        output_price: model.prices.normal.output.get(),
+        state: if !keys.ready(&model.provider) {
+            ModelState::NoKey
+        } else if project.allowed.contains(&model.provider) {
+            ModelState::Ready
+        } else {
+            ModelState::NotAllowed
+        },
+        provider: model.provider,
     };
     Ok(models.into_iter().map(show).collect())
 }
@@ -682,6 +718,7 @@ impl Message {
         };
         let call = message.call.map(|call| CallInfo {
             model: call.model,
+            instead_of: call.fallback_from,
             status: call.status.into(),
             end: call.stop_reason.map(Into::into),
             error: call.error.map(Into::into),
@@ -897,10 +934,39 @@ mod tests {
     }
 
     #[test]
+    fn each_model_says_if_it_can_be_used() {
+        let (app, _dir) = app();
+        let window = main(&app);
+        let first = || {
+            let body = json!({ "projectId": PERSONAL });
+            call(&window, "models_list", body).unwrap()[0].clone()
+        };
+        let model = first();
+        assert_eq!(model["provider"], "mistral");
+        assert!(model["input_price"].as_i64() < model["output_price"].as_i64());
+        assert_eq!(model["state"], "no_key");
+
+        let keys = app.state::<Keys>().store();
+        let host = domain::Host::parse("api.mistral.ai").unwrap();
+        let key = security::Secret::parse("INVENTED-KEY".into()).unwrap();
+        keys.set("mistral", &host, key).unwrap();
+        assert_eq!(first()["state"], "ready");
+
+        let store = app.state::<Database>().store().unwrap().clone();
+        let mut project = block_on(store.project_providers(PERSONAL.parse().unwrap())).unwrap();
+        project.allowed.clear();
+        block_on(store.save_project_providers(project)).unwrap();
+        assert_eq!(first()["state"], "not_allowed");
+
+        let other = json!({ "projectId": Id::new().to_string() });
+        assert_eq!(code(call(&window, "models_list", other)), "not_found");
+    }
+
+    #[test]
     fn a_conversation_works_from_the_window() {
         let (app, _dir) = app();
         let window = main(&app);
-        let models = call(&window, "models_list", json!({})).unwrap();
+        let models = call(&window, "models_list", json!({ "projectId": PERSONAL })).unwrap();
         assert_eq!(models[0]["name"], "Mistral Large 4");
         let body = json!({ "projectId": PERSONAL, "version": 0, "body": "Be brief" });
         call(&window, "instructions_save", body).unwrap();
@@ -924,6 +990,7 @@ mod tests {
         );
         let info = &reply["call"];
         assert_eq!(info["model"], "Mistral Large 4");
+        assert_eq!(info["instead_of"], Value::Null);
         assert_eq!(info["instructions"], 1);
         assert_eq!(
             (&info["end"], &info["error"]),
@@ -1018,7 +1085,9 @@ mod tests {
         let id = Id::new().to_string();
         let send = |id: &str, chat: &str, text: &str| json!({ "id": id, "instanceId": chat, "text": text });
         let large = "x".repeat(MAX_MESSAGE + 1);
-        let model = call(&window, "models_list", json!({})).unwrap()[0]["id"].clone();
+        let model =
+            call(&window, "models_list", json!({ "projectId": PERSONAL })).unwrap()[0]["id"]
+                .clone();
         for (command, body, expected) in [
             (
                 "messages_send",
@@ -1121,7 +1190,7 @@ mod tests {
         send(&window, &chat, "Hola").unwrap();
         let page = wait_for(&window, &chat, "completed");
         let source = &page["items"][1]["id"];
-        let models = call(&window, "models_list", json!({})).unwrap();
+        let models = call(&window, "models_list", json!({ "projectId": PERSONAL })).unwrap();
         let turn = send(&window, &chat, &"word ".repeat(500)).unwrap();
         let body = |id: Id, end: u32| {
             json!({
@@ -1224,7 +1293,7 @@ mod tests {
         let window = main(&app);
         let id = Id::new().to_string();
         for (command, body) in [
-            ("models_list", json!({})),
+            ("models_list", json!({ "projectId": PERSONAL })),
             ("instances_list", json!({ "projectId": PERSONAL })),
             (
                 "messages_send",

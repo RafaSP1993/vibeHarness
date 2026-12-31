@@ -12,6 +12,7 @@ const call: CallInfo = {
   cost: 2100,
   cost_is_maximum: false,
   duration_ms: 3400,
+  instead_of: null,
   instructions: null,
 };
 

@@ -2,6 +2,7 @@ import type { CoreService } from '../core/core.service';
 import type { ChatUpdate } from '../generated/ChatUpdate';
 import type { Message } from '../generated/Message';
 import type { MessagePage } from '../generated/MessagePage';
+import type { ModelChoice } from '../generated/ModelChoice';
 import type { TurnStatus } from '../generated/TurnStatus';
 import type { WaitingMessage } from '../generated/WaitingMessage';
 
@@ -26,6 +27,7 @@ export function reply(turn: string, text: string, status: TurnStatus = 'complete
     parts: text ? [{ kind: 'text', text, source: null }] : [],
     call: {
       model: 'Large 4',
+      instead_of: null,
       status,
       end: status === 'completed' ? 'completed' : null,
       error: null,
@@ -37,6 +39,11 @@ export function reply(turn: string, text: string, status: TurnStatus = 'complete
       instructions: null,
     },
   };
+}
+
+export function model(id: string, name: string, more: Partial<ModelChoice> = {}): ModelChoice {
+  const prices = { input_price: 1_000_000, output_price: 3_000_000 };
+  return { id, name, provider: 'mistral', ...prices, state: 'ready', ...more };
 }
 
 export function waiting(id: string, more: Partial<WaitingMessage> = {}): WaitingMessage {
@@ -70,11 +77,8 @@ export class FakeCore {
   readonly stopTurn = vi.fn(() => Promise.resolve());
   readonly retryTurn = vi.fn(() => Promise.resolve());
   readonly openProtected = vi.fn(() => Promise.resolve());
-  readonly models = vi.fn(() =>
-    Promise.resolve([
-      { id: 'large', name: 'Large 4' },
-      { id: 'small', name: 'Small 4' },
-    ]),
+  readonly models = vi.fn<CoreService['models']>(() =>
+    Promise.resolve([model('large', 'Large 4'), model('small', 'Small 4')]),
   );
   readonly projects = vi.fn(() => Promise.resolve([{ id: 'home', name: 'Personal', version: 1 }]));
   readonly conversation = {

@@ -262,7 +262,7 @@ fn shown(name: &str) -> String {
     }
 }
 
-fn problem(database: &Database, error: ProjectError) -> AppError {
+pub(crate) fn problem(database: &Database, error: ProjectError) -> AppError {
     let code = match &error {
         ProjectError::NotFound => "not_found",
         ProjectError::VersionConflict => "version_conflict",
@@ -310,7 +310,7 @@ mod tests {
     }
 
     fn new_chat(window: &Window, project: &str) -> String {
-        let models = call(window, "models_list", json!({})).unwrap();
+        let models = call(window, "models_list", json!({ "projectId": project })).unwrap();
         let body = json!({ "id": id(), "projectId": project, "modelId": models[0]["id"] });
         let made = call(window, "instances_create", body).unwrap();
         assert_eq!(made["project_id"], project);

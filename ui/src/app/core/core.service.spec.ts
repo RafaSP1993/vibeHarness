@@ -12,7 +12,12 @@ describe('CoreService', () => {
     ['app_status', {}, (core) => core.appStatus()],
     ['protected_open', { section: 'keys' }, (core) => core.openProtected('keys')],
     ['link_open', { url: 'https://example.com/' }, (core) => core.openLink('https://example.com/')],
-    ['models_list', {}, (core) => core.models()],
+    ['models_list', { projectId: 'p' }, (core) => core.models('p')],
+    [
+      'stats_query',
+      { projectId: null, from: '2026-12-01', to: '2026-12-31' },
+      (core) => core.stats(null, '2026-12-01', '2026-12-31'),
+    ],
     ['projects_list', {}, (core) => core.projects()],
     ['projects_create', { id: 'p', name: 'A' }, (core) => core.createProject('p', 'A')],
     [
@@ -88,7 +93,15 @@ describe('CoreService', () => {
     ['backups_restore', { name: 'a', recovery: 'r' }, (core) => core.restoreBackup('a', 'r')],
     ['backup_key_show', {}, (core) => core.recoveryKey()],
     ['backup_key_saved', {}, (core) => core.recoveryKeySaved()],
-    ['privacy_panel_open', {}, (core) => core.openPrivacyPanel()],
+    ['privacy_panel_open', { provider: 'p' }, (core) => core.openPrivacyPanel('p')],
+    ['project_providers_get', { projectId: 'p' }, (core) => core.projectProviders('p')],
+    [
+      'project_providers_save',
+      { projectId: 'p', version: 1, allowed: ['a'], fallback: null },
+      (core) => core.saveProjectProviders('p', 1, ['a'], null),
+    ],
+    ['default_providers_get', {}, (core) => core.defaultProviders()],
+    ['default_providers_save', { allowed: ['a'] }, (core) => core.saveDefaultProviders(['a'])],
   ])('calls %s', async (command, input, call) => {
     const received = vi.fn();
     mockIPC((name, body) => {

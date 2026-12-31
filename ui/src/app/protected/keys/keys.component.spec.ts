@@ -33,7 +33,7 @@ describe('KeysComponent', () => {
     expect(page.textContent).toContain('puede guardar tus mensajes');
     button(page, 'admin.mistral.ai').click();
     await fixture.whenStable();
-    expect(openPrivacyPanel).toHaveBeenCalledOnce();
+    expect(openPrivacyPanel).toHaveBeenCalledExactlyOnceWith('mistral');
     openPrivacyPanel.mockRejectedValueOnce(refusal('link_not_opened'));
     button(page, 'admin.mistral.ai').click();
     await fixture.whenStable();

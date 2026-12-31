@@ -631,7 +631,7 @@ the_same_total_as_the_spending_of_the_day()
 
 ### Task 11: Commands
 
-**Files:** Create `app/src/{providers.rs,stats.rs}`. Modify `app/src/{chat.rs,protected.rs,links.rs,lib.rs}`, `app/build.rs`, `app/capabilities/{main,protected}.json`, `scripts/attack-app.mjs`, `ui/src/app/generated/`.
+**Files:** Create `app/src/{allowed.rs,stats.rs}`. Modify `app/src/{chat.rs,protected.rs,links.rs,lib.rs}`, `app/build.rs`, `app/capabilities/{main,protected}.json`, `scripts/attack-app.mjs`, `ui/src/app/generated/`.
 
 | Window | New commands |
 |---|---|
@@ -642,6 +642,7 @@ the_same_total_as_the_spending_of_the_day()
 - `messages_list` also gives, for each reply, the model that should have answered, if it was another one.
 - `privacy_panel_open` takes the name of a provider. The addresses are fixed in the core: `admin.mistral.ai`, `platform.claude.com`, `platform.openai.com` and `aistudio.google.com`.
 - New errors: `provider_not_allowed`, `local_server_closed`, `local_model_in_cloud`.
+- Done in two parts: first all but the local models, whose commands and attacks come with Task 7.
 
 - [ ] **Step 1: Write the failing tests:** each command with a right input, an unknown name and an old version; the list of commands of each window is exactly the expected one; a message to a provider that is not allowed gives `provider_not_allowed` and saves nothing; no answer has a key or a text of the provider.
 - [ ] **Step 2:** `cargo test -p vibeharness`. Expected: they fail with an unknown command.

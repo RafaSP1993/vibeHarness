@@ -57,7 +57,7 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Edits | Send the version being edited. If it is old, error `version_conflict` with the current one |
 | Limits | Maximum size per argument and per file |
 
-**Main error codes:** `validation_failed`, `not_found`, `version_conflict`, `not_allowed`, `model_does_not_accept_file`, `model_not_available`, `provider_not_allowed`, `provider_key_missing`, `context_too_large`, `message_too_large`, `turn_running`, `turn_not_retryable`, `app_closing`, `budget_exceeded`, `approval_expired`, `approval_not_found`, `approval_not_pending`, `approval_changed`, `domain_not_applicable`, `key_store_unavailable`, `link_not_opened`, `question_busy`, `backup_folder_missing`, `backup_folder_not_writable`, `backup_not_found`, `backup_needs_recovery`, `backup_bad_recovery`, `backup_too_new`, `backup_damaged`, `backup_failed`, `backup_before_update_failed`, `restore_not_finished`, `queue_full`, `already_sent`, `last_project`, `text_too_long`.
+**Main error codes:** `validation_failed`, `not_found`, `version_conflict`, `not_allowed`, `model_does_not_accept_file`, `model_not_available`, `provider_not_allowed`, `provider_key_missing`, `context_too_large`, `message_too_large`, `turn_running`, `turn_not_retryable`, `app_closing`, `budget_exceeded`, `approval_expired`, `approval_not_found`, `approval_not_pending`, `approval_changed`, `domain_not_applicable`, `key_store_unavailable`, `link_not_opened`, `question_busy`, `backup_folder_missing`, `backup_folder_not_writable`, `backup_not_found`, `backup_needs_recovery`, `backup_bad_recovery`, `backup_too_new`, `backup_damaged`, `backup_failed`, `backup_before_update_failed`, `restore_not_finished`, `queue_full`, `already_sent`, `last_project`, `text_too_long`, `fallback_not_allowed`.
 
 ## 4. Commands
 
@@ -78,7 +78,7 @@ The Rust core has full access to the computer; the web view only reaches what we
 | Spending | `spending_today` |
 | Live updates | `updates_open`, `updates_watch`, `updates_read` |
 | Links | `link_open` (the core shows the whole address and asks) |
-| **Protected window only** | `approvals_list`, `approvals_decide`, `provider_keys_list`, `provider_key_set`, `provider_key_delete`, `domains_list`, `domains_save`, `project_providers_save`, `budgets_get`, `budgets_save`, `backups_get`, `backups_create`, `backups_folder_pick` (system dialog), `backups_restore` (the core asks, and the app starts again), `backup_key_show`, `backup_key_saved`, `privacy_panel_open` (only Mistral's fixed address, with the same question) |
+| **Protected window only** | `approvals_list`, `approvals_decide`, `provider_keys_list`, `provider_key_set`, `provider_key_delete`, `domains_list`, `domains_save`, `project_providers_get`, `project_providers_save`, `default_providers_get`, `default_providers_save`, `budgets_get`, `budgets_save`, `backups_get`, `backups_create`, `backups_folder_pick` (system dialog), `backups_restore` (the core asks, and the app starts again), `backup_key_show`, `backup_key_saved`, `privacy_panel_open` (only the fixed address of each provider, with the same question) |
 
 Changing a provider's address asks for its key again. Deletions run in the background.
 
@@ -91,6 +91,12 @@ Changing a provider's address asks for its key again. Deletions run in the backg
 - What can be edited has a `version`. An edit sends the one that the user was seeing, and gets `version_conflict` if there is a newer one.
 - `projects_delete` and `instances_delete` open a question of the core, one at a time, with the name and the notice about the copies. They answer `false` if the user says no.
 - `backups_restore` is refused with `turn_running` while a reply is written: its end would be in no copy.
+
+**Built in milestone 4.** Main window: `stats_query` (numbers by model and by day, never texts). Protected window: `project_providers_get`, `project_providers_save`, `default_providers_get` and `default_providers_save`.
+
+- `models_list` takes the project. For each model it gives its price of today and `ready`, `no_key` or `not_allowed`, and nothing else about the key.
+- `messages_list` says which model should have answered, if another one replaced it.
+- `project_providers_save` sends the `version` of the project.
 
 **Sending a message**
 

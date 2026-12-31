@@ -1,5 +1,6 @@
 //! The desktop app: windows, commands and their permissions.
 
+mod allowed;
 #[cfg(any(windows, test))]
 mod background;
 mod backups;
@@ -18,6 +19,7 @@ mod protected;
 mod question;
 #[cfg(windows)]
 mod single_instance;
+mod stats;
 mod status;
 #[cfg(test)]
 mod testing;
@@ -110,6 +112,7 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         windows::protected_open,
         links::link_open,
         chat::models_list,
+        stats::stats_query,
         chat::instances_list,
         chat::instances_create,
         chat::messages_list,
@@ -145,6 +148,10 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         protected::budgets_get,
         protected::budgets_save,
         links::privacy_panel_open,
+        allowed::project_providers_get,
+        allowed::project_providers_save,
+        allowed::default_providers_get,
+        allowed::default_providers_save,
         backups::commands::backups_get,
         backups::commands::backups_create,
         backups::commands::backups_folder_pick,

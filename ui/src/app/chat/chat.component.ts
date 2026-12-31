@@ -58,6 +58,7 @@ export class ChatComponent {
   protected readonly workspace = inject(Workspace);
 
   protected readonly models = signal<ModelChoice[]>([]);
+  private modelsOf = '';
   /** What the user chose in each conversation, or in a new one. */
   private readonly chosen = signal<Partial<Record<string, string>>>({});
   /** The screen of the instructions is open. */
@@ -284,19 +285,22 @@ export class ChatComponent {
     while (this.again) {
       this.again = false;
       await this.attempt(this.unread, async () => {
-        if (!this.models().length) await this.loadModels();
         const all = this.lost;
         const [spending] = await Promise.all([this.core.spendingToday(), this.workspace.read(all)]);
         if (all) this.lost = false;
         this.spending.set(spending);
+        await this.loadModels();
       });
     }
     this.refreshing = false;
   }
 
+  /** Each project can use different ones. */
   private async loadModels(): Promise<void> {
-    const models = await this.core.models();
-    this.models.set(models);
+    const project = this.workspace.id();
+    if (!project || project === this.modelsOf) return;
+    this.models.set(await this.core.models(project));
+    this.modelsOf = project;
   }
 
   private async attempt(

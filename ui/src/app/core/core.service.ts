@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Channel, invoke } from '@tauri-apps/api/core';
+import type { AllowedInProject } from '../generated/AllowedInProject';
 import type { AppStatus } from '../generated/AppStatus';
 import type { BackupsNotice } from '../generated/BackupsNotice';
 import type { BackupsState } from '../generated/BackupsState';
@@ -17,6 +18,7 @@ import type { ProviderKey } from '../generated/ProviderKey';
 import type { QuotePlace } from '../generated/QuotePlace';
 import type { Section } from '../generated/Section';
 import type { SpendingLimits } from '../generated/SpendingLimits';
+import type { Statistics } from '../generated/Statistics';
 import type { TodaySpending } from '../generated/TodaySpending';
 import type { WaitingMessage } from '../generated/WaitingMessage';
 
@@ -35,8 +37,12 @@ export class CoreService {
   openLink(url: string): Promise<void> {
     return invoke('link_open', { url });
   }
-  models(): Promise<ModelChoice[]> {
-    return invoke('models_list');
+  models(projectId: string): Promise<ModelChoice[]> {
+    return invoke('models_list', { projectId });
+  }
+  /** Between two days like `2026-12-28`, both included. `null` is all the projects. */
+  stats(projectId: string | null, from: string, to: string): Promise<Statistics> {
+    return invoke('stats_query', { projectId, from, to });
   }
   projects(): Promise<ProjectInfo[]> {
     return invoke('projects_list');
@@ -185,7 +191,25 @@ export class CoreService {
   recoveryKeySaved(): Promise<void> {
     return invoke('backup_key_saved');
   }
-  openPrivacyPanel(): Promise<void> {
-    return invoke('privacy_panel_open');
+  openPrivacyPanel(provider: string): Promise<void> {
+    return invoke('privacy_panel_open', { provider });
+  }
+  projectProviders(projectId: string): Promise<AllowedInProject> {
+    return invoke('project_providers_get', { projectId });
+  }
+  saveProjectProviders(
+    projectId: string,
+    version: number,
+    allowed: string[],
+    fallback: string | null,
+  ): Promise<AllowedInProject> {
+    return invoke('project_providers_save', { projectId, version, allowed, fallback });
+  }
+  /** The ones that a new project starts with. */
+  defaultProviders(): Promise<string[]> {
+    return invoke('default_providers_get');
+  }
+  saveDefaultProviders(allowed: string[]): Promise<void> {
+    return invoke('default_providers_save', { allowed });
   }
 }

@@ -1,12 +1,12 @@
 import type { WaitingMessage } from '../../generated/WaitingMessage';
 import { button, expectAccessible, field, render } from '../../testing';
-import { question, waiting } from '../testing';
+import { model, question, waiting } from '../testing';
 import { WaitingComponent } from './waiting.component';
 
 describe('WaitingComponent', () => {
   const save = vi.fn<(id: string, version: number, text: string) => Promise<boolean>>();
   const show = async (messages: WaitingMessage[], more = {}) => {
-    const models = [{ id: 'small', name: 'Small 4' }];
+    const models = [model('small', 'Small 4')];
     const inputs = {
       conversation: 'chat',
       messages,
