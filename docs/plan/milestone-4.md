@@ -609,7 +609,7 @@ impl Store {
 - No project means all of them. This is the only query that crosses projects, and it returns numbers, never texts.
 - The day is the one that the limits already use.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 adds_calls_by_model()                           // by hand, with 3 models and 2 days
@@ -622,10 +622,10 @@ median_and_slow_with_few_calls()                // 0, 1, 2 and 20 calls
 the_same_total_as_the_spending_of_the_day()
 ```
 
-- [ ] **Step 2:** `cargo test -p store`. Expected: they do not compile.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** A year of invented data, 100,000 calls. Expected: under 200 ms. Write the number here.
-- [ ] **Step 5:** Commit `feat(store): compare cost and speed of the models`.
+- [x] **Step 2:** `cargo test -p store`. Expected: they do not compile.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** A year of invented data, 100,000 calls. Expected: under 200 ms. Result on 2026-12-31, on 4 cores of a server: 105 ms for `stats` and 65 ms for `daily_cost`. Repeat it with `cargo test --release -p store --test stats -- --ignored --nocapture`.
+- [x] **Step 5:** Commit `feat(store): compare cost and speed of the models`.
 
 ---
 

@@ -17,6 +17,7 @@ mod queue;
 mod readers;
 mod search;
 mod snapshot;
+mod stats;
 mod waiting;
 mod writer;
 
@@ -41,6 +42,7 @@ pub use projects::{Instructions, Project, ProjectError};
 use queue::Queue;
 pub use search::{Found, Piece};
 pub use snapshot::{check_copy, needs_migration, snapshot_of};
+pub use stats::{DayCost, ModelStats, StatsFilter, Times};
 pub use waiting::{Ended, Hurried, Waiting};
 
 /// A time in UTC milliseconds.
