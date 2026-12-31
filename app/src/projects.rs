@@ -267,6 +267,7 @@ fn problem(database: &Database, error: ProjectError) -> AppError {
         ProjectError::NotFound => "not_found",
         ProjectError::VersionConflict => "version_conflict",
         ProjectError::LastProject => "last_project",
+        ProjectError::FallbackNotAllowed => "fallback_not_allowed",
         ProjectError::TooLong => "text_too_long",
         ProjectError::EmptyName => return AppError::invalid("name"),
         ProjectError::Changed => return AppError::invalid("id"),

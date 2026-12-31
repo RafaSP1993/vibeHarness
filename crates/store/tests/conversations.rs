@@ -8,7 +8,7 @@ use domain::{
 use rusqlite::Connection;
 use store::{
     BudgetError, Call, CallEnd, ConversationError, Instance, Limits, NewMessage, Scope, Setup,
-    Started, Status, Store, StoredMessage,
+    StartError, Started, Status, Store, StoredMessage,
 };
 use tempfile::{TempDir, tempdir};
 
@@ -56,7 +56,7 @@ fn setup() -> Setup {
 
 async fn start_call(store: &Store, turn_id: Id) -> Call {
     store
-        .start_call(turn_id, micros(9_000), setup(), NOW)
+        .start_call(turn_id, micros(9_000), setup(), None, NOW)
         .await
         .unwrap()
 }
@@ -427,13 +427,15 @@ async fn a_refused_reservation_leaves_no_call() {
         ..store.limits().await.unwrap()
     };
     store.save_limits(limits).await.unwrap();
-    let result = store.start_call(turn, micros(9_000), setup(), NOW).await;
+    let result = store
+        .start_call(turn, micros(9_000), setup(), None, NOW)
+        .await;
     assert!(matches!(
         result,
-        Err(BudgetError::Exceeded {
+        Err(StartError::Budget(BudgetError::Exceeded {
             scope: Scope::TurnCost,
             ..
-        })
+        }))
     ));
     assert_eq!(count(&store, "model_calls").await, 0);
     assert_eq!(count(&store, "spending").await, 0);
@@ -449,7 +451,7 @@ async fn a_call_needs_a_running_turn() {
     for turn in [turn, Id::new()] {
         assert!(
             store
-                .start_call(turn, micros(1), setup(), NOW)
+                .start_call(turn, micros(1), setup(), None, NOW)
                 .await
                 .is_err()
         );

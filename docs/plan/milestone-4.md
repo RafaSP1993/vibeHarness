@@ -187,7 +187,7 @@ pub provider: String, pub max_output: u32, pub effort: Option<String>
 **Migration 007:**
 
 - `providers`: the rows `anthropic`, `openai`, `gemini` and `ollama`.
-- `models`: `max_output` and `effort`. 16,384 tokens for Mistral, as now, and 32,768 for the cloud models of this milestone, because their reasoning counts in it. Effort `medium` for the new ones; Mistral has none, as now. The new ones have `enabled` = 0 until Task 8, so that no conversation can go to them before each project has its list.
+- `models`: `max_output` and `effort`. 16,384 tokens for Mistral, as now, and 32,768 for the cloud models of this milestone, because their reasoning counts in it. Effort `medium` for the new ones; Mistral has none, as now. The new ones have `enabled` = 0 until each project has its list (Task 8) and their adapter is ready.
 - `model_prices`: `cache_write`, `long_over`, `long_input`, `long_cached`, `long_cache_write`, `long_output`. The five `long_` ones are all empty or all filled. In the old rows, `cache_write` is the price of the input.
 - An index on `started_at` in `model_calls`, for the statistics.
 - `usage_history`: `has_maximum`, 1 if some cost added there is not exact. It is 1 in the old rows, because it was not saved. Deleting a conversation fills it from now on.
@@ -478,7 +478,7 @@ a_local_call_costs_nothing_and_counts()
 - `project_providers (project_id, provider_id)`, with Mistral for every existing project.
 - `fallback_model_id` in `projects`, empty.
 - `fallback_from` in `model_calls`: the model that should have answered, or empty.
-- `models`: `enabled` = 1 for the ones of the providers whose adapter is ready.
+- The models of a provider stay with `enabled` = 0 until its adapter is ready. The task of the adapter turns them on in its own migration.
 
 **Interfaces — produces:**
 
@@ -506,7 +506,7 @@ pub enum StartError { Budget(BudgetError), NotAllowed }     // BudgetError alrea
 - Saving a key allows nothing by itself. Taking a provider out does not cut a reply that is being written.
 - The change is only in the protected window, and goes to the audit log with the names of the providers.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 a_provider_that_is_not_allowed_gets_nothing()   // the simulated provider receives no call
@@ -519,10 +519,10 @@ the_fallback_must_be_allowed()                  // when saving, and when its pro
 the_change_is_in_the_audit()
 ```
 
-- [ ] **Step 2:** `cargo test -p store -p engine -p vibeharness`. Expected: they do not compile.
-- [ ] **Step 3:** Implement. Taking out the provider of the fallback also clears the fallback.
-- [ ] **Step 4:** `cargo test -p store -p engine -p vibeharness`. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(store): choose the providers of each project`.
+- [x] **Step 2:** `cargo test -p store -p engine -p vibeharness`. Expected: they do not compile.
+- [x] **Step 3:** Implement. Taking out the provider of the fallback also clears the fallback.
+- [x] **Step 4:** `cargo test -p store -p engine -p vibeharness`. Expected: all pass.
+- [x] **Step 5:** Commit `feat(store): choose the providers of each project`.
 
 ---
 

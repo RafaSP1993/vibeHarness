@@ -161,6 +161,7 @@ pub(crate) enum RefusalReason {
     /// The conversation does not fit in the model.
     ContextTooLarge,
     ModelNotAvailable,
+    ProviderNotAllowed,
 }
 
 #[derive(Serialize, TS)]
@@ -802,6 +803,7 @@ impl From<Refusal> for RefusalReason {
             Refusal::Storage => return Self::Storage,
             Refusal::ContextTooLarge => return Self::ContextTooLarge,
             Refusal::ModelNotAvailable => return Self::ModelNotAvailable,
+            Refusal::ProviderNotAllowed => return Self::ProviderNotAllowed,
         };
         match scope {
             Scope::TurnCalls => Self::TurnCalls,
@@ -820,6 +822,7 @@ pub(crate) fn not_sent(database: &Database, error: SendError) -> AppError {
         SendError::Invalid => return AppError::invalid("text"),
         SendError::ContextTooLarge => "context_too_large",
         SendError::ModelNotAvailable => "model_not_available",
+        SendError::ProviderNotAllowed => "provider_not_allowed",
         SendError::Closing => "app_closing",
         SendError::Conversation(error) => return refusal(database, error),
     };

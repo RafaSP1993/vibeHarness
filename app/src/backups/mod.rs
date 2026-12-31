@@ -16,7 +16,7 @@ use backup::{BackupError, Key};
 use security::{KeyError, KeyStore};
 use serde::{Deserialize, Serialize};
 use store::audit::{self, Actor, Entry};
-use store::{Millis, Retention, Spent, Store, StoreError};
+use store::{AllowedProviders, Millis, Retention, Spent, Store, StoreError};
 use tauri::async_runtime::block_on;
 
 pub(crate) use names::{Copy, Kind};
@@ -370,7 +370,8 @@ impl Backups {
             let last = block_on(store.read(audit::last_hash))?;
             self.make(Kind::BeforeRestore, store, now)?;
             let spent = block_on(store.spent_on(now))?;
-            block_on(update(&restored, last, spent))?;
+            let allowed = block_on(store.all_allowed())?;
+            block_on(update(&restored, last, spent, allowed))?;
             Ok(swap::prepare(&self.data, &restored)?)
         });
         if ready.is_err() {
@@ -390,7 +391,12 @@ impl Backups {
 }
 
 /// Opens the restored database once, so that the next start finds it ready and up to date.
-async fn update(restored: &Path, last: [u8; 32], spent: Vec<Spent>) -> Result<(), StoreError> {
+async fn update(
+    restored: &Path,
+    last: [u8; 32],
+    spent: Vec<Spent>,
+    allowed: AllowedProviders,
+) -> Result<(), StoreError> {
     let store = Store::open(restored)?;
     let entry = Entry {
         actor: Actor::User,
@@ -405,6 +411,8 @@ async fn update(restored: &Path, last: [u8; 32], spent: Vec<Spent>) -> Result<()
             .await?;
         // Going back does not give back the money of today.
         store.add_spent(spent).await?;
+        // Nor allows a provider that the user has taken out.
+        store.restrict_allowed(allowed).await?;
         // What the user wanted to recover can be old enough to be deleted at once.
         if store.retention().await? != Retention::Forever {
             store.save_retention(Retention::Forever).await?;

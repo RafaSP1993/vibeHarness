@@ -37,6 +37,8 @@ pub enum SendError {
     ContextTooLarge,
     #[error("the app cannot call the provider of the model")]
     ModelNotAvailable,
+    #[error("the project does not allow the provider of the model")]
+    ProviderNotAllowed,
     #[error("the app is closing")]
     Closing,
     #[error(transparent)]
@@ -222,8 +224,13 @@ impl Engine {
             _ => ConversationError::NotFound,
         })?;
         let provider = self.providers.get(&model.provider);
+        let provider = provider.ok_or(SendError::ModelNotAvailable)?;
+        let allowed = self.store.is_allowed(instance.project_id, &model.provider);
+        if !allowed.await? {
+            return Err(SendError::ProviderNotAllowed);
+        }
         Ok(Context {
-            provider: provider.ok_or(SendError::ModelNotAvailable)?,
+            provider,
             setup: Setup {
                 model_id: model.id,
                 prompt_version: POLICY_VERSION,
@@ -290,8 +297,11 @@ impl Engine {
         let (status, refusal) = outcome.unwrap_or((Status::Failed, None));
         // In the conversation, a message that cannot be sent would block all that comes later.
         if let Ok(Some(message)) = self.store.next_waiting(instance_id).await
-            && let Err(SendError::ContextTooLarge | SendError::ModelNotAvailable) =
-                self.check_fits(&message).await
+            && let Err(
+                SendError::ContextTooLarge
+                | SendError::ModelNotAvailable
+                | SendError::ProviderNotAllowed,
+            ) = self.check_fits(&message).await
         {
             let _ = self.store.hold_waiting(instance_id).await;
         }

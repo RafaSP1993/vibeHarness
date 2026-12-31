@@ -272,6 +272,44 @@ fn a_restore_keeps_the_spending_of_today() {
 }
 
 #[test]
+fn a_restored_copy_allows_nothing_more() {
+    let data = Data::new();
+    let store = &data.store;
+    let allow = |project, names: &[&str]| {
+        let mut list = block_on(store.project_providers(project)).unwrap();
+        list.allowed = names.iter().map(ToString::to_string).collect();
+        block_on(store.save_project_providers(list)).unwrap();
+    };
+    let [kept, smaller, deleted] = ["Kept", "Smaller", "Deleted"].map(|name| {
+        let project = block_on(store.create_project(domain::Id::new(), name));
+        let id = project.unwrap().id;
+        allow(id, &["anthropic", "mistral", "openai"]);
+        id
+    });
+    block_on(store.save_default_providers(vec!["openai".into()])).unwrap();
+    let backups = data.backups();
+    let copy = backups.make(Kind::Manual, store, NOW).unwrap();
+
+    allow(kept, &["anthropic", "gemini", "mistral", "openai"]);
+    allow(smaller, &[]);
+    let _ = block_on(store.mark_project(deleted)).unwrap();
+    while block_on(store.delete_next_marked()).unwrap() {}
+    block_on(store.save_default_providers(vec!["mistral".into()])).unwrap();
+    backups.restore(&copy.name, None, store, NOW).unwrap();
+
+    let data = data.start_again();
+    let allowed = |project| {
+        let list = block_on(data.store.project_providers(project));
+        list.unwrap().allowed
+    };
+    assert_eq!(allowed(kept), ["anthropic", "mistral", "openai"]);
+    assert!(allowed(smaller).is_empty());
+    assert_eq!(allowed(deleted), ["mistral"]);
+    let default = block_on(data.store.default_providers()).unwrap();
+    assert_eq!(default, ["mistral"]);
+}
+
+#[test]
 fn a_failed_copy_deletes_no_old_one() {
     let data = Data::new();
     let backups = data.backups();

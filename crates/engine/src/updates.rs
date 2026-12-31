@@ -81,6 +81,8 @@ pub enum Refusal {
     ContextTooLarge,
     /// The app cannot call the provider of the model.
     ModelNotAvailable,
+    /// The project does not allow the provider of the model.
+    ProviderNotAllowed,
 }
 
 #[derive(Clone, PartialEq, Eq)]

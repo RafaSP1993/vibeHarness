@@ -33,6 +33,9 @@ const EXPLANATIONS: Partial<Record<string, string>> = {
   turn_running: 'El modelo todavía está respondiendo. Espera a que termine o detenlo.',
   turn_not_retryable: 'Esta respuesta ya no se puede pedir otra vez.',
   model_not_available: 'Ese modelo ya no está disponible. Elige otro.',
+  provider_not_allowed:
+    'Este proyecto no permite enviar nada al proveedor de ese modelo. Elige otro modelo.',
+  fallback_not_allowed: 'El modelo de reserva tiene que ser de un proveedor permitido.',
   queue_full: 'Ya hay 10 mensajes en espera. Espera a que se envíe alguno, o quita uno.',
   already_sent: 'Ese mensaje ya se ha enviado.',
   version_conflict: 'Ha cambiado en otro sitio mientras lo editabas. No se ha guardado nada.',

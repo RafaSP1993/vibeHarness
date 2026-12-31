@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use domain::{CallError, Charged, ErrorKind, Event, Id, Labels, Part, PartBody, StopReason, Usage};
 use providers::{CallInput, Provider, Stream};
-use store::{BudgetError, Call, CallEnd, Scope, Status, StoreError};
+use store::{BudgetError, Call, CallEnd, Scope, StartError, Status, StoreError};
 use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 
@@ -27,6 +27,8 @@ pub type Outcome = (Status, Option<Refusal>);
 
 const NOT_SAVED: Outcome = (Status::Failed, Some(Refusal::Storage));
 
+const NOT_ALLOWED: Outcome = (Status::Failed, Some(Refusal::ProviderNotAllowed));
+
 pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> Outcome {
     let (context, prompt) = match prepare(&engine, instance_id).await {
         Ok(ready) => ready,
@@ -34,6 +36,7 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
         Err(SendError::ModelNotAvailable) => {
             return (Status::Failed, Some(Refusal::ModelNotAvailable));
         }
+        Err(SendError::ProviderNotAllowed) => return NOT_ALLOWED,
         Err(_) => return NOT_SAVED,
     };
     // A message that waited is only checked here.
@@ -49,16 +52,18 @@ pub async fn run(engine: Engine, turn_id: Id, instance_id: Id, mut end: End) -> 
         let highest = prices.highest(prompt.tokens, context.model.max_output.into());
         let start = engine
             .store
-            .start_call(turn_id, highest, context.setup, store::now());
+            .start_call(turn_id, highest, context.setup, None, store::now());
         let call = match start.await {
             Ok(call) => call,
-            Err(BudgetError::Exceeded { scope, limit, used }) => {
+            Err(StartError::Budget(BudgetError::Exceeded { scope, limit, used })) => {
                 if scope == Scope::DayCost {
                     engine.warn_of_day(100).await;
                 }
                 return (Status::Failed, Some(Refusal::Limit { scope, limit, used }));
             }
-            Err(BudgetError::Store(_)) => return NOT_SAVED,
+            Err(StartError::Budget(BudgetError::Store(_))) => return NOT_SAVED,
+            // The user can take it out between two calls.
+            Err(StartError::NotAllowed) => return NOT_ALLOWED,
         };
         let message_id = call.message_id;
         let mut live = Live::start(&engine.updates, instance_id, turn_id, message_id);

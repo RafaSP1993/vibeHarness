@@ -60,7 +60,7 @@ fn rejects_newer_schema() {
         error,
         StoreError::SchemaTooNew {
             found: 999,
-            supported: 7
+            supported: 8
         }
     ));
     assert_eq!(fs::read(&path).unwrap(), before);
@@ -233,7 +233,7 @@ fn a_milestone_0_database_is_migrated() {
     assert_eq!(
         text(tables),
         "allowed_domains app_info approvals audit_log budgets instances \
-         instruction_versions messages model_calls model_prices models parts projects providers \
+         instruction_versions messages model_calls model_prices models parts project_providers projects providers \
          queued_messages queued_quotes replay_records search search_config search_content \
          search_data search_docsize search_idx search_items spending tool_permissions turns \
          usage_history"

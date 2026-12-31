@@ -9,7 +9,7 @@ use crate::audit::{self, Actor, Entry};
 use crate::budgets;
 use crate::conversations::{MessageRow, save_parts};
 use crate::names::Name;
-use crate::{BudgetError, Millis, Status, Store, StoreError, catalog};
+use crate::{BudgetError, Millis, Status, Store, StoreError, allowed, catalog};
 
 /// With what a call is made. A count of tokens is only valid for the same.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +31,20 @@ pub struct Call {
     prices: Prices,
     highest: Micros,
     spending_id: Id,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StartError {
+    #[error(transparent)]
+    Budget(#[from] BudgetError),
+    #[error("the project does not allow the provider of the model")]
+    NotAllowed,
+}
+
+impl From<StoreError> for StartError {
+    fn from(error: StoreError) -> Self {
+        Self::Budget(error.into())
+    }
 }
 
 /// How a call ended.
@@ -63,14 +77,16 @@ impl fmt::Debug for CallEnd {
 
 impl Store {
     /// Reserves `highest` and saves the call and its empty reply, all or nothing.
+    /// `fallback_from` is the model that should have answered, if this one replaces it.
     pub async fn start_call(
         &self,
         turn_id: Id,
         highest: Micros,
         setup: Setup,
+        fallback_from: Option<Id>,
         now: Millis,
-    ) -> Result<Call, BudgetError> {
-        self.write(move |connection| start(connection, turn_id, highest, setup, now))
+    ) -> Result<Call, StartError> {
+        self.write(move |connection| start(connection, turn_id, highest, setup, fallback_from, now))
             .await?
     }
 
@@ -116,8 +132,9 @@ fn start(
     turn_id: Id,
     highest: Micros,
     setup: Setup,
+    fallback_from: Option<Id>,
     now: Millis,
-) -> Result<Result<Call, BudgetError>, StoreError> {
+) -> Result<Result<Call, StartError>, StoreError> {
     let sql = "SELECT instance_id FROM turns WHERE id = ?1 AND status = 'running'";
     let mut statement = connection.prepare_cached(sql)?;
     let instance_id = statement
@@ -126,9 +143,13 @@ fn start(
     let instance_id = instance_id.and_then(|id| id.parse().ok());
     let instance_id: Id = instance_id.ok_or(StoreError::Invalid)?;
     let model = catalog::model(connection, setup.model_id, now)?.ok_or(StoreError::Invalid)?;
+    // Here, so that a change of the user counts from the next call.
+    if !allowed::allows(connection, instance_id, setup.model_id)? {
+        return Ok(Err(StartError::NotAllowed));
+    }
     let reservation = match budgets::reserve(connection, turn_id, highest, now)? {
         Ok(reservation) => reservation,
-        Err(refusal) => return Ok(Err(refusal)),
+        Err(refusal) => return Ok(Err(refusal.into())),
     };
     let call = Call {
         id: Id::new(),
@@ -140,8 +161,8 @@ fn start(
     connection.execute(
         "INSERT INTO model_calls (id, turn_id, seq, model_id, price_id, spending_id,
                                   prompt_version, status, cost, cost_is_maximum, started_at,
-                                  instruction_version)
-         SELECT ?1, ?2, ifnull(max(seq), 0) + 1, ?3, ?4, ?5, ?6, 'running', ?7, 1, ?8, ?9
+                                  instruction_version, fallback_from)
+         SELECT ?1, ?2, ifnull(max(seq), 0) + 1, ?3, ?4, ?5, ?6, 'running', ?7, 1, ?8, ?9, ?10
          FROM model_calls WHERE turn_id = ?2",
         params![
             call.id.to_string(),
@@ -153,6 +174,7 @@ fn start(
             highest.get(),
             now,
             setup.instruction_version,
+            fallback_from.map(|id| id.to_string()),
         ],
     )?;
     let reply = MessageRow {

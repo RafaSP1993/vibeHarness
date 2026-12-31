@@ -3,9 +3,9 @@ mod common;
 use std::sync::Arc;
 
 use common::{App, QUICK, turn_of};
-use domain::{Event, Id, Labels, PartKind, StopReason};
+use domain::{ErrorKind, Event, Id, Labels, PartKind, StopReason};
 use engine::simulated::{Simulated, Step, end, reply};
-use engine::{Engine, NewMessage, SendError, Updates};
+use engine::{Engine, NewMessage, Refusal, SendError, Update, Updates};
 use providers::{Providers, Sent};
 use store::{Started, Status};
 
@@ -19,6 +19,7 @@ async fn two_providers() -> (App, Arc<Simulated>) {
     let list = Providers::new(vec![app.model.clone(), claude.clone()]);
     app.engine = Engine::new(app.store.clone(), list, Updates::default());
     enable(&app).await;
+    allow(&app, &["anthropic", "mistral"]).await;
     (app, claude)
 }
 
@@ -28,6 +29,13 @@ async fn enable(app: &App) {
         .store
         .write(|connection| Ok(connection.execute(sql, [])?));
     write.await.unwrap();
+}
+
+async fn allow(app: &App, names: &[&str]) {
+    let project = app.chat.project_id;
+    let mut list = app.store.project_providers(project).await.unwrap();
+    list.allowed = names.iter().map(ToString::to_string).collect();
+    app.store.save_project_providers(list).await.unwrap();
 }
 
 async fn model(app: &App, name: &str) -> Id {
@@ -207,4 +215,55 @@ async fn a_model_without_adapter_says_so() {
     let messages = app.messages().await;
     assert_eq!((messages.len(), app.calls()), (2, 1));
     assert_eq!(messages[0].turn_status, Status::Failed);
+}
+
+#[tokio::test]
+async fn a_provider_that_is_not_allowed_gets_nothing() {
+    let (app, claude) = two_providers().await;
+    allow(&app, &["mistral"]).await;
+    // The text stays in the box of the user.
+    let refused = try_ask(&app, CLAUDE, "Hola").await;
+    assert!(matches!(refused, Err(SendError::ProviderNotAllowed)));
+    assert!(app.messages().await.is_empty());
+
+    allow(&app, &["anthropic", "mistral"]).await;
+    claude.next(vec![Step::Fail(common::failure(ErrorKind::Auth))]);
+    let turn = turn_of(try_ask(&app, CLAUDE, "Hola").await);
+    app.ended().await;
+    allow(&app, &["mistral"]).await;
+    let refused = app.engine.retry(turn).await;
+    assert!(matches!(refused, Err(SendError::ProviderNotAllowed)));
+    assert_eq!((app.calls(), claude.received().len()), (0, 1));
+}
+
+/// With the real clock: a stopped one would not wait for the database.
+#[tokio::test]
+async fn taking_it_out_between_two_retries_stops_them() {
+    let (app, claude) = two_providers().await;
+    claude.next(vec![Step::Fail(common::failure(ErrorKind::Overloaded))]);
+    let mut updates = app.engine.updates().subscribe();
+    let turn = turn_of(try_ask(&app, CLAUDE, "Hola").await);
+    while !matches!(updates.next().await, Update::CallFailed { .. }) {}
+    allow(&app, &["mistral"]).await;
+    let messages = app.ended().await;
+    assert_eq!(messages[0].turn_status, Status::Failed);
+    let refusal = app.engine.refusal(app.chat.id);
+    assert_eq!(refusal, Some((turn, Refusal::ProviderNotAllowed)));
+    assert_eq!(claude.received().len(), 1);
+}
+
+#[tokio::test]
+async fn a_waiting_message_for_it_is_held() {
+    let (app, claude) = two_providers().await;
+    app.model.next(common::stuck("First"));
+    let turn = app.send("One").await;
+    app.wait_for_text("").await;
+    let waits = try_ask(&app, CLAUDE, "Two").await;
+    assert!(matches!(waits, Ok(Started::Waiting)));
+    allow(&app, &["mistral"]).await;
+    app.engine.stop(turn);
+    app.ended().await;
+    let waiting = app.store.waiting(app.chat.id).await.unwrap();
+    assert!(waiting.len() == 1 && waiting[0].held);
+    assert!(claude.received().is_empty());
 }

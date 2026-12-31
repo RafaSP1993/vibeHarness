@@ -120,7 +120,8 @@ pub(crate) async fn backups_restore<R: Runtime>(
             "¿Volver a los datos del {}?\n\n\
              Todo lo que hay ahora se cambia por lo de esa copia: conversaciones, límites y \
              sitios permitidos. Lo que borraste después vuelve a aparecer, y el borrado \
-             automático de conversaciones se queda apagado hasta que lo elijas otra vez.\n\n\
+             automático de conversaciones se queda apagado hasta que lo elijas otra vez. Los \
+             proveedores que has quitado de un proyecto siguen quitados.\n\n\
              Antes se guarda una copia de lo que tienes ahora. La app se abrirá otra vez.",
             super::names::shown(copy.at)
         ),
