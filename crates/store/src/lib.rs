@@ -1,5 +1,6 @@
 //! Local storage: SQLite with one writer and many readers.
 
+mod allowed;
 mod approvals;
 pub mod audit;
 mod budgets;
@@ -24,10 +25,11 @@ use std::sync::Arc;
 
 use rusqlite::Connection;
 
+pub use allowed::{AllowedProviders, ProjectProviders};
 pub use approvals::{Approval, ApprovalError, Choice};
 pub use audit::now;
 pub use budgets::{BudgetError, DaySpending, Limits, Reservation, Scope, Spent};
-pub use calls::{Call, CallEnd, Setup};
+pub use calls::{Call, CallEnd, Setup, StartError};
 pub use catalog::{LOCAL, Model};
 pub use conversations::{
     ConversationError, Instance, NewMessage, Page, PastReply, PastTurn, Started, Status,

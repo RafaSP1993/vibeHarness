@@ -34,7 +34,7 @@ async fn talk(store: &Store, chat: &Instance, question: &str, bodies: Vec<PartBo
         prompt_version: 1,
         instruction_version: None,
     };
-    let call = store.start_call(turn_id, domain::Micros::ZERO, setup, store::now());
+    let call = store.start_call(turn_id, domain::Micros::ZERO, setup, None, store::now());
     let call = call.await.unwrap();
     let parts = bodies.into_iter();
     let end = CallEnd {

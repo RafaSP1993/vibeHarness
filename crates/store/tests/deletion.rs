@@ -41,7 +41,7 @@ async fn talk(store: &Store, chat: &Instance, text: &str) -> Id {
     };
     let highest = Micros::new(9_000).unwrap();
     let call = store
-        .start_call(turn_id, highest, setup, store::now())
+        .start_call(turn_id, highest, setup, None, store::now())
         .await;
     let call = call.unwrap();
     let body = PartBody::Text(format!("{text} too"));

@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::audit::{self, Actor, Entry};
 use crate::conversations::read_id;
-use crate::{Millis, Store, StoreError, domains};
+use crate::{Millis, Store, StoreError, allowed, domains};
 
 /// In characters, as the user counts them.
 const LONGEST_NAME: usize = 100;
@@ -52,6 +52,8 @@ pub enum ProjectError {
     EmptyName,
     #[error("the identifier is already used for something else")]
     Changed,
+    #[error("the project does not allow the provider of the fallback")]
+    FallbackNotAllowed,
     #[error(transparent)]
     Store(#[from] StoreError),
 }
@@ -164,6 +166,11 @@ fn project(connection: &Connection, id: Id) -> Result<Option<Project>, StoreErro
     row.map(|row| read_project(connection, id, row)).transpose()
 }
 
+/// `None` if the project does not exist.
+pub(crate) fn version(connection: &Connection, id: Id) -> Result<Option<u32>, StoreError> {
+    Ok(project(connection, id)?.map(|project| project.version))
+}
+
 fn read_project(connection: &Connection, id: Id, row: &Row) -> Result<Project, StoreError> {
     Ok(Project {
         id,
@@ -179,6 +186,7 @@ fn create(connection: &Connection, id: Id, name: &str) -> Answer<Project> {
     let new = connection.execute(sql, params![id.to_string(), name, audit::now()])? == 1;
     let found = project(connection, id)?;
     if new {
+        allowed::start_with_default(connection, id)?;
         record(connection, "project_created", id, None)?;
     }
     let same = found.filter(|project| new || project.name == name);
