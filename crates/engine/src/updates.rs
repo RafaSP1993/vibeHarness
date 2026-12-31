@@ -79,6 +79,8 @@ pub enum Refusal {
     Storage,
     /// The conversation does not fit in the model.
     ContextTooLarge,
+    /// The app cannot call the provider of the model.
+    ModelNotAvailable,
 }
 
 #[derive(Clone, PartialEq, Eq)]

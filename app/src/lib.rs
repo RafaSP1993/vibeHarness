@@ -30,7 +30,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use engine::Engine;
-use providers::Provider;
+use providers::Providers;
 use store::Store;
 use tauri::async_runtime::block_on;
 use tauri::{App, AppHandle, Builder, Context, Manager, RunEvent, Runtime};
@@ -202,8 +202,8 @@ fn prepare<R: Runtime>(app: &AppHandle<R>, folder: &Path) -> tauri::Result<()> {
     let keys = Keys::new();
     let backups = Backups::new(folder, keys.store());
     let database = open_database(folder, &backups);
-    let provider = provider(&keys)?;
-    app.manage(block_on(Chat::open(&database, provider)));
+    let providers = providers(&keys)?;
+    app.manage(block_on(Chat::open(&database, providers)));
     app.manage(database);
     app.manage(keys);
     app.manage(Arc::new(backups));
@@ -244,20 +244,23 @@ fn open_database(folder: &Path, backups: &Backups) -> Database {
 
 /// The demo and the tests have a model without network or cost.
 #[cfg(all(feature = "demo", not(test)))]
-fn provider(_keys: &Keys) -> tauri::Result<Arc<dyn Provider>> {
-    Ok(Arc::new(demo::model()))
+fn providers(_keys: &Keys) -> tauri::Result<Providers> {
+    Ok(Providers::new(vec![Arc::new(demo::model())]))
 }
 
 #[cfg(test)]
-fn provider(_keys: &Keys) -> tauri::Result<Arc<dyn Provider>> {
-    Ok(Arc::new(engine::simulated::Simulated::default()))
+fn providers(_keys: &Keys) -> tauri::Result<Providers> {
+    Ok(Providers::new(vec![Arc::new(
+        engine::simulated::Simulated::default(),
+    )]))
 }
 
 #[cfg(not(any(feature = "demo", test)))]
-fn provider(keys: &Keys) -> tauri::Result<Arc<dyn Provider>> {
+fn providers(keys: &Keys) -> tauri::Result<Providers> {
     let limits = security::NetworkLimits::default();
     let exit = security::Exit::new(keys.store(), limits).map_err(std::io::Error::other)?;
-    Ok(Arc::new(providers::mistral::Mistral::new(Arc::new(exit))))
+    let mistral = providers::mistral::Mistral::new(Arc::new(exit));
+    Ok(Providers::new(vec![Arc::new(mistral)]))
 }
 
 /// Saves what is pending, and closes the database at the end.

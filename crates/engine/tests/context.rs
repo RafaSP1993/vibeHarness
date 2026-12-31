@@ -257,7 +257,10 @@ async fn the_new_model_answers_with_the_same_history() {
     );
     let expected = [
         Sent::User("Hola".into()),
-        Sent::Replay(b"One".to_vec()),
+        Sent::Replay {
+            record: b"One".to_vec(),
+            same_start: true,
+        },
         Sent::User("Again".into()),
     ];
     assert!(received[1].history == expected);

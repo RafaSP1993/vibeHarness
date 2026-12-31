@@ -138,6 +138,7 @@ mod tests {
             instructions: instructions.map(Into::into),
             history: vec![Sent::User(message.into())],
             max_output: 1,
+            effort: None,
         }
     }
 

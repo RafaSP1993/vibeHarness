@@ -7,6 +7,9 @@ use crate::budgets::read_cost;
 use crate::conversations::read_id;
 use crate::{Millis, Store, StoreError, audit};
 
+/// The provider of the models that run on this computer.
+pub const LOCAL: &str = "ollama";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Model {
     pub id: Id,

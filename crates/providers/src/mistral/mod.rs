@@ -4,28 +4,20 @@ mod decoder;
 mod errors;
 mod request;
 
-use std::collections::VecDeque;
 use std::sync::Arc;
-use std::time::Duration;
 
-use domain::{CallError, Charged, ErrorKind, Event, Replay};
 use security::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderValue};
-use security::{Auth, Exit, Method, Purpose, Request, Response};
+use security::{Auth, Exit, Method, Purpose, Request};
 
+use crate::http::{from_network, not_sent, receive};
 use crate::{Answer, CallInput, Provider, Stream};
 use decoder::Decoder;
-use errors::{from_answer, from_network};
+use errors::from_answer;
 use request::request_body;
 
 const URL: &str = "https://api.mistral.ai/v1/chat/completions";
 /// Format of the replay records.
 const FORMAT: &str = "mistral.chat.v1";
-/// The most that we keep of a name or a code of the provider, in bytes.
-const MAX_NAME: usize = 64;
-/// The most that we read of an error, in bytes.
-const MAX_ERROR: usize = 64 * 1024;
-/// The longest that we wait for it.
-const ERROR_TIME: Duration = Duration::from_secs(3);
 
 pub struct Mistral {
     exit: Arc<Exit>,
@@ -38,24 +30,23 @@ impl Mistral {
 }
 
 impl Provider for Mistral {
+    fn id(&self) -> &'static str {
+        "mistral"
+    }
+
     fn format(&self) -> &'static str {
         FORMAT
     }
 
     fn call(&self, input: CallInput) -> Answer<'_, Box<dyn Stream>> {
         Box::pin(async move {
-            let body = request_body(&input).map_err(|_| CallError {
-                kind: ErrorKind::InvalidRequest,
-                code: None,
-                retry_after: None,
-                charged: Charged::No,
-            })?;
+            let body = request_body(&input).map_err(|_| not_sent())?;
             let mut headers = HeaderMap::new();
             headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
             headers.insert(ACCEPT, HeaderValue::from_static("text/event-stream"));
             let request = Request {
                 purpose: Purpose::Provider {
-                    id: "mistral".into(),
+                    id: self.id().into(),
                     auth: Auth::Bearer,
                 },
                 method: Method::POST,
@@ -63,79 +54,17 @@ impl Provider for Mistral {
                 headers,
                 body,
             };
-            let mut response = self.exit.send(request).await.map_err(from_network)?;
-            let status = response.status().as_u16();
-            if status != 200 {
-                let body = read_error(&mut response).await;
-                return Err(from_answer(status, response.headers(), &body));
-            }
-            let reply: Box<dyn Stream> = Box::new(Reply {
-                response,
-                decoder: Decoder::default(),
-                ready: VecDeque::new(),
-                failed: None,
-            });
-            Ok(reply)
+            let response = self.exit.send(request).await.map_err(from_network)?;
+            receive::<Decoder>(response, from_answer).await
         })
-    }
-}
-
-/// The start of the answer. If it is cut or slow, its status is enough.
-async fn read_error(response: &mut Response) -> Vec<u8> {
-    let mut body = Vec::new();
-    let read = async {
-        while let Ok(Some(chunk)) = response.chunk().await {
-            body.extend(chunk);
-            if body.len() >= MAX_ERROR {
-                break;
-            }
-        }
-    };
-    let _ = tokio::time::timeout(ERROR_TIME, read).await;
-    body
-}
-
-struct Reply {
-    response: Response,
-    decoder: Decoder,
-    ready: VecDeque<Event>,
-    /// It is given after the events that came before.
-    failed: Option<CallError>,
-}
-
-impl Stream for Reply {
-    fn next(&mut self) -> Answer<'_, Option<Event>> {
-        Box::pin(async move {
-            loop {
-                if let Some(event) = self.ready.pop_front() {
-                    return Ok(Some(event));
-                }
-                if let Some(error) = &self.failed {
-                    return Err(error.clone());
-                }
-                if self.decoder.is_done() {
-                    return Ok(None);
-                }
-                let mut events = Vec::new();
-                let result = match self.response.chunk().await {
-                    Ok(Some(chunk)) => self.decoder.push(&chunk, &mut events),
-                    Ok(None) => Err(from_network(security::NetworkError::Failed)),
-                    Err(error) => Err(from_network(error)),
-                };
-                self.failed = result.err();
-                self.ready.extend(events);
-            }
-        })
-    }
-
-    fn replay(self: Box<Self>) -> Result<Replay, CallError> {
-        self.decoder.end()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use domain::{Id, StopReason};
+    use std::time::Duration;
+
+    use domain::{CallError, Charged, ErrorKind, Event, Id, StopReason};
     use security::NetworkLimits;
     use security::testing::{KEEP_OPEN, PUBLIC, Server, exit_to, exit_without_keys, limits};
 
@@ -153,6 +82,7 @@ mod tests {
             instructions: None,
             history: vec![Sent::User("Hola".into())],
             max_output: 1_000,
+            effort: None,
         }
     }
 
@@ -366,7 +296,10 @@ mod tests {
         assert_eq!((error.kind, error.charged), (ErrorKind::Auth, Charged::No));
 
         let mut broken = input();
-        broken.history.push(Sent::Replay(b"{}".to_vec()));
+        broken.history.push(Sent::Replay {
+            record: b"{}".to_vec(),
+            same_start: true,
+        });
         let error = mistral(&server, wide()).call(broken).await.err().unwrap();
         assert_eq!(
             (error.kind, error.charged),

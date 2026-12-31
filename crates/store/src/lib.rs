@@ -28,7 +28,7 @@ pub use approvals::{Approval, ApprovalError, Choice};
 pub use audit::now;
 pub use budgets::{BudgetError, DaySpending, Limits, Reservation, Scope, Spent};
 pub use calls::{Call, CallEnd, Setup};
-pub use catalog::Model;
+pub use catalog::{LOCAL, Model};
 pub use conversations::{
     ConversationError, Instance, NewMessage, Page, PastReply, PastTurn, Started, Status,
     StoredCall, StoredMessage,

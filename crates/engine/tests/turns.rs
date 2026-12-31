@@ -39,7 +39,10 @@ async fn a_message_gets_its_reply() {
     assert_eq!(input.instance_id, app.chat.id);
     let expected = [
         Sent::User("Hola".into()),
-        Sent::Replay(b"One two".to_vec()),
+        Sent::Replay {
+            record: b"One two".to_vec(),
+            same_start: true,
+        },
         Sent::User("Again".into()),
     ];
     assert!(input.history == expected);
@@ -89,7 +92,10 @@ async fn trying_again_does_not_send_the_cut_reply() {
     assert_eq!(shown(app.ended().await.last().unwrap()), "Two");
     let expected = [
         Sent::User("a".into()),
-        Sent::Replay(b"Zero".to_vec()),
+        Sent::Replay {
+            record: b"Zero".to_vec(),
+            same_start: true,
+        },
         Sent::User("b".into()),
     ];
     assert!(app.model.received()[2].history == expected);

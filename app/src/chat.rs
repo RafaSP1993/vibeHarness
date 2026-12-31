@@ -1,7 +1,7 @@
 //! Commands of the conversations. They take only what the user can choose: who wrote a message and
 //! what it has seen are set by the core.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use domain::{ErrorKind, Id, Origin, Part, PartBody, PartKind, QuoteRange, Role, Usage};
@@ -9,7 +9,7 @@ use engine::{
     Engine, MAX_MESSAGE, NewMessage, Refusal, SendError, Subscription, SubscriptionId, Update,
     Updates,
 };
-use providers::Provider;
+use providers::Providers;
 use serde::{Deserialize, Serialize};
 use store::{ConversationError, Instance, Scope, Started, Status, StoreError, StoredMessage};
 use tauri::State;
@@ -46,7 +46,7 @@ struct Window {
 
 impl Chat {
     /// Also ends the turns that an earlier run left open.
-    pub(crate) async fn open(database: &Database, provider: Arc<dyn Provider>) -> Self {
+    pub(crate) async fn open(database: &Database, providers: Providers) -> Self {
         let updates = Updates::default();
         let mut engine = None;
         if let Ok(store) = database.store() {
@@ -56,7 +56,7 @@ impl Chat {
                         let fields = [("turns", log::Value::Number(turns as i64))];
                         log::write(log::Level::Info, "turns_interrupted", &fields);
                     }
-                    let ready = Engine::new(store.clone(), provider, updates.clone());
+                    let ready = Engine::new(store.clone(), providers, updates.clone());
                     ready.start_deleting();
                     engine = Some(ready);
                 }
@@ -160,6 +160,7 @@ pub(crate) enum RefusalReason {
     Storage,
     /// The conversation does not fit in the model.
     ContextTooLarge,
+    ModelNotAvailable,
 }
 
 #[derive(Serialize, TS)]
@@ -800,6 +801,7 @@ impl From<Refusal> for RefusalReason {
             Refusal::Limit { scope, .. } => scope,
             Refusal::Storage => return Self::Storage,
             Refusal::ContextTooLarge => return Self::ContextTooLarge,
+            Refusal::ModelNotAvailable => return Self::ModelNotAvailable,
         };
         match scope {
             Scope::TurnCalls => Self::TurnCalls,
@@ -817,6 +819,7 @@ pub(crate) fn not_sent(database: &Database, error: SendError) -> AppError {
     let code = match error {
         SendError::Invalid => return AppError::invalid("text"),
         SendError::ContextTooLarge => "context_too_large",
+        SendError::ModelNotAvailable => "model_not_available",
         SendError::Closing => "app_closing",
         SendError::Conversation(error) => return refusal(database, error),
     };

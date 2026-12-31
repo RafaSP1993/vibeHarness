@@ -1,9 +1,11 @@
 //! Turns our messages into requests of each provider, and its replies into our events.
 
+mod http;
 pub mod mistral;
 mod sse;
 
 use std::pin::Pin;
+use std::sync::Arc;
 
 use domain::{CallError, Event, Id, Replay};
 
@@ -19,6 +21,8 @@ pub struct CallInput {
     pub instructions: Option<String>,
     pub history: Vec<Sent>,
     pub max_output: u32,
+    /// `None` if the model has no such choice.
+    pub effort: Option<String>,
 }
 
 impl CallInput {
@@ -42,18 +46,39 @@ pub enum Sent {
     /// A reply without its record, because it was cut or is from another provider.
     Reply(String),
     /// A reply as its provider wants it back.
-    Replay(Vec<u8>),
+    Replay {
+        record: Vec<u8>,
+        /// Whether it was written after the same system message as now.
+        same_start: bool,
+    },
 }
 
 pub type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, CallError>> + Send + 'a>>;
 
 /// A service that has models.
 pub trait Provider: Send + Sync {
+    /// Its name in the database.
+    fn id(&self) -> &'static str;
+
     /// The format of the replay records that it accepts.
     fn format(&self) -> &'static str;
 
     /// Starts one call. It never tries again by itself.
     fn call(&self, input: CallInput) -> Answer<'_, Box<dyn Stream>>;
+}
+
+/// The ones that the app can call.
+#[derive(Clone)]
+pub struct Providers(Arc<[Arc<dyn Provider>]>);
+
+impl Providers {
+    pub fn new(list: Vec<Arc<dyn Provider>>) -> Self {
+        Self(list.into())
+    }
+
+    pub fn get(&self, id: &str) -> Option<Arc<dyn Provider>> {
+        self.0.iter().find(|provider| provider.id() == id).cloned()
+    }
 }
 
 /// A reply that is being written. Dropping it closes the connection.

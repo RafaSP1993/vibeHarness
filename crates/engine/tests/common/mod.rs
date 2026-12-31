@@ -7,6 +7,7 @@ use std::time::Duration;
 use domain::{CallError, Charged, ErrorKind, Id, Micros, Part, PartBody};
 use engine::simulated::{Simulated, Step, reply};
 use engine::{Engine, NewMessage, SendError, Updates};
+use providers::Providers;
 use store::{Instance, Limits, Started, Status, Store, StoredMessage};
 use tempfile::{TempDir, tempdir};
 use tokio::time::timeout;
@@ -33,7 +34,11 @@ impl App {
         let store = Store::open(&dir.path().join("app.db")).unwrap();
         let model = Arc::new(Simulated::new(scripts));
         Self {
-            engine: Engine::new(store.clone(), model.clone(), Updates::default()),
+            engine: Engine::new(
+                store.clone(),
+                Providers::new(vec![model.clone()]),
+                Updates::default(),
+            ),
             chat: new_chat(&store).await,
             store,
             model,

@@ -1,8 +1,9 @@
-use domain::{CallError, Charged, ErrorKind, Event, PartKind, Replay, StopReason, Usage};
+use domain::{CallError, ErrorKind, Event, PartKind, Replay, StopReason, Usage};
 use serde_json::{Map, Value, json};
 
-use super::errors::{known_kind, read_code};
-use super::{FORMAT, MAX_NAME};
+use super::FORMAT;
+use super::errors::known_kind;
+use crate::http::{Decode, failed, read_code, shorten};
 use crate::sse::SseReader;
 
 /// Turns the stream of a reply into events, and gathers what must be sent back later.
@@ -17,9 +18,8 @@ pub struct Decoder {
     done: bool,
 }
 
-impl Decoder {
-    /// Adds to `events` what these bytes say, also what comes before an error.
-    pub fn push(&mut self, bytes: &[u8], events: &mut Vec<Event>) -> Result<(), CallError> {
+impl Decode for Decoder {
+    fn push(&mut self, bytes: &[u8], events: &mut Vec<Event>) -> Result<(), CallError> {
         let read = self.reader.push(bytes);
         for data in read.map_err(|_| failed(ErrorKind::Network))? {
             if self.done {
@@ -34,13 +34,11 @@ impl Decoder {
         Ok(())
     }
 
-    /// Whether nothing else is expected.
-    pub fn is_done(&self) -> bool {
+    fn is_done(&self) -> bool {
         self.done
     }
 
-    /// Call it when the connection closes. A reply that did not finish is an error.
-    pub fn end(self) -> Result<Replay, CallError> {
+    fn end(self) -> Result<Replay, CallError> {
         if !self.done {
             return Err(failed(ErrorKind::Network));
         }
@@ -60,7 +58,9 @@ impl Decoder {
             body: message.to_string().into_bytes(),
         })
     }
+}
 
+impl Decoder {
     fn chunk(&mut self, data: &[u8], events: &mut Vec<Event>) -> Result<(), CallError> {
         let chunk: Map<String, Value> =
             serde_json::from_slice(data).map_err(|_| failed(ErrorKind::Network))?;
@@ -173,25 +173,11 @@ impl Decoder {
     }
 }
 
-/// The reply had started, so it may cost money.
-fn failed(kind: ErrorKind) -> CallError {
-    CallError {
-        kind,
-        code: None,
-        retry_after: None,
-        charged: Charged::Unknown,
-    }
-}
-
 fn unknown(kind: &str) -> PartKind {
     PartKind::Unknown {
         provider: "mistral".into(),
         kind: shorten(kind),
     }
-}
-
-fn shorten(name: &str) -> String {
-    name[..name.floor_char_boundary(MAX_NAME)].into()
 }
 
 fn read_usage(usage: &Value) -> Usage {
@@ -255,6 +241,8 @@ fn join(list: &mut Vec<Value>, item: Value) {
 
 #[cfg(test)]
 mod tests {
+    use domain::Charged;
+
     use super::*;
 
     const TEXT: &[u8] = include_bytes!("../fixtures/mistral/text.txt");
