@@ -3,8 +3,7 @@
 use std::fmt;
 
 use domain::{
-    ErrorKind, Id, Labels, Micros, Part, PartBody, Prices, QuoteRange, Replay, Role, StopReason,
-    Usage,
+    ErrorKind, Id, Labels, Micros, Part, PartBody, QuoteRange, Replay, Role, StopReason, Usage,
 };
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -31,18 +30,6 @@ pub enum Status {
     Stopped,
     /// The app ended before it did.
     Interrupted,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Model {
-    pub id: Id,
-    pub provider: String,
-    /// The one of the provider.
-    pub name: String,
-    pub shown_name: String,
-    pub context_window: u64,
-    pub price_id: Id,
-    pub prices: Prices,
 }
 
 /// A conversation.
@@ -192,17 +179,6 @@ pub enum ConversationError {
 type Answer<T> = Result<Result<T, ConversationError>, StoreError>;
 
 impl Store {
-    /// The models that can be chosen, with their price of today. The first one is the default.
-    pub async fn models(&self) -> Result<Vec<Model>, StoreError> {
-        self.read(|connection| models(connection, None)).await
-    }
-
-    /// A model, also if it can no longer be chosen.
-    pub async fn model(&self, id: Id) -> Result<Option<Model>, StoreError> {
-        self.read(move |connection| Ok(models(connection, Some(id))?.pop()))
-            .await
-    }
-
     /// With an identifier that exists, returns the same conversation.
     pub async fn create_instance(
         &self,
@@ -279,38 +255,6 @@ impl Store {
         self.write(move |connection| retry(connection, turn_id))
             .await?
     }
-}
-
-/// One model, or all that can be chosen.
-fn models(connection: &Connection, only: Option<Id>) -> Result<Vec<Model>, StoreError> {
-    let sql = "SELECT models.id, providers.name, models.name, shown_name, context_window,
-                      model_prices.id, input, cached, output
-               FROM models
-               JOIN providers ON providers.id = provider_id
-               JOIN model_prices ON model_id = models.id
-               WHERE iif(?2 IS NULL, enabled = 1, models.id = ?2) AND valid_from =
-                   (SELECT max(valid_from) FROM model_prices
-                    WHERE model_id = models.id AND valid_from <= ?1)
-               ORDER BY models.id";
-    let mut statement = connection.prepare_cached(sql)?;
-    let mut rows = statement.query(params![audit::now(), only.map(|id| id.to_string())])?;
-    let mut models = Vec::new();
-    while let Some(row) = rows.next()? {
-        models.push(Model {
-            id: read_id(row, 0)?,
-            provider: row.get(1)?,
-            name: row.get(2)?,
-            shown_name: row.get(3)?,
-            context_window: row.get(4)?,
-            price_id: read_id(row, 5)?,
-            prices: Prices {
-                input: read_cost(row, 6)?,
-                cached: read_cost(row, 7)?,
-                output: read_cost(row, 8)?,
-            },
-        });
-    }
-    Ok(models)
 }
 
 fn create(connection: &Connection, id: Id, project_id: Id, model_id: Id) -> Answer<Instance> {

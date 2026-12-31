@@ -4,6 +4,7 @@ mod approvals;
 pub mod audit;
 mod budgets;
 mod calls;
+mod catalog;
 mod conversations;
 mod deletion;
 mod domains;
@@ -27,8 +28,9 @@ pub use approvals::{Approval, ApprovalError, Choice};
 pub use audit::now;
 pub use budgets::{BudgetError, DaySpending, Limits, Reservation, Scope, Spent};
 pub use calls::{Call, CallEnd, Setup};
+pub use catalog::Model;
 pub use conversations::{
-    ConversationError, Instance, Model, NewMessage, Page, PastReply, PastTurn, Started, Status,
+    ConversationError, Instance, NewMessage, Page, PastReply, PastTurn, Started, Status,
     StoredCall, StoredMessage,
 };
 pub use deletion::Retention;

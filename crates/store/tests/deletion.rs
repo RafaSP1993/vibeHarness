@@ -203,6 +203,27 @@ async fn the_totals_and_the_spending_stay() {
 }
 
 #[tokio::test]
+async fn a_deleted_unknown_cost_is_still_marked() {
+    let (_dir, store) = new_store();
+    for unknown in [false, true, false] {
+        let chat = chat(&store, personal()).await;
+        let turn = talk(&store, &chat, "Hola").await;
+        store.finish_turn(turn, Status::Completed).await.unwrap();
+        if unknown {
+            let sql = "UPDATE model_calls SET cost_is_maximum = 1";
+            let write = store.write(|connection| Ok(connection.execute(sql, [])?));
+            assert_eq!(write.await.unwrap(), 1);
+        }
+        store.mark_instance(chat.id).await.unwrap();
+        delete_all(&store).await;
+        let marked = number(&store, "SELECT has_maximum FROM usage_history").await;
+        let calls = number(&store, "SELECT calls FROM usage_history").await;
+        // Once marked, it stays.
+        assert_eq!(marked == 1, calls > 1);
+    }
+}
+
+#[tokio::test]
 async fn a_restart_goes_on_deleting() {
     let (dir, store) = new_store();
     let project = store.create_project(Id::new(), "Otro").await.unwrap().id;

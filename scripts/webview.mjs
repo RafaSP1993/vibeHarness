@@ -5,7 +5,8 @@ import { join } from 'node:path';
 /** Tries until there is a result, for 20 seconds. */
 export async function until(what, action) {
   let last;
-  for (let i = 0; i < 40; i++) {
+  // A minute: a computer of CI can be several times slower for a while.
+  for (let i = 0; i < 120; i++) {
     try {
       const result = await action();
       if (result) return result;

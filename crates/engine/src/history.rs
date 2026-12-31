@@ -4,7 +4,7 @@ use domain::{Labels, Origin, Part, PartBody};
 use providers::Sent;
 use store::{Model, PastReply, PastTurn, Setup};
 
-use crate::{MAX_OUTPUT, SendError};
+use crate::SendError;
 
 /// The instructions of the harness. A new text needs a new `POLICY_VERSION`.
 pub const POLICY: &str = "You are the assistant of a desktop app. Answer in the language of the \
@@ -41,7 +41,7 @@ impl Context {
     }
 
     pub fn check(&self, prompt: &Prompt) -> Result<(), SendError> {
-        if prompt.tokens.saturating_add(MAX_OUTPUT.into()) > self.model.context_window {
+        if prompt.tokens.saturating_add(self.model.max_output.into()) > self.model.context_window {
             return Err(SendError::ContextTooLarge);
         }
         Ok(())
@@ -184,7 +184,7 @@ fn text(parts: &[Part]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use domain::{Id, Micros, Prices, Replay, Usage};
+    use domain::{Id, Micros, Prices, Rates, Replay, Usage};
 
     use super::*;
 
@@ -199,6 +199,12 @@ mod tests {
 
     fn context(format: &'static str) -> Context {
         let id = Id::new();
+        let free = Rates {
+            input: Micros::ZERO,
+            cached: Micros::ZERO,
+            cache_write: Micros::ZERO,
+            output: Micros::ZERO,
+        };
         Context {
             format,
             setup: setup(),
@@ -208,11 +214,12 @@ mod tests {
                 name: "x".into(),
                 shown_name: "x".into(),
                 context_window: 1,
+                max_output: 1,
+                effort: None,
                 price_id: id,
                 prices: Prices {
-                    input: Micros::ZERO,
-                    cached: Micros::ZERO,
-                    output: Micros::ZERO,
+                    normal: free,
+                    long: None,
                 },
             },
             instructions: None,

@@ -116,26 +116,57 @@ impl fmt::Debug for Replay {
 
 /// Price of a million tokens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Prices {
+pub struct Rates {
     pub input: Micros,
     pub cached: Micros,
+    pub cache_write: Micros,
     pub output: Micros,
+}
+
+/// The rates of a request with more than `over` tokens of input, cached included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Long {
+    pub over: u64,
+    pub rates: Rates,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Prices {
+    pub normal: Rates,
+    pub long: Option<Long>,
 }
 
 impl Prices {
     /// `None` if the provider did not say enough.
     pub fn cost(&self, usage: &Usage) -> Option<Micros> {
+        let input = usage.input_uncached?;
+        let written = usage.cache_write.unwrap_or(0);
+        let cached = usage.cache_read.unwrap_or(0);
+        let rates = self
+            .long(input.saturating_add(written).saturating_add(cached))
+            .unwrap_or(self.normal);
         Some(total(&[
-            (usage.input_uncached?, self.input),
-            (usage.cache_write.unwrap_or(0), self.input),
-            (usage.cache_read.unwrap_or(0), self.cached),
-            (usage.output?, self.output),
+            (input, rates.input),
+            (written, rates.cache_write),
+            (cached, rates.cached),
+            (usage.output?, rates.output),
         ]))
     }
 
-    /// The most that a call can cost, before it starts.
+    /// The most that a call can cost, before it starts. `input_tokens` is the most that it can
+    /// send, so it can still end as a normal request.
     pub fn highest(&self, input_tokens: u64, max_output: u64) -> Micros {
-        total(&[(input_tokens, self.input), (max_output, self.output)])
+        let highest = |rates: Rates| {
+            let input = rates.input.max(rates.cache_write).max(rates.cached);
+            total(&[(input_tokens, input), (max_output, rates.output)])
+        };
+        let long = self.long(input_tokens).map(highest);
+        highest(self.normal).max(long.unwrap_or(Micros::ZERO))
+    }
+
+    fn long(&self, input_tokens: u64) -> Option<Rates> {
+        let long = self.long.filter(|long| input_tokens > long.over)?;
+        Some(long.rates)
     }
 }
 
@@ -155,13 +186,43 @@ fn total(items: &[(u64, Micros)]) -> Micros {
 mod tests {
     use super::*;
 
-    fn prices(input: i64, cached: i64, output: i64) -> Prices {
+    fn rates([input, cached, cache_write, output]: [i64; 4]) -> Rates {
         let micros = |value| Micros::new(value).unwrap();
-        Prices {
+        Rates {
             input: micros(input),
             cached: micros(cached),
+            cache_write: micros(cache_write),
             output: micros(output),
         }
+    }
+
+    /// Writing the cache costs the same as the input.
+    fn prices(input: i64, cached: i64, output: i64) -> Prices {
+        Prices {
+            normal: rates([input, cached, input, output]),
+            long: None,
+        }
+    }
+
+    fn with_long(normal: [i64; 4], over: u64, long: [i64; 4]) -> Prices {
+        Prices {
+            normal: rates(normal),
+            long: Some(Long {
+                over,
+                rates: rates(long),
+            }),
+        }
+    }
+
+    fn haiku() -> Prices {
+        let normal = [100_000, 10_000, 125_000, 500_000];
+        with_long(normal, 100_000, [500_000, 50_000, 625_000, 2_500_000])
+    }
+
+    fn sol() -> Prices {
+        let normal = [2_000_000, 100_000, 2_500_000, 10_000_000];
+        let long = [4_000_000, 200_000, 5_000_000, 15_000_000];
+        with_long(normal, 272_000, long)
     }
 
     fn usage(input: u64, cached: u64, output: u64) -> Usage {
@@ -185,6 +246,59 @@ mod tests {
         let mut written = usage(1_000, 0, 0);
         written.cache_write = Some(1_000);
         assert_eq!(cost(large, written), Some(1_400));
+    }
+
+    #[test]
+    fn writing_the_cache_has_its_price() {
+        let opus = Prices {
+            normal: rates([4_000_000, 200_000, 5_000_000, 20_000_000]),
+            long: None,
+        };
+        let mut written = usage(0, 0, 0);
+        written.cache_write = Some(1_000);
+        assert_eq!(cost(opus, written), Some(5_000));
+        // All of it can be written.
+        assert_eq!(opus.highest(1_000, 0).get(), 5_000);
+    }
+
+    #[test]
+    fn a_long_request_pays_more_for_everything() {
+        assert_eq!(cost(sol(), usage(272_000, 0, 1_000)), Some(554_000));
+        assert_eq!(cost(sol(), usage(272_001, 0, 1_000)), Some(1_103_004));
+    }
+
+    #[test]
+    fn cached_tokens_count_for_the_long_price() {
+        // 20,000 at 0.50, 90,000 at 0.05.
+        assert_eq!(cost(haiku(), usage(20_000, 90_000, 0)), Some(14_500));
+        let mut written = usage(20_000, 0, 0);
+        written.cache_write = Some(90_000);
+        assert_eq!(cost(haiku(), written), Some(66_250));
+    }
+
+    #[test]
+    fn the_highest_cost_is_never_below_the_real_one() {
+        let cheaper_when_long = with_long([9, 9, 9, 9_000_000], 1_000, [8, 8, 8, 8]);
+        for prices in [haiku(), sol(), cheaper_when_long] {
+            let mut seed = 7_u64;
+            let mut random = |most: u64| {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                (seed >> 33) % (most + 1)
+            };
+            for _ in 0..10_000 {
+                let mut real = usage(random(150_000), random(150_000), random(40_000));
+                real.cache_write = Some(random(150_000));
+                let input = real.input_uncached.unwrap()
+                    + real.cache_read.unwrap()
+                    + real.cache_write.unwrap();
+                // What is counted before the call can be more than what is really sent.
+                let highest = prices.highest(input + random(150_000), real.output.unwrap());
+                assert!(
+                    prices.cost(&real).unwrap() <= highest,
+                    "{prices:?} {real:?}"
+                );
+            }
+        }
     }
 
     #[test]

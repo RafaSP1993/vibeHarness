@@ -129,11 +129,12 @@ const steps = {
     const items = await until("the two replies", async () => {
       const { items } = await call("messages_list", { instanceId });
       const last = items.at(-1);
-      return (
-        items.length === before.length + 4 &&
-        last.turn_status === "completed" &&
-        items
-      );
+      const done =
+        items.length === before.length + 4 && last.turn_status === "completed";
+      // If it takes too long, this says how far it came.
+      const found = items.map((one) => `${one.author} ${one.turn_status}`);
+      assert.ok(done, found.slice(before.length).join(", "));
+      return items;
     });
     const sent = items
       .slice(before.length)

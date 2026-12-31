@@ -127,7 +127,7 @@ crates/store/src/
   catalog.rs                       providers, models, prices, local models
   allowed.rs                       providers of each project and its fallback
   stats.rs                         totals and times
-  migrations/007_providers.sql
+  migrations/007_catalog.sql, 008_allowed.sql
 app/src/{providers,stats}.rs       commands
 ui/src/app/chat/model-picker/      models by provider
 ui/src/app/protected/{keys,providers}/
@@ -167,7 +167,7 @@ This is the Gemini prototype that milestone 0 left pending, extended to the othe
 
 ### Task 2: Catalog and prices
 
-**Files:** Create `crates/store/src/{catalog.rs,migrations/007_providers.sql}`. Modify `crates/domain/src/call.rs`, `crates/store/src/{lib.rs,calls.rs,conversations.rs,deletion.rs}`.
+**Files:** Create `crates/store/src/{catalog.rs,migrations/007_catalog.sql}`. Modify `crates/domain/src/call.rs`, `crates/store/src/{lib.rs,calls.rs,conversations.rs,deletion.rs}`.
 
 **Interfaces — produces:**
 
@@ -186,15 +186,13 @@ pub provider: String, pub max_output: u32, pub effort: Option<String>
 
 **Migration 007:**
 
-- `providers`: the rows `anthropic`, `openai`, `gemini` and `ollama`, and the column `default_allowed`, 1 only for `mistral`.
-- `models`: `max_output` and `effort`. 16,384 tokens for Mistral, as now, and 32,768 for the cloud models of this milestone, because their reasoning counts in it. Effort `medium` for all of them.
+- `providers`: the rows `anthropic`, `openai`, `gemini` and `ollama`.
+- `models`: `max_output` and `effort`. 16,384 tokens for Mistral, as now, and 32,768 for the cloud models of this milestone, because their reasoning counts in it. Effort `medium` for the new ones; Mistral has none, as now. The new ones have `enabled` = 0 until Task 8, so that no conversation can go to them before each project has its list.
 - `model_prices`: `cache_write`, `long_over`, `long_input`, `long_cached`, `long_cache_write`, `long_output`. The five `long_` ones are all empty or all filled. In the old rows, `cache_write` is the price of the input.
-- `project_providers (project_id, provider_id)`, with Mistral for every existing project.
-- `fallback_model_id` in `projects`, empty.
-- `fallback_from` in `model_calls`: the model that should have answered, or empty. Also an index on `started_at`, for the statistics.
+- An index on `started_at` in `model_calls`, for the statistics.
 - `usage_history`: `has_maximum`, 1 if some cost added there is not exact. It is 1 in the old rows, because it was not saved. Deleting a conversation fills it from now on.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 migration_007_keeps_every_conversation()        // a database made with version 6
@@ -207,10 +205,10 @@ a_price_starts_on_its_day()                     // 3.8 Flash: 2026-12-31T23:59:5
 every_model_has_a_price_today()
 ```
 
-- [ ] **Step 2:** `cargo test -p domain -p store`. Expected: they do not compile.
-- [ ] **Step 3:** Implement. `highest` uses the dearer of `input` and `cache_write`. `MAX_OUTPUT` of the engine is replaced by the one of each model.
-- [ ] **Step 4:** `cargo test -p domain -p store -p engine`. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(store): add the models of each provider`.
+- [x] **Step 2:** `cargo test -p domain -p store`. Expected: they do not compile.
+- [x] **Step 3:** Implement. `highest` uses the dearer of `input` and `cache_write`. `MAX_OUTPUT` of the engine is replaced by the one of each model.
+- [x] **Step 4:** `cargo test -p domain -p store -p engine`. Expected: all pass.
+- [x] **Step 5:** Commit `feat(store): add the models of each provider`.
 
 ---
 
@@ -472,7 +470,15 @@ a_local_call_costs_nothing_and_counts()
 
 ### Task 8: Providers allowed in each project
 
-**Files:** Create `crates/store/src/allowed.rs`. Modify `crates/store/src/{calls.rs,projects.rs}`, `crates/engine/src/{lib.rs,turn.rs,updates.rs}`, `app/src/backups/mod.rs`.
+**Files:** Create `crates/store/src/{allowed.rs,migrations/008_allowed.sql}`. Modify `crates/store/src/{calls.rs,projects.rs}`, `crates/engine/src/{lib.rs,turn.rs,updates.rs}`, `app/src/backups/mod.rs`.
+
+**Migration 008** (moved here from 007, so that each table arrives with the code that uses it):
+
+- `providers`: `default_allowed`, 1 only for `mistral`.
+- `project_providers (project_id, provider_id)`, with Mistral for every existing project.
+- `fallback_model_id` in `projects`, empty.
+- `fallback_from` in `model_calls`: the model that should have answered, or empty.
+- `models`: `enabled` = 1 for the ones of the providers whose adapter is ready.
 
 **Interfaces — produces:**
 
@@ -737,7 +743,7 @@ the_same_total_as_the_spending_of_the_day()
 
 If the user does not want one of the keys, that provider stays out of the first and fourth points, and its adapter is not finished without a real test.
 
-**Order:** 1 → 2 → 3, then 4, 5, 6 and 7 in any order, then 8 → 9 → 10 → 11 → 12 → 13 → 14. Claude goes first, because the user asked for it. A missing key delays only its own adapter.
+**Order:** 1 → 2 → 3 (Task 1 needs the keys; without them, 2 and 3 go first), then 4, 5, 6 and 7 in any order, then 8 → 9 → 10 → 11 → 12 → 13 → 14. Claude goes first, because the user asked for it. A missing key delays only its own adapter.
 
 ## What the user decides
 

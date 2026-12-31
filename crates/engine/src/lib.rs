@@ -24,8 +24,6 @@ use tokio::sync::{Notify, watch};
 use history::{Context, POLICY_VERSION};
 pub use updates::{Fragment, Refusal, Snapshot, Subscription, SubscriptionId, Update, Updates};
 
-/// The most tokens of a reply, with its reasoning.
-const MAX_OUTPUT: u32 = 16_384;
 /// Between attempts to save the end of a turn.
 const SLOW_RETRY: Duration = Duration::from_secs(5);
 /// The most bytes of a message.
