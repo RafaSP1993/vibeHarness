@@ -432,7 +432,7 @@ fn history(connection: &Connection, instance_id: Id) -> Result<Vec<PastTurn>, St
 }
 
 /// Reads five columns, from `first`.
-fn read_usage(row: &Row, first: usize) -> Result<Usage, StoreError> {
+pub(crate) fn read_usage(row: &Row, first: usize) -> Result<Usage, StoreError> {
     Ok(Usage {
         input_uncached: row.get(first)?,
         cache_read: row.get(first + 1)?,
