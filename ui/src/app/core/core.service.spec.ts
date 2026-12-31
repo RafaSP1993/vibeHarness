@@ -101,6 +101,9 @@ describe('CoreService', () => {
       (core) => core.saveProjectProviders('p', 1, ['a'], null),
     ],
     ['default_providers_get', {}, (core) => core.defaultProviders()],
+    ['local_models_list', {}, (core) => core.localModels()],
+    ['local_models_save', { name: 'a', context: 1 }, (core) => core.saveLocalModel('a', 1)],
+    ['local_models_remove', { id: 'a' }, (core) => core.removeLocalModel('a')],
     ['default_providers_save', { allowed: ['a'] }, (core) => core.saveDefaultProviders(['a'])],
   ])('calls %s', async (command, input, call) => {
     const received = vi.fn();

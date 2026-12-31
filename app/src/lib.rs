@@ -10,6 +10,7 @@ mod commands;
 #[cfg(any(feature = "demo", test))]
 mod demo;
 mod links;
+mod local;
 mod log;
 mod navigation;
 #[cfg(any(windows, test))]
@@ -32,7 +33,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use engine::Engine;
-use providers::Providers;
+use providers::ollama::Ollama;
+use providers::{Provider, Providers};
 use store::Store;
 use tauri::async_runtime::block_on;
 use tauri::{App, AppHandle, Builder, Context, Manager, RunEvent, Runtime};
@@ -152,6 +154,9 @@ fn commands_of<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         allowed::project_providers_save,
         allowed::default_providers_get,
         allowed::default_providers_save,
+        local::local_models_list,
+        local::local_models_save,
+        local::local_models_remove,
         backups::commands::backups_get,
         backups::commands::backups_create,
         backups::commands::backups_folder_pick,
@@ -209,10 +214,11 @@ fn prepare<R: Runtime>(app: &AppHandle<R>, folder: &Path) -> tauri::Result<()> {
     let keys = Keys::new();
     let backups = Backups::new(folder, keys.store());
     let database = open_database(folder, &backups);
-    let providers = providers(&keys)?;
+    let (providers, ollama) = providers(&keys)?;
     app.manage(block_on(Chat::open(&database, providers)));
     app.manage(database);
     app.manage(keys);
+    app.manage(ollama);
     app.manage(Arc::new(backups));
     app.manage(Asking::default());
     #[cfg(any(windows, test))]
@@ -251,23 +257,36 @@ fn open_database(folder: &Path, backups: &Backups) -> Database {
 
 /// The demo and the tests have a model without network or cost.
 #[cfg(all(feature = "demo", not(test)))]
-fn providers(_keys: &Keys) -> tauri::Result<Providers> {
-    Ok(Providers::new(vec![Arc::new(demo::model())]))
+fn providers(keys: &Keys) -> tauri::Result<(Providers, Arc<Ollama>)> {
+    let ollama = Arc::new(Ollama::new(exit(keys)?));
+    let list: Vec<Arc<dyn Provider>> = vec![Arc::new(demo::model()), ollama.clone()];
+    Ok((Providers::new(list), ollama))
 }
 
 #[cfg(test)]
-fn providers(_keys: &Keys) -> tauri::Result<Providers> {
-    Ok(Providers::new(vec![Arc::new(
-        engine::simulated::Simulated::default(),
-    )]))
+fn providers(_keys: &Keys) -> tauri::Result<(Providers, Arc<Ollama>)> {
+    let nobody = std::net::SocketAddr::from(([127, 0, 0, 1], 1));
+    let ollama = Arc::new(Ollama::new(Arc::new(security::testing::exit_to_local(
+        nobody,
+    ))));
+    let list = vec![Arc::new(engine::simulated::Simulated::default()) as Arc<dyn Provider>];
+    Ok((Providers::new(list), ollama))
 }
 
 #[cfg(not(any(feature = "demo", test)))]
-fn providers(keys: &Keys) -> tauri::Result<Providers> {
+fn providers(keys: &Keys) -> tauri::Result<(Providers, Arc<Ollama>)> {
+    let exit = exit(keys)?;
+    let ollama = Arc::new(Ollama::new(exit.clone()));
+    let mistral = Arc::new(providers::mistral::Mistral::new(exit));
+    let list: Vec<Arc<dyn Provider>> = vec![mistral, ollama.clone()];
+    Ok((Providers::new(list), ollama))
+}
+
+#[cfg(not(test))]
+fn exit(keys: &Keys) -> tauri::Result<Arc<security::Exit>> {
     let limits = security::NetworkLimits::default();
     let exit = security::Exit::new(keys.store(), limits).map_err(std::io::Error::other)?;
-    let mistral = providers::mistral::Mistral::new(Arc::new(exit));
-    Ok(Providers::new(vec![Arc::new(mistral)]))
+    Ok(Arc::new(exit))
 }
 
 /// Saves what is pending, and closes the database at the end.

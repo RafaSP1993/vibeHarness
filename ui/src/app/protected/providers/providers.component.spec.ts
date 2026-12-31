@@ -16,6 +16,8 @@ describe('ProvidersComponent', () => {
   );
   const defaultProviders = vi.fn(() => Promise.resolve(['mistral']));
   const saveDefaultProviders = vi.fn(() => Promise.resolve());
+  const running = true;
+  const local = { name: 'qwen3', id: null, context: null, contexts: [8192] };
   let page: HTMLElement;
   let fixture: ComponentFixture<ProvidersComponent>;
   const show = async () => {
@@ -24,6 +26,8 @@ describe('ProvidersComponent', () => {
       ...core,
       defaultProviders,
       saveDefaultProviders,
+      localModels: () => Promise.resolve({ running, models: [local] }),
+      saveLocalModel: () => Promise.resolve(),
     }));
   };
   const box = (id: string) => page.querySelector<HTMLInputElement>(`#${id}`) as HTMLInputElement;
@@ -106,5 +110,17 @@ describe('ProvidersComponent', () => {
     await click(button(page, 'Guardar para los nuevos'));
     expect(saveDefaultProviders.mock.calls).toEqual([[['mistral', 'ollama']]]);
     expect(page.querySelector('[role=status]')?.textContent).toContain('proyectos nuevos');
+  });
+
+  it('offers a new local model as fallback, and keeps what is marked', async () => {
+    await show();
+    await click(box('ollama-p'));
+    saved = {
+      ...saved,
+      models: [...saved.models, { id: 'q', name: 'qwen3', provider: 'ollama' }],
+    };
+    await click(button(page, 'Usar'));
+    expect(box('ollama-p').checked).toBe(true);
+    expect(names()).toEqual(['Ninguno', 'Large 4', 'qwen3']);
   });
 });

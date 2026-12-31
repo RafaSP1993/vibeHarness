@@ -36,6 +36,9 @@ const EXPLANATIONS: Partial<Record<string, string>> = {
   provider_not_allowed:
     'Este proyecto no permite enviar nada al proveedor de ese modelo. Elige otro modelo.',
   fallback_not_allowed: 'El modelo de reserva tiene que ser de un proveedor permitido.',
+  local_server_closed: 'Ollama no está abierto en este ordenador. Ábrelo y vuelve a intentarlo.',
+  local_model_in_cloud:
+    'Ese modelo no funciona en este ordenador: Ollama lo usa en su nube. No se ha guardado.',
   queue_full: 'Ya hay 10 mensajes en espera. Espera a que se envíe alguno, o quita uno.',
   already_sent: 'Ese mensaje ya se ha enviado.',
   version_conflict: 'Ha cambiado en otro sitio mientras lo editabas. No se ha guardado nada.',

@@ -1,0 +1,68 @@
+<section class="border-top py-3" aria-labelledby="local-models">
+  <h2 class="h5" id="local-models">Modelos de este ordenador</h2>
+  <p>
+    Funcionan con Ollama, gratis y sin enviar nada fuera. El contexto es cuánto texto puede leer el
+    modelo de una vez: con más contexto, necesita más memoria.
+  </p>
+
+  @if (problem(); as problem) {
+    <app-problem [problem]="problem" />
+  }
+  <p class="mb-0" role="status">{{ done() }}</p>
+
+  @if (found(); as found) {
+    @if (!found.running) {
+      <p>Ollama no está abierto. Ábrelo para ver los modelos que tienes instalados.</p>
+    } @else if (!found.models.length) {
+      <p>Ollama no tiene ningún modelo. Instala uno desde Ollama y vuelve a buscar.</p>
+    }
+    @for (model of found.models; track model.name) {
+      @let id = 'context-' + $index;
+      <form class="d-flex flex-wrap align-items-end gap-2 mb-3" (submit)="$event.preventDefault()">
+        <strong class="w-100 text-break">{{ model.name }}</strong>
+        @if (model.contexts.length) {
+          <div class="flex-grow-1">
+            <label class="form-label mb-1" [for]="id">
+              Contexto<span class="visually-hidden"> de {{ model.name }}</span>
+            </label>
+            <select #context class="form-select" [id]="id">
+              @for (one of model.contexts; track one) {
+                <option [value]="one" [selected]="one === chosen(model)">{{ tokens(one) }}</option>
+              }
+            </select>
+          </div>
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="busy()"
+            (click)="save(model, +context.value)"
+          >
+            {{ model.id ? 'Cambiar' : 'Usar' }}
+            <span class="visually-hidden">{{ model.name }}</span>
+          </button>
+        } @else if (found.running) {
+          <span class="flex-grow-1 text-body-secondary">
+            {{
+              model.id
+                ? 'Ya no está en Ollama, o ha cambiado y no se puede usar.'
+                : 'Lee muy poco texto de una vez y no se puede usar aquí.'
+            }}
+          </span>
+        }
+        @if (model.id; as saved) {
+          <button
+            type="button"
+            class="btn btn-outline-danger"
+            [disabled]="busy()"
+            (click)="remove(saved, model.name)"
+          >
+            Quitar <span class="visually-hidden">{{ model.name }}</span>
+          </button>
+        }
+      </form>
+    }
+  }
+  <button type="button" class="btn btn-outline-secondary" [disabled]="busy()" (click)="look()">
+    {{ busy() ? 'Buscando…' : 'Buscar otra vez' }}
+  </button>
+</section>

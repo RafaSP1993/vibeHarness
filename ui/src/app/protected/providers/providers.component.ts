@@ -5,6 +5,7 @@ import type { AllowedInProject } from '../../generated/AllowedInProject';
 import type { FallbackChoice } from '../../generated/FallbackChoice';
 import { ProblemComponent } from '../../shared/problem.component';
 import { PROVIDERS, providerName } from '../../shared/providers';
+import { LocalModelsComponent } from '../local-models/local-models.component';
 
 /** What the user has marked in a project, saved or not. */
 interface Project {
@@ -17,7 +18,7 @@ interface Project {
 /** Where the messages of each project can go. */
 @Component({
   selector: 'app-providers',
-  imports: [ProblemComponent],
+  imports: [LocalModelsComponent, ProblemComponent],
   templateUrl: './providers.component.html',
 })
 export class ProvidersComponent {
@@ -78,6 +79,23 @@ export class ProvidersComponent {
     return this.run(async () => {
       await this.core.saveDefaultProviders(allowed);
       this.done.set('Guardado para los proyectos nuevos.');
+    });
+  }
+
+  /** Other models can be the fallback now. What is marked stays. */
+  protected refresh(): Promise<void> {
+    return this.run(async () => {
+      for (const { saved } of this.projects()) {
+        const { models, fallback } = await this.core.projectProviders(saved.project_id);
+        const now = this.projects().find((one) => one.saved.project_id === saved.project_id);
+        if (!now) continue;
+        const kept = models.some((one) => one.id === now.fallback);
+        this.replace({
+          ...now,
+          saved: { ...now.saved, models, fallback },
+          fallback: kept ? now.fallback : '',
+        });
+      }
     });
   }
 

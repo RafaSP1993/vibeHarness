@@ -103,10 +103,10 @@ describe('TurnComponent', () => {
     ['rate_limit', 'más peticiones'],
     ['overloaded', 'saturado'],
     ['timeout', 'tardado demasiado'],
-    ['network', 'conexión'],
+    ['network', 'abre Ollama'],
     ['context_too_long', 'no cabe'],
     ['billing', 'saldo'],
-    ['invalid_request', 'fallo de la app'],
+    ['invalid_request', 'no ha aceptado'],
     ['content_policy', 'contenido'],
   ])('explains the error %s', async (error, text) => {
     const { page } = await show(ended('failed', error));
