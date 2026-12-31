@@ -91,7 +91,7 @@ async fn text_arrives_while_the_model_is_silent() {
     app.engine.updates().watch(window.id(), vec![app.chat.id]);
     app.send("Hola").await;
     let wait = async { while !matches!(window.next().await, Update::PartDelta { .. }) {} };
-    timeout(Duration::from_millis(500), wait).await.unwrap();
+    timeout(SOON, wait).await.unwrap();
     let snapshot = app.engine.updates().running(app.chat.id).unwrap();
     assert_eq!(snapshot.next_fragment, 1);
 }

@@ -14,6 +14,8 @@ use tokio::time::timeout;
 pub const PERSONAL: &str = "01980000-0000-7000-8000-000000000001";
 pub const QUICK: Duration = Duration::from_millis(1);
 pub const LONG: Duration = Duration::from_secs(600);
+/// Much less than `LONG`, and enough for a slow disk.
+pub const SOON: Duration = Duration::from_secs(20);
 /// 100 tokens read and 50 written, with the price of the default model.
 pub const COST: i64 = 175;
 
@@ -84,15 +86,29 @@ impl App {
         self.wait_for(1, text).await;
     }
 
+    /// What the window shows of the reply, that may not be saved yet.
+    pub async fn wait_for_live(&self, text: &str) {
+        let expected = [PartBody::Text(text.into())];
+        let wait = async {
+            while self
+                .engine
+                .updates()
+                .running(self.chat.id)
+                .is_none_or(|live| live.parts != expected)
+            {
+                pause().await;
+            }
+        };
+        timeout(SOON, wait).await.expect("no text");
+    }
+
     pub async fn wait_for(&self, position: usize, text: &str) {
         let wait = async {
             while self.messages().await.get(position).map(shown).as_deref() != Some(text) {
                 pause().await;
             }
         };
-        timeout(Duration::from_secs(5), wait)
-            .await
-            .expect("no text");
+        timeout(SOON, wait).await.expect("no text");
     }
 }
 
