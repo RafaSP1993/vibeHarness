@@ -23,6 +23,7 @@ export class StatusComponent {
   protected readonly sections: { section: Section; name: string }[] = [
     { section: 'approvals', name: 'Acciones por aprobar' },
     { section: 'keys', name: 'Claves' },
+    { section: 'providers', name: 'Proveedores' },
     { section: 'domains', name: 'Sitios permitidos' },
     { section: 'limits', name: 'Límites de gasto' },
     { section: 'backups', name: 'Copias y borrado' },

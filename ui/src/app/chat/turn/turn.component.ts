@@ -27,6 +27,11 @@ export class TurnComponent {
   /** The message that a quote comes from. */
   readonly sourceAsked = output<string>();
 
+  protected readonly screens: Partial<Record<Section, string>> = {
+    keys: 'Abrir las claves',
+    limits: 'Abrir los límites',
+    providers: 'Abrir los proveedores',
+  };
   protected readonly ending = computed(() => endingOf(this.turn()));
   protected readonly retryable = computed(
     () => this.last() && !['running', 'completed'].includes(this.turn().status),

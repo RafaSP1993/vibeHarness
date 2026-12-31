@@ -94,6 +94,7 @@ describe('StatusComponent', () => {
     for (const text of [
       'Acciones por aprobar',
       'Claves',
+      'Proveedores',
       'Sitios permitidos',
       'Límites',
       'Copias',
@@ -103,6 +104,7 @@ describe('StatusComponent', () => {
     expect(openProtected.mock.calls).toEqual([
       ['approvals'],
       ['keys'],
+      ['providers'],
       ['domains'],
       ['limits'],
       ['backups'],

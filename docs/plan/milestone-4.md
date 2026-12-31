@@ -660,7 +660,7 @@ the_same_total_as_the_spending_of_the_day()
 - The list of models replaces the one of milestone 3, next to the box, and is grouped by provider, with the price of each. The ones that cannot be used are at the end, with the reason and a button: *Añadir clave* or *Permitir en este proyecto*, which open the protected window.
 - The first time that a conversation goes to a new provider, a line above the box says it before sending: *"Claude recibirá toda esta conversación"*. It does not ask for a click.
 - A reply of the fallback says *"Respondió Mistral Large 4 porque Claude Opus 5.6 no estaba disponible"*.
-- Protected window, *Proveedores*: for each project, which providers can be used and the fallback model, *Ninguno* at the start. Also the ones of new projects, and the local models with their context.
+- Protected window, *Proveedores*: for each project, which providers can be used and the fallback model, *Ninguno* at the start. Also the ones of new projects. The local models with their context come with Task 7.
 - After saving a key, the window offers to allow that provider, project by project, with none marked.
 - Each key has its notice:
 
@@ -670,11 +670,11 @@ the_same_total_as_the_spending_of_the_day()
 | OpenAI | Se paga aparte de ChatGPT. No entrena con estos datos por defecto. Puede guardarlos hasta 30 días para vigilar abusos [5] |
 | Gemini | Usa un proyecto con facturación. En el nivel gratuito, Google puede usar tus mensajes para mejorar sus productos [8] |
 
-- [ ] **Step 1: Write the failing tests** for each point above, and: a model that stops being allowed while the list is open cannot be sent; the text stays in the box after `provider_not_allowed`; the notice of a new provider is not repeated in the same conversation; everything works with the keyboard; no accessibility violation of axe.
-- [ ] **Step 2:** `npm test`. Expected: the new ones fail.
-- [ ] **Step 3:** Implement with Bootstrap and the current tokens.
-- [ ] **Step 4:** `npm test`, `npm run lint` and screenshots at 1100 and 700 pixels. Expected: all pass.
-- [ ] **Step 5:** Commit `feat(ui): choose among all the providers`.
+- [x] **Step 1: Write the failing tests** for each point above, and: a model that stops being allowed while the list is open cannot be sent; the text stays in the box after `provider_not_allowed`; the notice of a new provider is not repeated in the same conversation; everything works with the keyboard; no accessibility violation of axe.
+- [x] **Step 2:** `npm test`. Expected: the new ones fail.
+- [x] **Step 3:** Implement with Bootstrap and the current tokens.
+- [x] **Step 4:** `npm test`, `npm run lint` and screenshots at 1100 and 700 pixels. Expected: all pass.
+- [x] **Step 5:** Commit `feat(ui): choose among all the providers`.
 
 ---
 

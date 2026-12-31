@@ -1,5 +1,6 @@
 import type { ProviderKey } from '../../generated/ProviderKey';
-import { button, field, refusal, render } from '../../testing';
+import { settle } from '../../chat/testing';
+import { button, expectAccessible, field, refusal, render } from '../../testing';
 import { KeysComponent } from './keys.component';
 
 describe('KeysComponent', () => {
@@ -8,8 +9,29 @@ describe('KeysComponent', () => {
   const setProviderKey = vi.fn(() => Promise.resolve());
   const deleteProviderKey = vi.fn(() => Promise.resolve());
   const openPrivacyPanel = vi.fn(() => Promise.resolve());
+  const domains = vi.fn(() =>
+    Promise.resolve(['one', 'two', 'three'].map((id) => ({ project_id: id, name: id, hosts: [] }))),
+  );
+  const projectProviders = vi.fn((id: string) =>
+    Promise.resolve({
+      project_id: id,
+      allowed: id === 'three' ? ['openai'] : ['mistral'],
+      fallback: 'm',
+      version: 4,
+      models: [],
+    }),
+  );
+  const saveProjectProviders = vi.fn((id: string) => projectProviders(id));
   const show = () =>
-    render(KeysComponent, { providerKeys, setProviderKey, deleteProviderKey, openPrivacyPanel });
+    render(KeysComponent, {
+      providerKeys,
+      setProviderKey,
+      deleteProviderKey,
+      openPrivacyPanel,
+      domains,
+      projectProviders,
+      saveProjectProviders,
+    });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -40,10 +62,40 @@ describe('KeysComponent', () => {
     expect(page.querySelector('[role=alert]')?.textContent).toContain('enlace');
   });
 
-  it('says nothing about Mistral with other providers', async () => {
-    keys[0].provider = 'openai';
-    const { page } = await show();
+  it.each([
+    ['anthropic', 'aparte de tu suscripción a Claude', 'platform.claude.com'],
+    ['openai', 'aparte de ChatGPT', 'platform.openai.com'],
+    ['gemini', 'nivel gratuito', 'aistudio.google.com'],
+  ])('explains what %s does', async (provider, text, panel) => {
+    keys[0].provider = provider;
+    const { page, fixture } = await show();
+    expect(page.textContent).toContain(text);
     expect(page.textContent).not.toContain('admin.mistral.ai');
+    button(page, panel).click();
+    await fixture.whenStable();
+    expect(openPrivacyPanel).toHaveBeenCalledExactlyOnceWith(provider);
+  });
+
+  it('offers to allow the provider project by project, with none marked', async () => {
+    keys[0].provider = 'openai';
+    const { page, fixture } = await show();
+    button(page, 'Guardar clave').click();
+    await settle();
+    await fixture.whenStable();
+    const boxes = page.querySelectorAll<HTMLInputElement>('.alert-info input');
+    // The third one already allows it.
+    expect([...boxes].map((box) => [box.id, box.checked])).toEqual([
+      ['allow-one', false],
+      ['allow-two', false],
+    ]);
+    await expectAccessible(page);
+    boxes[1].click();
+    button(page, 'Permitir en los marcados').click();
+    await settle();
+    await fixture.whenStable();
+    expect(saveProjectProviders.mock.calls).toEqual([['two', 4, ['mistral', 'openai'], 'm']]);
+    expect(page.querySelector('.alert-info')).toBeNull();
+    expect(page.querySelector('[role=status]')?.textContent).toContain('ya pueden usar OpenAI');
   });
 
   it('hides the key and forgets it after saving', async () => {

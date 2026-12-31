@@ -1,0 +1,75 @@
+<h1 class="h3">Proveedores de cada proyecto</h1>
+<p>
+  Los mensajes de un proyecto solo pueden ir a los proveedores que marques. El modelo de reserva
+  responde si el de la conversación no funciona después de varios intentos, y recibe entonces toda
+  la conversación.
+</p>
+
+@if (problem(); as problem) {
+  <app-problem [problem]="problem" />
+}
+<p class="mb-0" role="status">{{ done() }}</p>
+
+@for (project of projects(); track project.saved.project_id) {
+  @let id = project.saved.project_id;
+  <form class="border-top py-3" (submit)="$event.preventDefault(); save(project)">
+    <fieldset class="mb-3">
+      <legend class="h5">{{ project.name }}</legend>
+      @for (provider of all; track provider) {
+        <div class="form-check">
+          <input
+            #box
+            type="checkbox"
+            class="form-check-input"
+            [id]="provider + '-' + id"
+            [checked]="project.allowed.includes(provider)"
+            (change)="mark(project, provider, box.checked)"
+          />
+          <label class="form-check-label" [for]="provider + '-' + id">
+            {{ providerName(provider)
+            }}{{ provider === 'ollama' ? ' (en este ordenador, no envía nada fuera)' : '' }}
+          </label>
+        </div>
+      }
+    </fieldset>
+    <label class="form-label" [for]="'fallback-' + id">Modelo de reserva</label>
+    <select
+      #reserve
+      class="form-select mb-3"
+      [id]="'fallback-' + id"
+      (change)="choose(project, reserve.value)"
+    >
+      <option value="" [selected]="project.fallback === ''">Ninguno</option>
+      @for (one of choices(project); track one.id) {
+        <option [value]="one.id" [selected]="one.id === project.fallback">{{ one.name }}</option>
+      }
+    </select>
+    <button type="submit" class="btn btn-primary" [disabled]="busy()">Guardar</button>
+  </form>
+}
+
+@if (start(); as allowed) {
+  <form class="border-top py-3" (submit)="$event.preventDefault(); saveStart(allowed)">
+    <fieldset class="mb-3">
+      <legend class="h5">Proyectos nuevos</legend>
+      @for (provider of all; track provider) {
+        <div class="form-check">
+          <input
+            #box
+            type="checkbox"
+            class="form-check-input"
+            [id]="provider + '-new'"
+            [checked]="allowed.includes(provider)"
+            (change)="markStart(provider, box.checked)"
+          />
+          <label class="form-check-label" [for]="provider + '-new'">
+            {{ providerName(provider) }}
+          </label>
+        </div>
+      }
+    </fieldset>
+    <button type="submit" class="btn btn-primary" [disabled]="busy()">
+      Guardar para los nuevos
+    </button>
+  </form>
+}
