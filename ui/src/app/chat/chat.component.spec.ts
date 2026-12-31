@@ -92,6 +92,20 @@ describe('ChatComponent', () => {
     expect(status?.textContent).toContain('límite de gasto de hoy');
   });
 
+  it('opens the statistics in the place of the messages', async () => {
+    await start();
+    const messages = page.querySelector<HTMLElement>('main:has(.view)');
+    await click('Estadísticas');
+    expect(page.querySelector('app-stats')?.textContent).toContain('No hay llamadas');
+    expect(messages?.hidden).toBe(true);
+    await click('Hola');
+    expect(page.querySelector('app-stats')).toBeNull();
+    expect(messages?.hidden).toBe(false);
+    await click('Estadísticas');
+    await click('Cerrar');
+    expect(messages?.hidden).toBe(false);
+  });
+
   it('reads the models again if it could not', async () => {
     core.models.mockRejectedValueOnce(refusal('database_unavailable'));
     await start();

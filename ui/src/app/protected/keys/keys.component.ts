@@ -3,13 +3,7 @@ import { CoreService } from '../../core/core.service';
 import { Problem, explain } from '../../core/errors';
 import type { ProviderKey } from '../../generated/ProviderKey';
 import { ProblemComponent } from '../../shared/problem.component';
-
-const NAMES: Partial<Record<string, string>> = {
-  anthropic: 'Anthropic',
-  gemini: 'Google Gemini',
-  mistral: 'Mistral',
-  openai: 'OpenAI',
-};
+import { providerName } from '../../shared/providers';
 
 @Component({
   selector: 'app-keys',
@@ -22,13 +16,10 @@ export class KeysComponent {
   protected readonly keys = signal<ProviderKey[]>([]);
   protected readonly problem = signal<Problem | null>(null);
   protected readonly done = signal('');
+  protected readonly name = providerName;
 
   constructor() {
     void this.load();
-  }
-
-  protected name(provider: string): string {
-    return NAMES[provider] ?? provider;
   }
 
   protected save(event: Event, provider: string, host: string, field: HTMLInputElement): void {

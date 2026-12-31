@@ -24,6 +24,7 @@ import { InstructionsComponent } from '../projects/instructions.component';
 import { SidebarComponent } from '../projects/sidebar.component';
 import { Workspace } from '../projects/workspace';
 import { ProblemComponent } from '../shared/problem.component';
+import { StatsComponent } from '../stats/stats.component';
 import { StatusComponent } from '../status/status.component';
 import { ComposerComponent } from './composer/composer.component';
 import { OpenConversation } from './open-conversation';
@@ -43,6 +44,7 @@ const NEAR = 40;
     InstructionsComponent,
     ProblemComponent,
     SidebarComponent,
+    StatsComponent,
     StatusComponent,
     TurnComponent,
     WaitingComponent,
@@ -63,6 +65,8 @@ export class ChatComponent {
   private readonly chosen = signal<Partial<Record<string, string>>>({});
   /** The screen of the instructions is open. */
   protected readonly instructing = signal(false);
+  /** The screen of the statistics is open. */
+  protected readonly counting = signal(false);
   /** It can be outside the part of the list that was read. */
   private readonly opened = signal<Conversation | null>(null);
   /** The open conversation of each project. */
@@ -171,7 +175,7 @@ export class ChatComponent {
       this.left.set(this.workspace.id(), this.current());
       this.workspace.choose(one.project_id);
     }
-    if (one.id === this.open.id()) this.instructing.set(false);
+    if (one.id === this.open.id()) this.showMessages();
     else this.show(one);
     await this.refresh();
   }
@@ -188,10 +192,25 @@ export class ChatComponent {
 
   private show(one: Conversation | null): void {
     this.atEnd = true;
-    this.instructing.set(false);
+    this.showMessages();
     this.announced.set('');
     this.opened.set(one);
     void this.open.open(one?.id ?? null);
+  }
+
+  protected showInstructions(): void {
+    this.counting.set(false);
+    this.instructing.set(true);
+  }
+
+  protected showStats(): void {
+    this.instructing.set(false);
+    this.counting.set(true);
+  }
+
+  private showMessages(): void {
+    this.instructing.set(false);
+    this.counting.set(false);
   }
 
   protected chooseModel(id: string): void {
