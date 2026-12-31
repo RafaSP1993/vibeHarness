@@ -295,6 +295,12 @@ impl Engine {
         {
             let _ = self.store.hold_waiting(instance_id).await;
         }
+        // Before saving the end, because whoever reads it also asks for the reason.
+        if let Some(refusal) = refusal {
+            self.state()
+                .refusals
+                .insert(instance_id, (turn_id, refusal));
+        }
         let save = || self.store.finish_turn(turn_id, status);
         // Without this, the conversation would accept nothing else.
         let next = loop {
@@ -309,9 +315,6 @@ impl Engine {
         let same = |other: &Running| other.end.same_channel(&turn.end);
         if state.running.get(&instance_id).is_some_and(same) {
             state.running.remove(&instance_id);
-            if let Some(refusal) = refusal {
-                state.refusals.insert(instance_id, (turn_id, refusal));
-            }
             self.turn_changed(instance_id, turn_id, status, refusal);
         }
         // The next one left the queue, or all are held.

@@ -8,7 +8,7 @@ use domain::{Charged, ErrorKind, Id, PartBody};
 use engine::simulated::{Step, reply};
 use engine::{Engine, NewMessage, Refusal, Subscription, Update, Updates};
 use providers::{Answer, CallInput, Provider, Providers, Stream};
-use store::{Scope, Status};
+use store::{Scope, Status, StoredMessage};
 use tokio::time::timeout;
 
 /// The updates until the turn ends.
@@ -269,4 +269,27 @@ async fn the_saved_text_is_never_newer_than_the_live_one() {
         assert!(text.len() >= saved.len());
         compared += usize::from(!saved.is_empty());
     }
+}
+
+/// Many at once, so that some read falls between the two.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_reason_is_there_as_soon_as_the_turn_ends() {
+    let app = App::new([]).await;
+    app.limit(None, Some(0)).await;
+    let mut tasks = tokio::task::JoinSet::new();
+    for _ in 0..30 {
+        let (engine, store) = (app.engine.clone(), app.store.clone());
+        let chat = new_chat(&store).await;
+        tasks.spawn(async move {
+            for _ in 0..10 {
+                let message = NewMessage::new(Id::new(), chat.id, "Hola".into());
+                let turn = turn_of(engine.send(message).await);
+                let running = |message: &StoredMessage| message.turn_status == Status::Running;
+                while messages(&store, &chat).await.iter().any(running) {}
+                let refusal = engine.refusal(chat.id);
+                assert_eq!(refusal.map(|(id, _)| id), Some(turn));
+            }
+        });
+    }
+    tasks.join_all().await;
 }
