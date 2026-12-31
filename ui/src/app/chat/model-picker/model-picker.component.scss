@@ -1,0 +1,55 @@
+.picker {
+  position: relative;
+}
+
+.panel {
+  position: absolute;
+  bottom: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 2;
+  width: 24rem;
+  max-width: 80vw;
+  max-height: 60vh;
+  padding: 0.75rem 1rem;
+  overflow-y: auto;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  background: var(--bs-body-bg);
+  box-shadow: var(--bs-box-shadow);
+}
+
+fieldset {
+  margin-bottom: 0.75rem;
+}
+
+legend {
+  margin-bottom: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  cursor: pointer;
+}
+
+.price {
+  margin-left: auto;
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  color: var(--bs-secondary-color);
+  font-size: 0.8125rem;
+}
+
+.other {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--bs-border-color);
+  font-size: 0.875rem;
+}

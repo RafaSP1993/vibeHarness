@@ -32,6 +32,7 @@ const REFUSALS: Record<RefusalReason, Ending> = {
   model_not_available: { text: 'Ese modelo ya no está disponible. Elige otro.' },
   provider_not_allowed: {
     text: 'Este proyecto no permite enviar nada al proveedor de ese modelo. Elige otro modelo.',
+    section: 'providers',
   },
 };
 
@@ -47,6 +48,11 @@ export function endingOf(turn: Turn): Ending | null {
       return { text: 'La app se cerró antes de terminar esta respuesta.' };
     case 'failed':
       if (turn.refusal) return REFUSALS[turn.refusal];
+      if (call?.error && turn.replaced) {
+        // The user chose the first one, so its problem is the one to solve.
+        const { text, section } = PROBLEMS[turn.replaced];
+        return { text: `${text} Tampoco ha podido responder ${call.model}.`, section };
+      }
       if (call?.error) return PROBLEMS[call.error];
       return { text: 'No se ha podido terminar esta respuesta.' };
     case 'completed':

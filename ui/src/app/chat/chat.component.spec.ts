@@ -2,7 +2,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import type { CoreService } from '../core/core.service';
 import { button, expectAccessible, field, refusal, render } from '../testing';
 import { ChatComponent } from './chat.component';
-import { FakeCore, page as messages, question, reply, settle, waiting } from './testing';
+import { FakeCore, model, page as messages, question, reply, settle, waiting } from './testing';
 
 describe('ChatComponent', () => {
   let core: FakeCore;
@@ -20,6 +20,14 @@ describe('ChatComponent', () => {
     button(page, text).click();
     await stable();
   };
+  const picker = () => page.querySelector<HTMLElement>('app-model-picker button') as HTMLElement;
+  const shownModel = () => picker().textContent;
+  const pick = async (id: string) => {
+    if (!page.querySelector('.panel')) picker().click();
+    await stable();
+    page.querySelector<HTMLElement>(`input[value=${id}]`)?.click();
+    await stable();
+  };
   const write = async (text: string) => {
     const box = page.querySelector('textarea') as HTMLTextAreaElement;
     box.value = text;
@@ -35,10 +43,8 @@ describe('ChatComponent', () => {
   it('starts a conversation with the chosen model', async () => {
     await start();
     expect(page.querySelector('h1')?.textContent).toContain('Nueva conversación');
-    const model = field(page, 'Modelo') as unknown as HTMLSelectElement;
-    expect(model.value).toBe('large');
-    model.value = 'small';
-    model.dispatchEvent(new Event('change'));
+    expect(shownModel()).toContain('Large 4');
+    await pick('small');
     core.page = messages([question('t', 'Hola', 'running')]);
     const box = await write('Hola');
     await click('Enviar');
@@ -274,28 +280,83 @@ describe('ChatComponent', () => {
     core.conversation.model_id = 'small';
     await start();
     await click('Hola');
-    const model = field(page, 'Modelo') as unknown as HTMLSelectElement;
-    expect(model.value).toBe('small');
+    expect(shownModel()).toContain('Small 4');
     await write('One');
     await click('Enviar');
-    model.value = 'large';
-    model.dispatchEvent(new Event('change'));
+    await pick('large');
     await write('Two');
     await click('Enviar');
     expect(core.sendMessage.mock.calls.map((call) => call[4])).toEqual(['small', 'large']);
     await click('Nueva conversación');
-    expect((field(page, 'Modelo') as unknown as HTMLSelectElement).value).toBe('large');
+    expect(shownModel()).toContain('Large 4');
   });
 
   it('keeps the model that can no longer be chosen until the user changes it', async () => {
     core.conversation.model_id = 'retired';
     await start();
     await click('Hola');
-    const model = field(page, 'Modelo') as unknown as HTMLSelectElement;
-    expect(model.selectedOptions[0].textContent).toContain('El de antes');
+    expect(shownModel()).toContain('El de antes');
     await write('One');
     await click('Enviar');
     expect(core.sendMessage.mock.calls[0][4]).toBeNull();
+  });
+
+  it('starts with a model that can be used', async () => {
+    core.models.mockResolvedValue([
+      model('opus', 'Opus', { provider: 'anthropic', state: 'no_key' }),
+      model('large', 'Large 4'),
+    ]);
+    await start();
+    expect(shownModel()).toContain('Large 4');
+  });
+
+  it('says once that a new provider will receive the conversation', async () => {
+    const opus = model('opus', 'Opus', { provider: 'anthropic' });
+    core.models.mockResolvedValue([model('large', 'Large 4'), model('small', 'Small 4'), opus]);
+    core.page = messages([question('t', 'Hola'), reply('t', 'Good')]);
+    await start();
+    const newcomer = () => page.querySelector('.newcomer')?.textContent.trim();
+    // Nothing was said yet in a new one.
+    await pick('opus');
+    expect(newcomer()).toBe('');
+    await click('Hola');
+    await pick('small');
+    expect(newcomer()).toBe('');
+    await pick('opus');
+    expect(newcomer()).toBe('Anthropic recibirá toda esta conversación.');
+    await expectAccessible(page);
+    const second = reply('t2', 'Fine');
+    if (second.call) second.call.model = 'Opus';
+    core.page = messages([...core.page.items, question('t2', 'Two'), second]);
+    await write('Two');
+    await click('Enviar');
+    expect(newcomer()).toBe('');
+    await pick('large');
+    await pick('opus');
+    expect(newcomer()).toBe('');
+  });
+
+  it('keeps the text and reads the list again if the project no longer allows the provider', async () => {
+    await start();
+    await click('Hola');
+    core.sendMessage.mockRejectedValueOnce(refusal('provider_not_allowed'));
+    core.models.mockResolvedValue([model('large', 'Large 4', { state: 'not_allowed' })]);
+    const box = await write('One');
+    await click('Enviar');
+    expect(box.value).toBe('One');
+    expect(page.querySelector('footer [role=alert]')?.textContent).toContain('no permite');
+    picker().click();
+    await stable();
+    await click('Permitir en este proyecto');
+    expect(core.openProtected.mock.calls).toEqual([['providers']]);
+  });
+
+  it('reads the models again when the user comes back to the window', async () => {
+    await start();
+    core.models.mockResolvedValue([model('new', 'New 5')]);
+    window.dispatchEvent(new Event('focus'));
+    await stable();
+    expect(shownModel()).toContain('New 5');
   });
 
   it('quotes the selected text, and shows where a quote comes from', async () => {

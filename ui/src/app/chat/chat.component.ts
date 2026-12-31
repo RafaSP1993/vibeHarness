@@ -24,9 +24,11 @@ import { InstructionsComponent } from '../projects/instructions.component';
 import { SidebarComponent } from '../projects/sidebar.component';
 import { Workspace } from '../projects/workspace';
 import { ProblemComponent } from '../shared/problem.component';
+import { LOCAL, providerName } from '../shared/providers';
 import { StatsComponent } from '../stats/stats.component';
 import { StatusComponent } from '../status/status.component';
 import { ComposerComponent } from './composer/composer.component';
+import { ModelPickerComponent } from './model-picker/model-picker.component';
 import { OpenConversation } from './open-conversation';
 import { Quoted, quoteOf } from './quote/quote';
 import { TurnComponent } from './turn/turn.component';
@@ -42,6 +44,7 @@ const NEAR = 40;
   imports: [
     ComposerComponent,
     InstructionsComponent,
+    ModelPickerComponent,
     ProblemComponent,
     SidebarComponent,
     StatsComponent,
@@ -88,8 +91,24 @@ export class ChatComponent {
   protected readonly model = computed(() => {
     const id = this.open.id();
     const model = this.chosen()[id ?? ''] ?? (id === null ? null : this.current()?.model_id);
-    if (model === null || model === undefined) return this.models().at(0)?.id ?? '';
+    if (model === null || model === undefined) {
+      const ready = this.models().find((one) => one.state === 'ready');
+      // Without any, the core says why.
+      return (ready ?? this.models().at(0))?.id ?? '';
+    }
     return this.models().some((one) => one.id === model) ? model : '';
+  });
+  /** A provider that has not received anything of this conversation yet. */
+  protected readonly newcomer = computed(() => {
+    const provider = this.models().find((one) => one.id === this.model())?.provider;
+    if (!provider || provider === LOCAL || !this.open.turns().length) return null;
+    const names = this.open.turns().map((turn) => turn.reply?.call?.model);
+    const before = this.models().some(
+      (one) =>
+        one.provider === provider &&
+        (one.id === this.current()?.model_id || names.includes(one.name)),
+    );
+    return before ? null : providerName(provider);
   });
   /** What can be quoted of the selected text, and where to offer it. */
   protected readonly selection = signal<{ quoted: Quoted; top: number; left: number } | null>(null);
@@ -121,10 +140,14 @@ export class ChatComponent {
       if (['reset', 'changed', 'limit_warning'].includes(update.type)) void this.refresh();
     });
     const select = () => this.select();
+    // The user comes back from the protected window.
+    const back = () => void this.readModels();
+    window.addEventListener('focus', back);
     document.addEventListener('selectionchange', select);
     inject(DestroyRef).onDestroy(() => {
       stop();
       document.removeEventListener('selectionchange', select);
+      window.removeEventListener('focus', back);
     });
     afterRenderEffect(() => {
       this.open.turns();
@@ -153,7 +176,10 @@ export class ChatComponent {
     this.refused.set(null);
     // If they could not be read at the start.
     if (!this.models().length || !this.workspace.id()) await this.refresh();
-    return this.open.send(text, this.workspace.id(), this.model(), quotes);
+    const accepted = await this.open.send(text, this.workspace.id(), this.model(), quotes);
+    // Perhaps the list was old.
+    if (accepted === null) void this.readModels();
+    return accepted;
   };
 
   protected choose(one: Conversation | null): void {
@@ -314,11 +340,20 @@ export class ChatComponent {
     this.refreshing = false;
   }
 
+  /** They change in the protected window, which says nothing. */
+  protected async readModels(): Promise<void> {
+    this.modelsOf = '';
+    // What is on the screen still works if it cannot.
+    await this.loadModels().catch(() => undefined);
+  }
+
   /** Each project can use different ones. */
   private async loadModels(): Promise<void> {
     const project = this.workspace.id();
     if (!project || project === this.modelsOf) return;
-    this.models.set(await this.core.models(project));
+    const models = await this.core.models(project);
+    if (project !== this.workspace.id()) return;
+    this.models.set(models);
     this.modelsOf = project;
   }
 

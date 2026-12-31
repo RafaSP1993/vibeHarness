@@ -1,0 +1,55 @@
+<div class="picker">
+  <button
+    #toggler
+    type="button"
+    class="btn btn-sm btn-outline-secondary dropdown-toggle"
+    aria-controls="models"
+    [attr.aria-expanded]="open()"
+    (click)="toggle()"
+  >
+    <span class="visually-hidden">Modelo: </span>{{ name() }}
+  </button>
+  @if (open()) {
+    <div id="models" class="panel" role="group" aria-label="Modelos">
+      @for (group of ready(); track group.provider) {
+        <fieldset>
+          <legend>{{ providerName(group.provider) }}</legend>
+          @for (one of group.models; track one.id) {
+            <label>
+              <input
+                type="radio"
+                name="model"
+                [value]="one.id"
+                [checked]="one.id === model()"
+                (change)="chosen.emit(one.id)"
+                (click)="clicked($event)"
+              />
+              <span>{{ one.name }}</span>&ngsp;
+              <span class="price">{{ price(one) }}</span>
+            </label>
+          }
+        </fieldset>
+      } @empty {
+        <p class="mb-2">Todavía no puedes usar ningún modelo en este proyecto.</p>
+      }
+      @if (ready().length) {
+        <p class="note">Precio de un millón de tokens: los que envías / los que responde.</p>
+      }
+      @for (group of others(); track group.provider) {
+        <div class="other">
+          <p class="mb-1">
+            <strong>{{ providerName(group.provider) }}</strong>: {{ names(group) }}.
+            {{
+              group.models[0].state === 'no_key'
+                ? 'Falta su clave.'
+                : 'Este proyecto no permite este proveedor.'
+            }}
+          </p>
+          <button type="button" class="btn btn-sm btn-outline-primary" (click)="solve(group)">
+            {{ group.models[0].state === 'no_key' ? 'Añadir clave' : 'Permitir en este proyecto' }}
+          </button>
+        </div>
+      }
+    </div>
+  }
+</div>

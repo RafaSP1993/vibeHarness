@@ -10,6 +10,7 @@ const core = {
   budgets: never,
   backups: never,
   retention: never,
+  defaultProviders: never,
 };
 
 async function show(section: string): Promise<HTMLElement> {
@@ -24,6 +25,7 @@ describe('ProtectedComponent', () => {
   it.each([
     ['approvals', 'Acciones por aprobar'],
     ['keys', 'Claves de los proveedores'],
+    ['providers', 'Proveedores de cada proyecto'],
     ['domains', 'Sitios permitidos'],
     ['limits', 'Límites de gasto'],
     ['backups', 'Copias y borrado'],

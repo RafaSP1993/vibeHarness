@@ -1,3 +1,4 @@
+import type { CallProblem } from '../generated/CallProblem';
 import type { Message } from '../generated/Message';
 import type { RefusalReason } from '../generated/RefusalReason';
 import type { TurnRefusal } from '../generated/TurnRefusal';
@@ -11,6 +12,8 @@ export interface Turn {
   /** Replies that were asked again. */
   earlier: Message[];
   reply: Message | null;
+  /** Why the first model could not answer, if another one took its place. */
+  replaced: CallProblem | null;
   /** Why there was no call, if the core still knows it. */
   refusal: RefusalReason | null;
 }
@@ -26,6 +29,7 @@ export function toTurns(messages: Message[], refusal: TurnRefusal | null): Turn[
         question: null,
         earlier: [],
         reply: null,
+        replaced: null,
         refusal: refusal?.turn_id === message.turn_id ? refusal.reason : null,
       };
       turns.push(turn);
@@ -35,6 +39,8 @@ export function toTurns(messages: Message[], refusal: TurnRefusal | null): Turn[
     if (message.author === 'user') {
       turn.question = message;
     } else {
+      const before = turn.reply?.call?.error ?? null;
+      turn.replaced = message.call?.instead_of ? before : null;
       if (turn.reply?.parts.length) turn.earlier.push(turn.reply);
       turn.reply = message;
     }

@@ -98,26 +98,24 @@
       (removed)="open.remove($event)"
       (late)="takeBack($event)"
     />
+    <p class="newcomer" role="status">
+      @if (newcomer(); as provider) {
+        {{ provider }} recibirá toda esta conversación.
+      }
+    </p>
     <app-composer
       [conversation]="open.id()"
       [running]="open.running() !== null"
       [send]="send"
       (stopped)="open.stop()"
     >
-      <label class="visually-hidden" for="model">Modelo</label>
-      <select
-        #choice
-        id="model"
-        class="form-select form-select-sm w-auto"
-        (change)="chooseModel(choice.value)"
-      >
-        @if (model() === '') {
-          <option value="" selected>El de antes, que ya no está</option>
-        }
-        @for (one of models(); track one.id) {
-          <option [value]="one.id" [selected]="one.id === model()">{{ one.name }}</option>
-        }
-      </select>
+      <app-model-picker
+        [models]="models()"
+        [model]="model()"
+        (chosen)="chooseModel($event)"
+        (listed)="readModels()"
+        (opened)="openProtected($event)"
+      />
     </app-composer>
   </footer>
   <p class="visually-hidden" role="status">{{ announced() }}</p>

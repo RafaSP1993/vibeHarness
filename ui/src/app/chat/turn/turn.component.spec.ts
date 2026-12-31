@@ -113,6 +113,36 @@ describe('TurnComponent', () => {
     expect(page.querySelector('.ending')?.textContent).toContain(text);
   });
 
+  it('says which model answered in the place of another', async () => {
+    const message = reply('t', 'Good');
+    if (message.call) message.call.instead_of = 'Opus';
+    const { page } = await show([question('t', 'Hola'), message]);
+    const text = page.querySelector('.reply')?.textContent.replace(/\s+/g, ' ');
+    expect(text).toContain('Respondió Large 4 porque Opus no estaba disponible.');
+    expect(page.querySelector('.ending')).toBeNull();
+  });
+
+  it('explains the problem of the first model if the other one failed too', async () => {
+    const [asked, first] = ended('failed', 'overloaded');
+    const second = { ...ended('failed', 'network')[1], id: 'second', parts: [] };
+    if (second.call) second.call.instead_of = 'Opus';
+    const { page } = await show([asked, first, second]);
+    const text = page.querySelector('.ending')?.textContent;
+    expect(text).toContain('saturado');
+    expect(text).toContain('Tampoco ha podido responder Large 4');
+    expect(page.textContent).not.toContain('Respondió');
+  });
+
+  it('opens the providers when the project does not allow one', async () => {
+    const { page, opened } = await show(
+      [question('t', 'Hola', 'failed')],
+      {},
+      'provider_not_allowed',
+    );
+    button(page, 'Abrir los proveedores').click();
+    expect(opened.mock.calls).toEqual([['providers']]);
+  });
+
   it('opens the keys when the key is missing', async () => {
     const { page, opened } = await show(ended('failed', 'auth'));
     expect(page.textContent).toContain('Falta la clave');

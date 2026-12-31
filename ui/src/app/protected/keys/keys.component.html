@@ -31,16 +31,15 @@
         }
       }
     </div>
-    @if (key.provider === 'mistral') {
+    @if (notices[key.provider]; as notice) {
       <p class="text-body-secondary">
-        Mistral puede guardar tus mensajes durante un tiempo. Para que no los use para mejorar sus
-        modelos, abre su panel, entra en «Privacy» y desactiva «Anonymous improvement data»:
+        {{ notice.text }}
         <button
           type="button"
           class="btn btn-link p-0 align-baseline"
           (click)="openPanel(key.provider)"
         >
-          admin.mistral.ai
+          {{ notice.page }}
         </button>
       </p>
     }
@@ -75,4 +74,29 @@
       }
     </div>
   </form>
+  @if (offer(); as offer) {
+    @if (offer.provider === key.provider) {
+      <form class="alert alert-info" (submit)="$event.preventDefault(); allow()">
+        <fieldset class="mb-2">
+          <legend class="fs-6">
+            ¿En qué proyectos puede recibir mensajes {{ name(offer.provider) }}?
+          </legend>
+          @for (one of offer.projects; track one.id) {
+            <div class="form-check">
+              <input
+                #box
+                type="checkbox"
+                class="form-check-input"
+                [id]="'allow-' + one.id"
+                [checked]="one.marked"
+                (change)="mark(one.id, box.checked)"
+              />
+              <label class="form-check-label" [for]="'allow-' + one.id">{{ one.name }}</label>
+            </div>
+          }
+        </fieldset>
+        <button type="submit" class="btn btn-sm btn-primary">Permitir en los marcados</button>
+      </form>
+    }
+  }
 }

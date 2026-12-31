@@ -31,6 +31,12 @@
 >
   @if (turn.reply; as reply) {
     <h2 class="author">{{ reply.call?.model }}</h2>
+    @if (turn.status !== 'failed' && reply.call?.instead_of; as first) {
+      <p class="small text-body-secondary mb-1">
+        {{ turn.status === 'running' ? 'Responde' : 'Respondió' }} {{ reply.call?.model }} porque
+        {{ first }} no estaba disponible.
+      </p>
+    }
     <ng-container [ngTemplateOutlet]="parts" [ngTemplateOutletContext]="{ $implicit: reply }" />
   }
   @if (turn.status === 'running' && (waiting() || empty())) {
@@ -45,7 +51,7 @@
           class="btn btn-sm btn-outline-secondary"
           (click)="opened.emit(section)"
         >
-          {{ section === 'keys' ? 'Abrir las claves' : 'Abrir los límites' }}
+          {{ screens[section] }}
         </button>
       }
       @if (retryable()) {

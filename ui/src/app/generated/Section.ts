@@ -3,4 +3,4 @@
 /**
  * What the protected window shows.
  */
-export type Section = "approvals" | "keys" | "domains" | "limits" | "backups";
+export type Section = "approvals" | "keys" | "providers" | "domains" | "limits" | "backups";

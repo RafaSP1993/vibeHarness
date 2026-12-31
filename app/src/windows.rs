@@ -25,6 +25,7 @@ pub(crate) const PROTECTED: &str = "protected";
 pub(crate) enum Section {
     Approvals,
     Keys,
+    Providers,
     Domains,
     Limits,
     Backups,
@@ -35,6 +36,7 @@ impl Section {
         match self {
             Self::Approvals => "approvals",
             Self::Keys => "keys",
+            Self::Providers => "providers",
             Self::Domains => "domains",
             Self::Limits => "limits",
             Self::Backups => "backups",
@@ -260,7 +262,14 @@ mod tests {
 
     #[test]
     fn the_main_window_opens_each_section() {
-        for section in ["approvals", "keys", "domains", "limits", "backups"] {
+        for section in [
+            "approvals",
+            "keys",
+            "providers",
+            "domains",
+            "limits",
+            "backups",
+        ] {
             let (app, _dir) = app();
             let main = app.get_webview_window(MAIN).unwrap();
             let body = json!({ "section": section });
