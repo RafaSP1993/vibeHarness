@@ -277,8 +277,9 @@ fn providers(_keys: &Keys) -> tauri::Result<(Providers, Arc<Ollama>)> {
 fn providers(keys: &Keys) -> tauri::Result<(Providers, Arc<Ollama>)> {
     let exit = exit(keys)?;
     let ollama = Arc::new(Ollama::new(exit.clone()));
-    let mistral = Arc::new(providers::mistral::Mistral::new(exit));
-    let list: Vec<Arc<dyn Provider>> = vec![mistral, ollama.clone()];
+    let mistral = Arc::new(providers::mistral::Mistral::new(exit.clone()));
+    let claude = Arc::new(providers::anthropic::Anthropic::new(exit));
+    let list: Vec<Arc<dyn Provider>> = vec![mistral, claude, ollama.clone()];
     Ok((Providers::new(list), ollama))
 }
 

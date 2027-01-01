@@ -4,14 +4,13 @@ use serde_json::{Map, Value};
 use super::{FORMAT, IN_CLOUD, PROVIDER, is_remote};
 use crate::http::{Decode, failed, shorten};
 use crate::lines::LineReader;
+use crate::parts::Writer;
 
 /// Turns the stream of a reply into events, and gathers its text.
 #[derive(Default)]
 pub struct Decoder {
     reader: LineReader,
-    /// The part that is being written.
-    open: Option<PartKind>,
-    position: u32,
+    writer: Writer,
     text: String,
     done: bool,
 }
@@ -66,7 +65,7 @@ impl Decoder {
                 if kind == PartKind::Text {
                     self.text.push_str(text);
                 }
-                self.write(kind, text, events);
+                self.writer.write(kind, text, events);
             }
         }
         if message["tool_calls"]
@@ -77,7 +76,7 @@ impl Decoder {
                 provider: PROVIDER.into(),
                 kind: "tool_calls".into(),
             };
-            self.write(kind, "", events);
+            self.writer.write(kind, "", events);
         }
         if line["done"] == true {
             self.finish(&line, events);
@@ -85,34 +84,8 @@ impl Decoder {
         Ok(())
     }
 
-    fn write(&mut self, kind: PartKind, text: &str, events: &mut Vec<Event>) {
-        if self.open.as_ref() != Some(&kind) {
-            self.close(events);
-            events.push(Event::PartStarted {
-                position: self.position,
-                kind: kind.clone(),
-            });
-            self.open = Some(kind);
-        }
-        if !text.is_empty() {
-            events.push(Event::PartDelta {
-                position: self.position,
-                text: text.into(),
-            });
-        }
-    }
-
-    fn close(&mut self, events: &mut Vec<Event>) {
-        if self.open.take().is_some() {
-            events.push(Event::PartFinished {
-                position: self.position,
-            });
-            self.position += 1;
-        }
-    }
-
     fn finish(&mut self, line: &Value, events: &mut Vec<Event>) {
-        self.close(events);
+        self.writer.close(events);
         events.push(Event::Usage(read_usage(line)));
         let original = shorten(line["done_reason"].as_str().unwrap_or_default());
         let reason = match original.as_str() {
@@ -143,6 +116,7 @@ mod tests {
     use domain::Charged;
 
     use super::*;
+    use crate::testing::{Decoded, parts, reason};
 
     const TEXT: &[u8] = include_bytes!("../fixtures/ollama/text.txt");
     const REASONING: &[u8] = include_bytes!("../fixtures/ollama/reasoning.txt");
@@ -150,47 +124,8 @@ mod tests {
     const ONLY_REASONING: &[u8] = include_bytes!("../fixtures/ollama/only-reasoning.txt");
     const MIDDLE: &[u8] = include_bytes!("../fixtures/ollama/error-middle.txt");
 
-    type Decoded = Result<(Vec<Event>, Replay), CallError>;
-
     fn decode<'a>(pieces: impl IntoIterator<Item = &'a [u8]>) -> Decoded {
-        let mut decoder = Decoder::default();
-        let mut events = Vec::new();
-        for piece in pieces {
-            decoder.push(piece, &mut events)?;
-        }
-        Ok((events, decoder.end()?))
-    }
-
-    /// Joins the pieces of each part.
-    fn parts(events: &[Event]) -> Vec<(PartKind, String)> {
-        let mut parts: Vec<(PartKind, String)> = Vec::new();
-        let mut open = None;
-        for event in events {
-            match event {
-                Event::PartStarted { position, kind } => {
-                    assert_eq!((open, *position as usize), (None, parts.len()));
-                    open = Some(*position);
-                    parts.push((kind.clone(), String::new()));
-                }
-                Event::PartDelta { position, text } => {
-                    assert_eq!(open, Some(*position));
-                    assert!(!text.is_empty());
-                    parts.last_mut().unwrap().1 += text;
-                }
-                Event::PartFinished { position } => assert_eq!(open.take(), Some(*position)),
-                Event::Usage(_) => {}
-                Event::Finished { .. } => assert_eq!(open, None),
-            }
-        }
-        assert_eq!(open, None);
-        parts
-    }
-
-    fn reason(events: &[Event]) -> (StopReason, &str) {
-        match events.last() {
-            Some(Event::Finished { reason, original }) => (*reason, original),
-            other => panic!("{other:?}"),
-        }
+        crate::testing::decode::<Decoder>(pieces)
     }
 
     #[test]

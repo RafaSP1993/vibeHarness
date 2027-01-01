@@ -120,7 +120,7 @@ async fn the_first_model_is_the_default_and_has_its_price() {
     let models = store.models().await.unwrap();
     let names: Vec<_> = models.iter().map(|model| model.name.as_str()).collect();
     assert_eq!(
-        names,
+        names[..3],
         [
             "mistral-large-4-0",
             "mistral-medium-3-5",

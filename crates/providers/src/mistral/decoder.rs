@@ -4,15 +4,14 @@ use serde_json::{Map, Value, json};
 use super::FORMAT;
 use super::errors::known_kind;
 use crate::http::{Decode, failed, read_code, shorten};
+use crate::parts::Writer;
 use crate::sse::SseReader;
 
 /// Turns the stream of a reply into events, and gathers what must be sent back later.
 #[derive(Default)]
 pub struct Decoder {
     reader: SseReader,
-    /// The part that is being written.
-    open: Option<PartKind>,
-    position: u32,
+    writer: Writer,
     content: Vec<Value>,
     reason: Option<String>,
     done: bool,
@@ -92,7 +91,7 @@ impl Decoder {
                 .as_array()
                 .is_some_and(|calls| !calls.is_empty())
             {
-                self.write(unknown("tool_calls"), "", events);
+                self.writer.write(unknown("tool_calls"), "", events);
             }
             if let Some(reason) = choice["finish_reason"].as_str() {
                 self.reason = Some(shorten(reason));
@@ -107,58 +106,29 @@ impl Decoder {
     /// Adds a piece of content, of any type.
     fn add(&mut self, item: Value, events: &mut Vec<Event>) {
         match (item["type"].as_str(), &item["text"], &item["thinking"]) {
-            (Some("text"), Value::String(text), _) => self.write(PartKind::Text, text, events),
+            (Some("text"), Value::String(text), _) => {
+                self.writer.write(PartKind::Text, text, events)
+            }
             (Some("thinking"), _, Value::Array(pieces)) => {
                 for piece in pieces {
                     match (piece["type"].as_str(), piece["text"].as_str()) {
                         (Some("text"), Some(text)) => {
-                            self.write(PartKind::Reasoning, text, events);
+                            self.writer.write(PartKind::Reasoning, text, events);
                         }
-                        (kind, _) => self.write(unknown(kind.unwrap_or("?")), "", events),
+                        (kind, _) => self.writer.write(unknown(kind.unwrap_or("?")), "", events),
                     }
                 }
             }
-            (kind, ..) => self.write(unknown(kind.unwrap_or("?")), "", events),
+            (kind, ..) => self.writer.write(unknown(kind.unwrap_or("?")), "", events),
         }
         if let Some(item) = returnable(item) {
             join(&mut self.content, item);
         }
     }
 
-    /// Continues the open part, or starts another one.
-    fn write(&mut self, kind: PartKind, text: &str, events: &mut Vec<Event>) {
-        let is_unknown = matches!(kind, PartKind::Unknown { .. });
-        if text.is_empty() && !is_unknown {
-            return;
-        }
-        if self.open.as_ref() != Some(&kind) {
-            self.close(events);
-            events.push(Event::PartStarted {
-                position: self.position,
-                kind: kind.clone(),
-            });
-            self.open = Some(kind);
-        }
-        if !text.is_empty() {
-            events.push(Event::PartDelta {
-                position: self.position,
-                text: text.into(),
-            });
-        }
-    }
-
-    fn close(&mut self, events: &mut Vec<Event>) {
-        if self.open.take().is_some() {
-            events.push(Event::PartFinished {
-                position: self.position,
-            });
-            self.position += 1;
-        }
-    }
-
     fn finish(&mut self, events: &mut Vec<Event>) -> Result<(), CallError> {
         let original = self.reason.take().ok_or(failed(ErrorKind::Network))?;
-        self.close(events);
+        self.writer.close(events);
         let reason = match original.as_str() {
             "stop" => StopReason::Completed,
             "length" => StopReason::MaxOutput,
@@ -244,61 +214,15 @@ mod tests {
     use domain::Charged;
 
     use super::*;
+    use crate::testing::{Decoded, parts, reason, usage};
 
     const TEXT: &[u8] = include_bytes!("../fixtures/mistral/text.txt");
     const REASONING: &[u8] = include_bytes!("../fixtures/mistral/reasoning.txt");
     const CUT: &[u8] = include_bytes!("../fixtures/mistral/cut.txt");
     const ONLY_REASONING: &[u8] = include_bytes!("../fixtures/mistral/only-reasoning.txt");
 
-    type Decoded = Result<(Vec<Event>, Replay), CallError>;
-
     fn decode<'a>(pieces: impl IntoIterator<Item = &'a [u8]>) -> Decoded {
-        let mut decoder = Decoder::default();
-        let mut events = Vec::new();
-        for piece in pieces {
-            decoder.push(piece, &mut events)?;
-        }
-        Ok((events, decoder.end()?))
-    }
-
-    /// Joins the pieces of each part.
-    fn parts(events: &[Event]) -> Vec<(PartKind, String)> {
-        let mut parts: Vec<(PartKind, String)> = Vec::new();
-        let mut open = None;
-        for event in events {
-            match event {
-                Event::PartStarted { position, kind } => {
-                    assert_eq!((open, *position as usize), (None, parts.len()));
-                    open = Some(*position);
-                    parts.push((kind.clone(), String::new()));
-                }
-                Event::PartDelta { position, text } => {
-                    assert_eq!(open, Some(*position));
-                    assert!(!text.is_empty());
-                    parts.last_mut().unwrap().1 += text;
-                }
-                Event::PartFinished { position } => assert_eq!(open.take(), Some(*position)),
-                Event::Usage(_) => {}
-                Event::Finished { .. } => assert_eq!(open, None),
-            }
-        }
-        assert_eq!(open, None);
-        parts
-    }
-
-    fn usage(events: &[Event]) -> Usage {
-        let usage = |event: &Event| match event {
-            Event::Usage(usage) => Some(*usage),
-            _ => None,
-        };
-        events.iter().find_map(usage).unwrap()
-    }
-
-    fn reason(events: &[Event]) -> (StopReason, &str) {
-        match events.last() {
-            Some(Event::Finished { reason, original }) => (*reason, original),
-            other => panic!("{other:?}"),
-        }
+        crate::testing::decode::<Decoder>(pieces)
     }
 
     fn message(replay: &Replay) -> Value {

@@ -133,8 +133,9 @@ async fn a_price_starts_on_its_day() {
 async fn only_what_can_be_called_can_be_chosen() {
     let (_dir, store) = new_store();
     let models = store.models().await.unwrap();
-    assert!(models.iter().all(|model| model.provider == "mistral"));
-    assert_eq!(models.len(), 3);
+    let providers: Vec<_> = models.iter().map(|model| &*model.provider).collect();
+    assert_eq!(providers[..3], ["mistral"; 3]);
+    assert_eq!(providers[3..], ["anthropic"; 3]);
 }
 
 #[test]
@@ -249,8 +250,8 @@ async fn a_local_model_that_is_taken_out_can_come_back() {
 #[tokio::test]
 async fn only_a_local_model_can_be_taken_out() {
     let (_dir, store) = new_store();
-    let mistral = store.models().await.unwrap()[0].id;
-    assert!(!store.disable_local_model(mistral).await.unwrap());
+    let before = store.models().await.unwrap();
+    assert!(!store.disable_local_model(before[0].id).await.unwrap());
     assert!(!store.disable_local_model(Id::new()).await.unwrap());
-    assert_eq!(store.models().await.unwrap().len(), 3);
+    assert_eq!(store.models().await.unwrap().len(), before.len());
 }

@@ -1,10 +1,14 @@
 //! Turns our messages into requests of each provider, and its replies into our events.
 
+pub mod anthropic;
 mod http;
 mod lines;
 pub mod mistral;
 pub mod ollama;
+mod parts;
 mod sse;
+#[cfg(test)]
+mod testing;
 
 use std::pin::Pin;
 use std::sync::Arc;

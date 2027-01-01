@@ -64,71 +64,24 @@ impl Provider for Mistral {
 mod tests {
     use std::time::Duration;
 
-    use domain::{CallError, Charged, ErrorKind, Event, Id, StopReason};
+    use domain::{CallError, Charged, ErrorKind, Event, StopReason};
     use security::NetworkLimits;
-    use security::testing::{KEEP_OPEN, PUBLIC, Server, exit_to, exit_without_keys, limits};
+    use security::testing::{PUBLIC, Server, exit_to, exit_without_keys};
 
     use super::*;
     use crate::Sent;
+    use crate::testing::{answer, input, read, stream, wide};
 
     const TEXT: &str = include_str!("../fixtures/mistral/text.txt");
 
-    fn input() -> CallInput {
-        CallInput {
-            call_id: Id::new(),
-            instance_id: Id::new(),
-            model: "mistral-small-2603".into(),
-            policy: "Be brief.".into(),
-            instructions: None,
-            history: vec![Sent::User("Hola".into())],
-            context_window: 128_000,
-            max_output: 1_000,
-            effort: None,
-        }
-    }
-
-    fn wide() -> NetworkLimits {
-        NetworkLimits {
-            answer: 1_000_000,
-            ..limits()
-        }
-    }
-
     fn mistral(server: &Server, limits: NetworkLimits) -> Mistral {
         Mistral::new(Arc::new(exit_to(server, limits)))
-    }
-
-    /// An answer without a declared length, in several pieces.
-    fn stream(pieces: &[&str]) -> Vec<String> {
-        let head = format!("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n{KEEP_OPEN}\r\n\r\n");
-        let chunk = |piece: &&str| format!("{:x}\r\n{piece}\r\n", piece.len());
-        std::iter::once(head)
-            .chain(pieces.iter().map(chunk))
-            .collect()
-    }
-
-    fn answer(status: u16, headers: &str, body: &str) -> Vec<String> {
-        let length = body.len();
-        vec![format!(
-            "HTTP/1.1 {status} X\r\ncontent-length: {length}\r\n{headers}connection: close\r\n\r\n{body}"
-        )]
     }
 
     async fn error_of(parts: Vec<String>) -> CallError {
         let server = Server::start(PUBLIC, parts).await;
         let result = mistral(&server, wide()).call(input()).await;
         result.err().unwrap()
-    }
-
-    async fn read(stream: &mut dyn Stream) -> (Vec<Event>, Option<CallError>) {
-        let mut events = Vec::new();
-        loop {
-            match stream.next().await {
-                Ok(Some(event)) => events.push(event),
-                Ok(None) => return (events, None),
-                Err(error) => return (events, Some(error)),
-            }
-        }
     }
 
     #[tokio::test]

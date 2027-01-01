@@ -12,6 +12,8 @@
 
 **Status:** approved by the user on 2026-12-31, with the five decisions at the end as recommended. In progress. Checked on 2026-12-30 against what milestone 3 built.
 
+**Change of 2027-01-01:** the user decided to add the cloud providers without testing them against the real services. Their adapters are written from the documentation, and the steps with a key (Task 1 and Step 5 of Tasks 4 to 6) are not done. What this leaves unchecked is in [ADR-0004](../decisions/0004-providers.md).
+
 ## Global Constraints
 
 - The constraints of [milestone-3.md](milestone-3.md) still apply: test first, 80% of lines, `unsafe` forbidden, no network port, no private text in logs, errors or audit entries, texts of the interface in Spanish, one pull request per task.
@@ -274,7 +276,7 @@ mistral_sends_the_same_bytes_as_before()        // fixtures made before this tas
 
 ### Task 4: Claude
 
-**Files:** Create `crates/providers/src/anthropic/{mod,request,decoder,errors}.rs`. Modify `app/src/lib.rs`.
+**Files:** Create `crates/providers/src/anthropic/{mod,request,decoder,errors}.rs`. Modify `app/src/lib.rs`. Create `crates/store/src/migrations/009_claude.sql`, which lets its models be chosen.
 
 **Interfaces — consumes:** Task 3, `fixtures/anthropic/`. **Produces:** `pub struct Anthropic; impl Anthropic { pub fn new(exit: Arc<Exit>) -> Self }`, with id `anthropic` and format `anthropic.messages.v1`.
 
@@ -322,7 +324,7 @@ mistral_sends_the_same_bytes_as_before()        // fixtures made before this tas
 | 500, 504, 529 | `Overloaded` |
 | The other 4xx | `InvalidRequest` |
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 the_body_has_only_what_it_needs()               // the JSON above, exactly
@@ -339,11 +341,11 @@ no_error_contains_the_text_of_the_provider()
 the_key_only_goes_to_anthropic()
 ```
 
-- [ ] **Step 2:** `cargo test -p providers anthropic`. Expected: they do not compile.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** `cargo test -p providers`. Expected: all pass.
-- [ ] **Step 5:** With the key, by hand: three turns, change of instructions, two more turns. Expected: no error 400, and cached tokens from the second turn on once the conversation passes 512 tokens. Write the result in the ADR.
-- [ ] **Step 6:** Commit `feat(providers): call Claude`.
+- [x] **Step 2:** `cargo test -p providers anthropic`. Expected: they do not compile.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** `cargo test -p providers`. Expected: all pass.
+- [ ] **Step 5 (not done, see the change of 2027-01-01):** With the key, by hand: three turns, change of instructions, two more turns. Expected: no error 400, and cached tokens from the second turn on once the conversation passes 512 tokens. Write the result in the ADR.
+- [x] **Step 6:** Commit `feat(providers): call Claude`.
 
 ---
 
