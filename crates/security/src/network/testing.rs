@@ -21,8 +21,15 @@ use super::exit::{Exit, Lookup, NetworkLimits, PublicOnly};
 use super::local::Local;
 use crate::{KeyStore, MemoryKeys, Secret};
 
-const MISTRAL: &str = "api.mistral.ai";
 pub const HOST: &str = "api.example.com";
+/// Every provider with a key, and its host.
+const PROVIDERS: [(&str, &str); 5] = [
+    ("example", HOST),
+    ("mistral", "api.mistral.ai"),
+    ("anthropic", "api.anthropic.com"),
+    ("openai", "api.openai.com"),
+    ("gemini", "generativelanguage.googleapis.com"),
+];
 /// The tests treat this one as public, and the rest of `127.0.0.0/8` as internal.
 pub const PUBLIC: &str = "127.0.0.1";
 pub const OK: &str = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok";
@@ -43,8 +50,8 @@ impl Server {
     pub async fn start(ip: &str, parts: Vec<String>) -> Self {
         let listener = TcpListener::bind((ip, 0)).await.unwrap();
         let address = listener.local_addr().unwrap();
-        let signed =
-            rcgen::generate_simple_self_signed([HOST.to_owned(), MISTRAL.to_owned()]).unwrap();
+        let hosts = PROVIDERS.map(|(_, host)| host.to_owned());
+        let signed = rcgen::generate_simple_self_signed(hosts).unwrap();
         let der = signed.cert.der().clone();
         let key = PrivateKeyDer::Pkcs8(signed.signing_key.serialize_der().into());
         let config = ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
@@ -163,7 +170,7 @@ pub fn limits() -> NetworkLimits {
 
 pub(super) fn exit_with(lookup: Lookup, server: &Server, limits: NetworkLimits) -> Exit {
     let keys = MemoryKeys::default();
-    for (provider, host) in [("example", HOST), ("mistral", MISTRAL)] {
+    for (provider, host) in PROVIDERS {
         let key = Secret::parse("INVENTED-KEY".into()).unwrap();
         keys.set(provider, &Host::parse(host).unwrap(), key)
             .unwrap();
