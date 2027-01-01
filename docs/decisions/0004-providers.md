@@ -38,6 +38,26 @@ Messages API, version `2026-10-21` [1][2]. Read on 2027-01-01.
 - That the cache is used, and that the cost that we show is the one of the bill.
 - How long it can be silent with a hard question. Our exit gives up after 120 seconds.
 
+## OpenAI
+
+Responses API [7]. Read on 2027-01-01, from copies saved between 2026-12-01 and that day. Parts of the reference were not in them: the shape of an `error` event in the middle, which we accept in the two forms that we know, and the full list of fields of each item.
+
+| Topic | What the documentation says, and what we do |
+|---|---|
+| Storage | `store: false` in every request, and never the identifier of an earlier reply |
+| Reasoning | It comes encrypted by default when nothing is stored. Every item goes back with its `phase` [8][9] |
+| Tokens written to the cache | In the example, they are part of the input, like the ones read. So we take away both [10] |
+| No money left | A 429 with one of several codes. We do not try again [11] |
+| Model of another family | It leaves out the reasoning that it cannot read [8] |
+
+**Not checked with the real service:**
+
+- That it accepts our requests, for each of the three models, and our items without the fields that we leave out.
+- That a message without its `id` is accepted after the instructions change. The documentation does not say it. If it is refused, the engine asks again with text only.
+- That it accepts earlier replies of other providers as plain text.
+- That the account can see summaries of the reasoning: some need to be verified first [8].
+- That the cost that we show is the one of the bill.
+
 ## Consequences
 
 - The first real use is the first test. If a provider does not work, the reply shows an error and the other providers go on.
@@ -51,3 +71,8 @@ Messages API, version `2026-10-21` [1][2]. Read on 2027-01-01.
 4. [Anthropic: context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows)
 5. [Anthropic: errors](https://platform.claude.com/docs/en/api/errors)
 6. [Anthropic: refusals](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback)
+7. [OpenAI: streaming events](https://developers.openai.com/api/reference/resources/responses/streaming-events/)
+8. [OpenAI: reasoning](https://developers.openai.com/api/docs/guides/reasoning)
+9. [OpenAI: conversation state](https://developers.openai.com/api/docs/guides/conversation-state)
+10. [OpenAI: prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)
+11. [OpenAI: error codes](https://developers.openai.com/api/docs/guides/error-codes)

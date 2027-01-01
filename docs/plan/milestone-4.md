@@ -351,14 +351,14 @@ the_key_only_goes_to_anthropic()
 
 ### Task 5: OpenAI
 
-**Files:** Create `crates/providers/src/openai/{mod,request,decoder,errors}.rs`. Modify `app/src/lib.rs`.
+**Files:** Create `crates/providers/src/openai/{mod,request,decoder,errors}.rs`. Modify `app/src/lib.rs`. Create `crates/store/src/migrations/010_openai.sql`, which lets its models be chosen.
 
 **Interfaces — consumes:** Task 3, `fixtures/openai/`. **Produces:** `pub struct OpenAi`, with id `openai` and format `openai.responses.v1`.
 
 **Request:** `POST https://api.openai.com/v1/responses` with `model`, `instructions`, `input`, `stream: true`, `store: false`, `max_output_tokens`, `reasoning: { effort, summary: "auto" }` and `service_tier: "default"`, so that the price is the one we calculate. Never `previous_response_id`.
 
 - The record is the list of `output` items as `response.output_item.done` gives them. The one of `.added` can be incomplete. Every item returns in its order, with `encrypted_content` and `phase`. It accepts only `message` of the assistant and `reasoning`.
-- With `same_start: false`, the `reasoning` items are left out.
+- With `same_start: false`, the `reasoning` items are left out, and the messages lose their `id`: with it, OpenAI asks for the reasoning that came before.
 - New tokens are `input_tokens` less the cached and the written ones. If it does not say how many were written, all the new ones count as written, which is the dearer.
 
 | Event | Ours |
@@ -368,9 +368,9 @@ the_key_only_goes_to_anthropic()
 | `response.incomplete` | `max_output_tokens` → `MaxOutput`; `content_filter` → `Refused`; any other → `Other` |
 | `response.failed`, `error` | The kind of its `code`. It may have cost money |
 
-`insufficient_quota` is `Billing`, although it comes as a 429. `context_length_exceeded` is `ContextTooLong`.
+`insufficient_quota`, `credit_balance_exhausted` and the codes of a limit of spending or use are `Billing`, although they come as a 429. The codes that end in `_policy_violation` are `ContentPolicy`. `context_length_exceeded` is `ContextTooLong`.
 
-- [ ] **Step 1: Write the failing tests:** the ones of Task 4 with this format, and:
+- [x] **Step 1: Write the failing tests:** the ones of Task 4 with this format, and:
 
 ```rust
 it_asks_not_to_store()                          // also in a retry
@@ -379,11 +379,11 @@ a_stream_without_its_last_event_is_an_error()
 an_account_without_money_does_not_retry()
 ```
 
-- [ ] **Step 2:** `cargo test -p providers openai`. Expected: they do not compile.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** `cargo test -p providers`. Expected: all pass.
-- [ ] **Step 5:** With the key, by hand: the same conversation as in Task 4. Write the result in the ADR.
-- [ ] **Step 6:** Commit `feat(providers): call OpenAI`.
+- [x] **Step 2:** `cargo test -p providers openai`. Expected: they do not compile.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** `cargo test -p providers`. Expected: all pass.
+- [ ] **Step 5 (not done, see the change of 2027-01-01):** With the key, by hand: the same conversation as in Task 4. Write the result in the ADR.
+- [x] **Step 6:** Commit `feat(providers): call OpenAI`.
 
 ---
 

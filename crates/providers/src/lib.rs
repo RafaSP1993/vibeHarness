@@ -5,6 +5,7 @@ mod http;
 mod lines;
 pub mod mistral;
 pub mod ollama;
+pub mod openai;
 mod parts;
 mod sse;
 #[cfg(test)]
