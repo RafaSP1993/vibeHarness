@@ -4,28 +4,46 @@ use std::time::Duration;
 
 use domain::{Action, CallError, Charged, Effect, ErrorKind, Event, Host, Id, Labels, PartKind};
 use engine::simulated::{Simulated, Step, question, reply};
-use providers::CallInput;
+use providers::{CallInput, Sent};
 use store::{Store, StoreError};
 
 /// Slow enough to stop it, or to close the app in the middle.
 const WORD: Duration = Duration::from_millis(60);
 /// A message with this word gets a cut reply.
 const CUT: &str = "fallo";
+/// With this one, Mistral does not answer. The others do.
+const DOWN: &str = "caído";
 
-pub(crate) fn model() -> Simulated {
-    Simulated::answering(answer)
+/// One for each provider in the cloud, with its own format.
+pub(crate) fn models() -> [Simulated; 4] {
+    [
+        ("mistral", "simulated.v1"),
+        ("anthropic", "simulated.anthropic.v1"),
+        ("openai", "simulated.openai.v1"),
+        ("gemini", "simulated.gemini.v1"),
+    ]
+    .map(|(id, format)| Simulated::named(id, format).answering(answer))
 }
 
 fn answer(input: &CallInput) -> Vec<Step> {
     let question = question(input);
+    if question.contains(DOWN) && input.model.starts_with("mistral") {
+        return vec![Step::Fail(CallError {
+            kind: ErrorKind::Overloaded,
+            code: None,
+            retry_after: None,
+            charged: Charged::No,
+        })];
+    }
     let instructions = match &input.instructions {
         Some(text) => format!("Las instrucciones del proyecto dicen:\n\n{text}"),
         None => "El proyecto no tiene instrucciones.".into(),
     };
     let model = &input.model;
+    let history = history(input);
     let text = format!(
         "Soy un **modelo simulado**: no gasto dinero ni uso internet. Me llamas como `{model}`. \
-         {instructions}\n\nHas escrito:\n\n{question}\n\n\
+         {instructions}\n\n{history}\n\nHas escrito:\n\n{question}\n\n\
          ## Qué puedes probar\n\n\
          - Pulsa *Detener* mientras escribo, y después *Reintentar*.\n\
          - Escribe otro mensaje mientras contesto: espera su turno.\n\
@@ -33,6 +51,8 @@ fn answer(input: &CallInput) -> Vec<Step> {
          - Cierra la ventana a mitad de una respuesta: sigo trabajando, y el icono junto al reloj \
          vuelve a abrirla.\n\
          - Escribe un mensaje con la palabra `{CUT}` para ver una respuesta cortada.\n\
+         - Permite otro proveedor en el proyecto y cambia de modelo a mitad de la conversación.\n\
+         - Pon un modelo de reserva y escribe `{DOWN}`: Mistral falla y contesta el otro.\n\
          - Pon un límite de gasto de 0 y envía otro mensaje.\n\n\
          ```rust\nlet total = 2 + 3; // Así se ve el código\n```\n\n\
          Los enlaces enseñan siempre a dónde van: [un ejemplo](https://example.com/)."
@@ -72,6 +92,27 @@ fn answer(input: &CallInput) -> Vec<Step> {
     }
     all.extend(steps);
     all
+}
+
+/// What arrived of the conversation, to see that no model loses a part.
+fn history(input: &CallInput) -> String {
+    let count = |kind: fn(&Sent) -> bool| input.history.iter().filter(|sent| kind(sent)).count();
+    let questions = count(|sent| matches!(sent, Sent::User(_)));
+    let own = count(|sent| matches!(sent, Sent::Replay { .. }));
+    let older = count(|sent| {
+        matches!(
+            sent,
+            Sent::Replay {
+                same_start: false,
+                ..
+            }
+        )
+    });
+    let others = count(|sent| matches!(sent, Sent::Reply(_)));
+    format!(
+        "Mensajes tuyos: {questions}. Respuestas mías: {own} (con otras instrucciones: {older}). \
+         De otros modelos: {others}."
+    )
 }
 
 /// Adds one request that sends data out and one that changes something, if nothing waits.
@@ -116,7 +157,9 @@ pub(crate) async fn fill(store: &Store) -> Result<(), StoreError> {
 
 #[cfg(test)]
 mod tests {
-    use providers::Sent;
+    use std::collections::HashSet;
+
+    use providers::Provider;
     use tempfile::tempdir;
 
     use super::*;
@@ -153,8 +196,52 @@ mod tests {
     }
 
     #[test]
+    fn the_model_says_whose_replies_it_received() {
+        let replay = |same_start| Sent::Replay {
+            record: vec![],
+            same_start,
+        };
+        let mut input = input("Uno", None);
+        input.history.extend([
+            replay(false),
+            Sent::User("Dos".into()),
+            Sent::Reply("Otro".into()),
+            Sent::User("Tres".into()),
+            replay(true),
+            Sent::User("Cuatro".into()),
+        ]);
+        let told = text(&answer(&input));
+        assert!(told.contains("Mensajes tuyos: 4. Respuestas mías: 2 (con otras instrucciones: 1). De otros modelos: 1."));
+    }
+
+    #[test]
+    fn there_is_one_for_each_provider_in_the_cloud() {
+        let models = models();
+        let ids: Vec<_> = models.iter().map(|model| model.id()).collect();
+        assert_eq!(ids, ["mistral", "anthropic", "openai", "gemini"]);
+        // None can read the records of another one.
+        let formats: HashSet<_> = models.iter().map(|model| model.format()).collect();
+        assert_eq!(formats.len(), 4);
+    }
+
+    #[test]
+    fn only_mistral_can_be_down() {
+        let with = |model: &str| CallInput {
+            model: model.into(),
+            ..input("caído", None)
+        };
+        let [Step::Fail(error)] = &answer(&with("mistral-large-4-0"))[..] else {
+            panic!("it answers");
+        };
+        assert_eq!(
+            (error.kind, error.charged),
+            (ErrorKind::Overloaded, Charged::No)
+        );
+        assert!(text(&answer(&with("claude-opus-5-6"))).contains("Has escrito:\n\ncaído\n\n"));
+    }
+
+    #[test]
     fn the_model_repeats_the_message_and_can_fail() {
-        assert!(model().received().is_empty());
         let steps = answer(&input("Hola", None));
         assert!(text(&steps).contains("Has escrito:\n\nHola\n\n"));
         assert!(matches!(
