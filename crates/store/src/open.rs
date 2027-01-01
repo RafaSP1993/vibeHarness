@@ -19,6 +19,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("migrations/007_catalog.sql"),
     include_str!("migrations/008_allowed.sql"),
     include_str!("migrations/009_claude.sql"),
+    include_str!("migrations/010_openai.sql"),
 ];
 
 pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
