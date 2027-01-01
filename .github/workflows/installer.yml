@@ -2,6 +2,10 @@ name: Installer
 
 on:
   workflow_dispatch:
+    inputs:
+      earlier:
+        description: Commit of an earlier version, to test the update from it
+        default: ""
   pull_request:
     paths:
       - .github/workflows/installer.yml
@@ -21,6 +25,7 @@ concurrency:
 
 jobs:
   installer:
+    if: ${{ !inputs.earlier }}
     name: ${{ matrix.name }}
     strategy:
       fail-fast: false
@@ -70,3 +75,33 @@ jobs:
           path: ${{ steps.file.outputs.path }}
           if-no-files-found: error
           retention-days: 7
+  # Before a release: by hand, with the commit of the version that the user has.
+  update:
+    if: ${{ inputs.earlier }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.earlier }}
+          path: earlier
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Build both demos
+        shell: bash
+        run: |
+          for folder in earlier .; do
+            (cd "$folder/ui" && npm ci)
+            (cd "$folder/app" && ../ui/node_modules/.bin/tauri build --ci --features demo -- --locked)
+          done
+      - name: Write with the earlier one, and update it
+        shell: pwsh
+        run: |
+          $new = (Get-ChildItem target/release/bundle/nsis/*-setup.exe).FullName
+          $earlier = (Get-ChildItem earlier/target/release/bundle/nsis/*-setup.exe).FullName
+          ./scripts/test-installer.ps1 -Demo -Installer $new -Earlier $earlier
