@@ -389,18 +389,18 @@ an_account_without_money_does_not_retry()
 
 ### Task 6: Gemini
 
-**Files:** Create `crates/providers/src/gemini/{mod,request,decoder,errors}.rs`. Modify `app/src/lib.rs`.
+**Files:** Create `crates/providers/src/gemini/{mod,request,decoder,errors}.rs`. Modify `app/src/lib.rs`. Create `crates/store/src/migrations/011_gemini.sql`, which lets its models be chosen.
 
 **Interfaces — consumes:** Task 3, `fixtures/gemini/` and the answers of Task 1. **Produces:** `pub struct Gemini`, with id `gemini` and format `gemini.interactions.v1`.
 
 **Request:** `POST https://generativelanguage.googleapis.com/v1beta/interactions` with `model`, `system_instruction`, `input`, `stream: true`, `store: false` and `generation_config: { thinking_level, thinking_summaries: "auto", max_output_tokens }`. The key goes in its header, never in the address. Never `previous_interaction_id`.
 
 - `input` is a list of steps: `user_input`, and the steps of each reply as they came, `thought` included. Google requires all of them back, also after a change of Gemini model. So this adapter ignores `same_start`, unless Task 1 shows an error.
-- A reply of another provider goes as a `model_output` step with text. If Task 1 shows that it is refused, it goes inside the next `user_input`, as quoted text with a line that says that it is an earlier reply.
-- `output` of our usage is `total_output_tokens` plus `total_thought_tokens`: Google counts them apart and charges both. The new tokens are `total_input_tokens` less `total_cached_tokens`. From 2027-01-12 the new ones count as written.
-- `requires_action` is `ToolCalls`. Any status that is not `completed`, or known from Task 1, is `Other`.
+- A reply of another provider goes as a `model_output` step with text. Not checked with the real service.
+- `output` of our usage is `total_output_tokens` plus `total_thought_tokens`: Google counts them apart and charges both. The new tokens are `total_input_tokens` less `total_cached_tokens`. The new ones count as written. Before 2027-01-12 both have the same price.
+- `requires_action` is `ToolCalls`. `incomplete` is `MaxOutput`, as its reference says, `failed` is an error, and any other is `Other`.
 
-- [ ] **Step 1: Write the failing tests:** the ones of Task 4 with this format, except `old_reasoning_is_left_out`, and:
+- [x] **Step 1: Write the failing tests:** the ones of Task 4 with this format, except `old_reasoning_is_left_out`, and:
 
 ```rust
 it_asks_not_to_store()
@@ -410,11 +410,11 @@ the_key_is_not_in_the_address()
 a_reply_of_another_provider_is_accepted()       // the form chosen in Task 1
 ```
 
-- [ ] **Step 2:** `cargo test -p providers gemini`. Expected: they do not compile.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** `cargo test -p providers`. Expected: all pass.
-- [ ] **Step 5:** With the key, by hand: the same conversation as in Task 4. Write the result in the ADR.
-- [ ] **Step 6:** Commit `feat(providers): call Gemini`.
+- [x] **Step 2:** `cargo test -p providers gemini`. Expected: they do not compile.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** `cargo test -p providers`. Expected: all pass.
+- [ ] **Step 5 (not done, see the change of 2027-01-01):** With the key, by hand: the same conversation as in Task 4. Write the result in the ADR.
+- [x] **Step 6:** Commit `feat(providers): call Gemini`.
 
 ---
 
