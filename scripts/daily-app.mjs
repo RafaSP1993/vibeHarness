@@ -40,8 +40,9 @@ async function ask(instanceId, text, more = {}) {
   const reply = await until(`the reply to "${text}"`, async () => {
     const { items } = await call("messages_list", { instanceId });
     const last = items.at(-1);
+    // Each call that fails is also in the list.
     return (
-      items.length === before + 2 && last.turn_status === "completed" && last
+      items.length >= before + 2 && last.turn_status === "completed" && last
     );
   });
   return textOf(reply);
