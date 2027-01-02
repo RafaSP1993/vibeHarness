@@ -58,6 +58,27 @@ Responses API [7]. Read on 2027-01-01, from copies saved between 2026-12-01 and 
 - That the account can see summaries of the reasoning: some need to be verified first [8].
 - That the cost that we show is the one of the bill.
 
+## Gemini
+
+Interactions API, `v1beta` [12]. Read on 2027-01-01, from copies saved between 2026-10-26 and 2026-11-02, the oldest ones of this document. Not in them: how a reply that is blocked ends, and the error of an input that is too long.
+
+| Topic | What the documentation says, and what we do |
+|---|---|
+| Storage | `store: false` in every request, and never the identifier of an earlier reply |
+| Reasoning | Every thought goes back with its signature, also without a summary and after a change of model [13] |
+| Reply that is cut | The status `incomplete`, "such as when it hits max_tokens" [12] |
+| Tokens | The thoughts are counted apart from the output and charged like it [13]. It does not say how many it wrote to the cache, so we count all the new ones |
+| Blocked content | An error with a code such as `safety` or `prohibited_content` [14] |
+| Project without billing | The code `failed_precondition`, and `payment_required` without credit [14] |
+
+**Not checked with the real service:**
+
+- That it accepts our requests, for each of the three models, and that the API has not changed since those copies. It is still a beta.
+- That a conversation that is not stored works during several turns, which milestone 0 left pending, and that the cache is used in that case.
+- That it accepts a step of the model with a reply of another provider. If it refuses it, the conversation cannot go on with Gemini.
+- That the thoughts are accepted after the instructions change. The documentation does not say it. If they are refused, the engine asks again with text only.
+- The error of a long input. We look for "exceeds the maximum number of tokens", which its older API says. If it is another one, the reply shows the error of a request that is not valid.
+
 ## Consequences
 
 - The first real use is the first test. If a provider does not work, the reply shows an error and the other providers go on.
@@ -76,3 +97,6 @@ Responses API [7]. Read on 2027-01-01, from copies saved between 2026-12-01 and 
 9. [OpenAI: conversation state](https://developers.openai.com/api/docs/guides/conversation-state)
 10. [OpenAI: prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)
 11. [OpenAI: error codes](https://developers.openai.com/api/docs/guides/error-codes)
+12. [Google: Interactions API](https://ai.google.dev/api/interactions-api), [streaming](https://ai.google.dev/gemini-api/docs/streaming)
+13. [Google: thinking](https://aistudio.google.com/docs/thinking)
+14. [Google: errors](https://ai.google.dev/gemini-api/docs/api-errors)

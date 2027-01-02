@@ -136,7 +136,8 @@ async fn only_what_can_be_called_can_be_chosen() {
     let providers: Vec<_> = models.iter().map(|model| &*model.provider).collect();
     assert_eq!(providers[..3], ["mistral"; 3]);
     assert_eq!(providers[3..6], ["anthropic"; 3]);
-    assert_eq!(providers[6..], ["openai"; 3]);
+    assert_eq!(providers[6..9], ["openai"; 3]);
+    assert_eq!(providers[9..], ["gemini"; 3]);
 }
 
 #[test]

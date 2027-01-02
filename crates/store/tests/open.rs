@@ -60,7 +60,7 @@ fn rejects_newer_schema() {
         error,
         StoreError::SchemaTooNew {
             found: 999,
-            supported: 10
+            supported: 11
         }
     ));
     assert_eq!(fs::read(&path).unwrap(), before);

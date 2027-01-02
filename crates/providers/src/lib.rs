@@ -1,6 +1,7 @@
 //! Turns our messages into requests of each provider, and its replies into our events.
 
 pub mod anthropic;
+pub mod gemini;
 mod http;
 mod lines;
 pub mod mistral;
