@@ -48,11 +48,8 @@ impl Simulated {
         }
     }
 
-    pub fn answering(answers: Answers) -> Self {
-        Self {
-            answers,
-            ..Self::default()
-        }
+    pub fn answering(self, answers: Answers) -> Self {
+        Self { answers, ..self }
     }
 
     /// In the place of a provider, with its own format.

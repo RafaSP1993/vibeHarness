@@ -259,8 +259,9 @@ fn open_database(folder: &Path, backups: &Backups) -> Database {
 #[cfg(all(feature = "demo", not(test)))]
 fn providers(keys: &Keys) -> tauri::Result<(Providers, Arc<Ollama>)> {
     let ollama = Arc::new(Ollama::new(exit(keys)?));
-    let list: Vec<Arc<dyn Provider>> = vec![Arc::new(demo::model()), ollama.clone()];
-    Ok((Providers::new(list), ollama))
+    let list: Vec<Arc<dyn Provider>> = vec![ollama.clone()];
+    let simulated = demo::models().map(|model| Arc::new(model) as Arc<dyn Provider>);
+    Ok((Providers::new([list, simulated.to_vec()].concat()), ollama))
 }
 
 #[cfg(test)]

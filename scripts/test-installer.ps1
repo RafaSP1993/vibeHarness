@@ -252,6 +252,7 @@ if ($Demo) {
     # Without it, the exit code cannot be read later.
     $null = $chat.Handle
     Use-Daily 'what there was'
+    Use-Daily 'the five providers'
     Quit-App $chat 'the app ends after the conversations'
 }
 Remove-ItemProperty $options -Name 'vibeharness.exe'

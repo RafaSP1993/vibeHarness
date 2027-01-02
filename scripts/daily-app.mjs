@@ -3,6 +3,7 @@
 // The file keeps what there was, to compare it after the app closes.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 
 import { caller, connect, invoke, newId, openKeys, until } from "./webview.mjs";
 
@@ -39,8 +40,9 @@ async function ask(instanceId, text, more = {}) {
   const reply = await until(`the reply to "${text}"`, async () => {
     const { items } = await call("messages_list", { instanceId });
     const last = items.at(-1);
+    // Each call that fails is also in the list.
     return (
-      items.length === before + 2 && last.turn_status === "completed" && last
+      items.length >= before + 2 && last.turn_status === "completed" && last
     );
   });
   return textOf(reply);
@@ -55,6 +57,42 @@ const save = (value) => writeFileSync(file, JSON.stringify(value));
 const saved = () => JSON.parse(readFileSync(file, "utf8"));
 const newest = (copies, kind) =>
   copies.filter((copy) => copy.kind === kind).sort((a, b) => b.at - a.at)[0];
+
+/** Answers like Ollama, and keeps what reaches it. */
+async function localServer(name) {
+  const received = [];
+  const details = {
+    capabilities: ["completion"],
+    model_info: {
+      "general.architecture": "test",
+      "test.context_length": 131072,
+    },
+  };
+  const reply =
+    `${JSON.stringify({ message: { role: "assistant", content: "Soy el local" }, done: false })}\n` +
+    `${JSON.stringify({ message: { role: "assistant", content: "" }, done: true, done_reason: "stop" })}\n`;
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const part of request) body += part;
+    if (request.url === "/api/tags") {
+      response.end(JSON.stringify({ models: [{ name }] }));
+    } else if (request.url === "/api/show") {
+      response.end(JSON.stringify(details));
+    } else {
+      received.push(JSON.parse(body));
+      response.end(reply);
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(11434, "127.0.0.1", resolve);
+  });
+  const close = () => {
+    server.close();
+    server.closeAllConnections();
+  };
+  return { received, close };
+}
 
 const steps = {
   projects: async () => {
@@ -174,6 +212,105 @@ const steps = {
     const { copies } = await caller(guarded)("backups_get");
     assert.ok(newest(copies, "before_restore"), "nothing to go back to");
     guarded.close();
+  },
+  "the five providers": async () => {
+    const local = await localServer("prueba:1b");
+    const guarded = await openKeys(page, data);
+    const protectedCall = caller(guarded);
+    const projectId = newId();
+    await call("projects_create", { id: projectId, name: "Proveedores" });
+    const allow = async (allowed, fallback = null) => {
+      const { version } = await protectedCall("project_providers_get", {
+        projectId,
+      });
+      const input = { projectId, version, allowed, fallback };
+      await protectedCall("project_providers_save", input);
+    };
+    const instructions = (version, body) =>
+      call("instructions_save", { projectId, version, body });
+    const add = { name: "prueba:1b", context: 16384 };
+    await protectedCall("local_models_save", add);
+
+    const model = async (provider) => {
+      const models = await call("models_list", { projectId });
+      return models.find((one) => one.provider === provider);
+    };
+    const all = ["mistral", "anthropic", "openai", "gemini", "ollama"];
+    for (const provider of all.slice(1)) {
+      assert.equal((await model(provider)).state, "not_allowed");
+    }
+    await allow(all);
+    const ids = {};
+    for (const provider of all) {
+      const { id, state } = await model(provider);
+      assert.equal(state, "ready", provider);
+      ids[provider] = id;
+    }
+
+    await instructions(0, "Sé breve");
+    const { id } = await call("instances_create", {
+      id: newId(),
+      projectId,
+      modelId: ids.mistral,
+    });
+    const received = (questions, own, older, others) =>
+      `Mensajes tuyos: ${questions}. Respuestas mías: ${own} ` +
+      `(con otras instrucciones: ${older}). De otros modelos: ${others}.`;
+    const says = async (provider, text, ...parts) => {
+      const reply = await ask(id, text, { modelId: ids[provider] });
+      for (const part of parts) {
+        assert.ok(
+          reply.includes(part),
+          `${provider}: "${part}" is not in ${reply}`,
+        );
+      }
+    };
+    await says("mistral", "Uno", "`mistral-", received(1, 0, 0, 0));
+    await says("anthropic", "Dos", "`claude-", received(2, 0, 0, 1));
+    await says("openai", "Tres", "`gpt-", received(3, 0, 0, 2));
+    await instructions(1, "Sé amable");
+    await says(
+      "gemini",
+      "Cuatro",
+      "`gemini-",
+      "Sé amable",
+      received(4, 0, 0, 3),
+    );
+    await says("ollama", "Cinco", "Soy el local");
+    const [{ model: name, messages }] = local.received;
+    assert.equal(name, "prueba:1b");
+    assert.match(messages[0].content, /Sé amable/);
+    const roles = messages.map((one) => one.role).join(" ");
+    assert.equal(roles, `system${" user assistant".repeat(4)} user`);
+    // Back to the first one, which wrote its reply with the old instructions.
+    await says("mistral", "Seis", "Sé amable", received(6, 1, 1, 4));
+
+    // The first one is down.
+    await allow(all, ids.anthropic);
+    await says("mistral", "Está caído", "`claude-", received(7, 1, 1, 5));
+    const last = async () =>
+      (await call("messages_list", { instanceId: id })).items.at(-1);
+    const { call: replaced } = await last();
+    assert.ok(replaced.instead_of, "it does not say who should have answered");
+    assert.notEqual(replaced.instead_of, replaced.model);
+
+    await allow(["mistral"]);
+    const before = (await last()).id;
+    for (const provider of all.slice(1)) {
+      const input = {
+        id: newId(),
+        instanceId: id,
+        text: "No llega",
+        modelId: ids[provider],
+      };
+      const answer = await page.evaluate(invoke("messages_send", input));
+      assert.match(answer, /provider_not_allowed/, provider);
+    }
+    assert.equal((await last()).id, before);
+    assert.equal(local.received.length, 1, "the local model received more");
+    await says("mistral", "Siete", "`mistral-", received(8, 2, 1, 5));
+    guarded.close();
+    local.close();
   },
 };
 
