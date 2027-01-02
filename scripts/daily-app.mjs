@@ -33,6 +33,18 @@ async function everything() {
   return all;
 }
 
+/** Without what only one of the versions shows. */
+const whatWasWritten = (all) =>
+  all.map(({ id, name, version, body, conversations }) => ({
+    ...{ id, name, version, body },
+    conversations: conversations.map((one) => ({
+      ...{ id: one.instanceId, title: one.title, model: one.model_id },
+      messages: one.messages.map(({ id, author, turn_status, parts }) => ({
+        ...{ id, author, turn_status, parts },
+      })),
+    })),
+  }));
+
 /** Sends a message and returns the text of the reply. */
 async function ask(instanceId, text, more = {}) {
   const before = (await call("messages_list", { instanceId })).items.length;
@@ -212,6 +224,27 @@ const steps = {
     const { copies } = await caller(guarded)("backups_get");
     assert.ok(newest(copies, "before_restore"), "nothing to go back to");
     guarded.close();
+  },
+  // With the earlier version of the app.
+  "before the update": async () => save(whatWasWritten(await everything())),
+  "after the update": async () => {
+    const all = await everything();
+    assert.deepEqual(whatWasWritten(all), saved());
+    // The providers that came with the update receive nothing until the user says it.
+    const guarded = await openKeys(page, data);
+    const protectedCall = caller(guarded);
+    for (const { id: projectId } of all) {
+      const found = await protectedCall("project_providers_get", { projectId });
+      assert.deepEqual([found.allowed, found.fallback], [["mistral"], null]);
+    }
+    assert.deepEqual(await protectedCall("default_providers_get"), ["mistral"]);
+    guarded.close();
+    const [{ instanceId, messages }] = all.find(
+      (one) => one.name === "Trabajo",
+    ).conversations;
+    const replies = messages.filter((one) => one.author !== "user").length;
+    const reply = await ask(instanceId, "Después de actualizar");
+    assert.ok(reply.includes(`Respuestas mías: ${replies} `), reply);
   },
   "the five providers": async () => {
     const local = await localServer("prueba:1b");

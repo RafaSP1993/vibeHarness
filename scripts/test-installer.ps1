@@ -1,5 +1,6 @@
-# Installs the app, opens it twice, checks its two windows, closes it and uninstalls it. For CI: it deletes the app's data.
-param([Parameter(Mandatory)][string]$Installer, [switch]$Demo)
+# With -Earlier, the installer of another demo: writes with that one and updates it. Without it:
+# installs the app, opens it twice, checks its two windows, closes it and uninstalls it. For CI: it deletes the app's data.
+param([Parameter(Mandatory)][string]$Installer, [switch]$Demo, [string]$Earlier)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'Only for CI: it deletes the data of the app.' }
 
@@ -101,8 +102,40 @@ function Close-Protected {
     Assert (Wait-Until 15 { -not (Get-ChildItem "$data\protected" -ErrorAction Ignore) }) 'the protected profile is deleted'
 }
 
-$setup = Start-Process $Installer '/S' -PassThru -Wait
-Assert ($setup.ExitCode -eq 0) 'the installer ends without errors'
+function Install($file) {
+    $setup = Start-Process $file '/S' -PassThru -Wait
+    Assert ($setup.ExitCode -eq 0) 'the installer ends without errors'
+}
+# CI runs as administrator, and there WebView2 only takes options from this place.
+$options = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+function Open-Port {
+    $null = New-Item $options -Force
+    $null = New-ItemProperty $options -Name 'vibeharness.exe' -Value '--remote-debugging-port=0'
+}
+function Use-Daily($step) {
+    node "$PSScriptRoot\daily-app.mjs" $step $browser $data "$env:RUNNER_TEMP\shown.txt"
+    Assert ($LASTEXITCODE -eq 0) "the daily use: $step"
+}
+
+if ($Earlier) {
+    Assert (-not (Test-Path $browser)) 'there is no data of another test'
+    Open-Port
+    Install $Earlier
+    $old = (Get-FileHash $app).Hash
+    $process = Start-Process $app -PassThru
+    foreach ($step in 'projects', 'before the update') { Use-Daily $step }
+    Quit-App $process 'the earlier version ends'
+    Assert (Wait-Until 30 { -not (Get-Browsers) }) 'its browser ends too'
+    Install $Installer
+    Assert ((Get-FileHash $app).Hash -ne $old) 'the app is another one'
+    $process = Start-Process $app -PassThru
+    Use-Daily 'after the update'
+    Quit-App $process 'the updated version ends'
+    Remove-ItemProperty $options -Name 'vibeharness.exe'
+    return
+}
+
+Install $Installer
 Assert (Test-Path $app) 'the app is installed for the current user'
 
 $first = Start-Process $app -PassThru
@@ -151,10 +184,7 @@ Quit-App $first 'the menu of the icon ends the app'
 
 # A new start would share the old browser, and its options.
 Assert (Wait-Until 30 { -not (Get-Browsers) }) 'the browser ends too'
-# CI runs as administrator, and there WebView2 only takes options from this place.
-$options = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-$null = New-Item $options -Force
-$null = New-ItemProperty $options -Name 'vibeharness.exe' -Value '--remote-debugging-port=0'
+Open-Port
 $third = Start-Process $app -PassThru
 node "$PSScriptRoot\inspect-app.mjs" $browser $data
 Assert ($LASTEXITCODE -eq 0) 'each window does only what it can'
@@ -231,10 +261,6 @@ if ($Demo) {
     Post (& $question) 0x10
     Assert (Wait-Until 15 { (& $question) -eq [IntPtr]::Zero }) 'the question is closed'
     Use-Chat 'after the no'
-    function Use-Daily($step) {
-        node "$PSScriptRoot\daily-app.mjs" $step $browser $data $shown
-        Assert ($LASTEXITCODE -eq 0) "the daily use: $step"
-    }
     foreach ($step in 'projects', 'messages that wait') { Use-Daily $step }
     Stop-Process $chat -Force
     Assert (Wait-Until 30 { -not (Get-Browsers) }) 'the browser ends with a killed app'
