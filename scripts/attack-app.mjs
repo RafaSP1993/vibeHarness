@@ -219,7 +219,13 @@ async function attackOpenPage() {
   const child = spawn(browser, [...options, profile, '--remote-debugging-port=0', url]);
   try {
     const page = await connect(folder, new URL(url).host);
-    await until('the open page', () => page.evaluate(`document.body?.innerText === 'open'`));
+    await until('the open page', async () => {
+      const text = await page.evaluate(`document.body?.innerText`);
+      if (text === 'open') return true;
+      // An error of the browser stays there until it is loaded again.
+      await page.evaluate(`document.readyState === 'complete' && location.reload()`);
+      throw new Error(`it shows: ${text}`);
+    });
     const other = `window.open('/other') !== null`;
     await page.evaluate(other);
     return await attack(page, await connect(folder, '/other'));

@@ -50,9 +50,11 @@ impl Ollama {
             };
             match self.check(name).await {
                 Ok(found) => installed.push(found),
-                // It is in the cloud, cannot talk or has just been deleted.
-                Err(error) if error.kind == ErrorKind::InvalidRequest => {}
-                Err(error) => return Err(error),
+                Err(error) if matches!(error.kind, ErrorKind::Network | ErrorKind::Timeout) => {
+                    return Err(error);
+                }
+                // It is in the cloud, cannot talk, is broken or has just been deleted.
+                Err(_) => {}
             }
         }
         Ok(installed)
@@ -286,6 +288,18 @@ mod tests {
         };
         assert_eq!(ollama.installed().await, Ok(vec![expected]));
         assert_eq!(server.requests().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_broken_model_does_not_hide_the_others() {
+        let tags = json!({ "models": [{ "name": "broken" }] }).to_string();
+        let server = LocalServer::start(vec![
+            ("/api/tags", answer(200, &tags)),
+            ("/api/show", answer(500, "{}")),
+        ])
+        .await;
+        let ollama = Ollama::new(Arc::new(exit_to_local(server.address)));
+        assert_eq!(ollama.installed().await, Ok(vec![]));
     }
 
     #[tokio::test]

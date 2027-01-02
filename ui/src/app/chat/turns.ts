@@ -39,8 +39,10 @@ export function toTurns(messages: Message[], refusal: TurnRefusal | null): Turn[
     if (message.author === 'user') {
       turn.question = message;
     } else {
-      const before = turn.reply?.call?.error ?? null;
-      turn.replaced = message.call?.instead_of ? before : null;
+      const before = turn.reply?.call;
+      // The other one can also be tried more than once.
+      if (!message.call?.instead_of) turn.replaced = null;
+      else if (!before?.instead_of) turn.replaced = before?.error ?? null;
       if (turn.reply?.parts.length) turn.earlier.push(turn.reply);
       turn.reply = message;
     }

@@ -526,9 +526,11 @@ pub(crate) async fn turns_retry(
     database: State<'_, Database>,
     chat: State<'_, Chat>,
     turn_id: String,
+    model_id: Option<String>,
 ) -> Result<(), AppError> {
+    let model_id = model_id.map(|id| parse(&id, "model_id")).transpose()?;
     let retried = chat.engine(&database)?;
-    let retried = retried.retry(parse(&turn_id, "turn_id")?).await;
+    let retried = retried.retry(parse(&turn_id, "turn_id")?, model_id).await;
     retried.map_err(|error| not_sent(&database, error))
 }
 
@@ -1043,6 +1045,11 @@ mod tests {
         call(&window, "turns_stop", json!({ "turnId": turn })).unwrap();
         let page = wait_for(&window, &chat, "stopped");
         assert_eq!(page["items"][1]["complete"], false);
+        let wrong = json!({ "turnId": turn, "modelId": "x" });
+        assert_eq!(
+            code(call(&window, "turns_retry", wrong)),
+            "validation_failed"
+        );
         call(&window, "turns_retry", json!({ "turnId": turn })).unwrap();
         call(&window, "turns_stop", json!({ "turnId": turn })).unwrap();
         wait_for(&window, &chat, "stopped");

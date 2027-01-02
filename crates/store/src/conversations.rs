@@ -253,6 +253,12 @@ impl Store {
             .await?
     }
 
+    /// The model of the next replies.
+    pub async fn change_model(&self, id: Id, model_id: Id) -> Result<(), ConversationError> {
+        self.write(move |connection| change_model(connection, id, model_id))
+            .await?
+    }
+
     /// Opens again the last turn, if it did not end well. It returns its conversation.
     pub async fn retry_turn(&self, turn_id: Id) -> Result<Id, ConversationError> {
         self.write(move |connection| retry(connection, turn_id))
@@ -287,6 +293,28 @@ fn rename(connection: &Connection, id: Id, version: u32, title: &str) -> Answer<
     let sql = "UPDATE instances SET title = ?2, version = version + 1 WHERE id = ?1";
     connection.execute(sql, [&id.to_string(), title])?;
     Ok(instance(connection, id)?.ok_or(ConversationError::NotFound))
+}
+
+fn change_model(connection: &Connection, id: Id, model_id: Id) -> Answer<()> {
+    let Some(before) = instance(connection, id)? else {
+        return Ok(Err(ConversationError::NotFound));
+    };
+    if before.model_id == model_id {
+        return Ok(Ok(()));
+    }
+    if !can_be_chosen(connection, model_id)? {
+        return Ok(Err(ConversationError::UnknownModel));
+    }
+    let sql = "UPDATE instances SET model_id = ?2 WHERE id = ?1";
+    connection.execute(sql, [id, model_id].map(|id| id.to_string()))?;
+    Ok(Ok(()))
+}
+
+fn can_be_chosen(connection: &Connection, model_id: Id) -> Result<bool, StoreError> {
+    let sql = "SELECT 1 FROM models WHERE id = ?1 AND enabled = 1";
+    Ok(connection
+        .prepare_cached(sql)?
+        .exists([model_id.to_string()])?)
 }
 
 const INSTANCE: &str = "SELECT id, project_id, model_id, title, has_private, has_untrusted,
@@ -639,9 +667,7 @@ pub(crate) fn start(connection: &Connection, message: &NewMessage) -> Answer<Sta
     };
     // The one that it already has can be used, also if it can no longer be chosen.
     let model_id = message.model_id.unwrap_or(instance.model_id);
-    let enabled = "SELECT 1 FROM models WHERE id = ?1 AND enabled = 1";
-    let mut enabled = connection.prepare_cached(enabled)?;
-    if model_id != instance.model_id && !enabled.exists([model_id.to_string()])? {
+    if model_id != instance.model_id && !can_be_chosen(connection, model_id)? {
         return Ok(Err(ConversationError::UnknownModel));
     }
     let now = audit::now();

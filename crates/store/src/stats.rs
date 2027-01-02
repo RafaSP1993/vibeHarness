@@ -152,7 +152,12 @@ fn speeds(
     let sql = format!(
         "SELECT model_id, first_token_at - started_at,
                 iif(status = 'completed' AND finished_at > first_token_at AND output IS NOT NULL,
-                    finished_at - first_token_at, 0), ifnull(output, 0)
+                    finished_at - first_token_at, 0),
+                -- The clock starts after the reasoning that was not shown.
+                max(0, ifnull(output, 0) - iif(EXISTS
+                    (SELECT 1 FROM messages JOIN parts ON message_id = messages.id
+                     WHERE model_call_id = model_calls.id AND type = 'reasoning' AND body <> ''),
+                    0, ifnull(reasoning, 0)))
          {CALLS} AND first_token_at >= started_at"
     );
     let mut statement = connection.prepare_cached(&sql)?;

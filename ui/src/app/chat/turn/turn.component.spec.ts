@@ -126,7 +126,8 @@ describe('TurnComponent', () => {
     const [asked, first] = ended('failed', 'overloaded');
     const second = { ...ended('failed', 'network')[1], id: 'second', parts: [] };
     if (second.call) second.call.instead_of = 'Opus';
-    const { page } = await show([asked, first, second]);
+    // Another model is also tried more than once.
+    const { page } = await show([asked, first, second, { ...second, id: 'third' }]);
     const text = page.querySelector('.ending')?.textContent;
     expect(text).toContain('saturado');
     expect(text).toContain('Tampoco ha podido responder Large 4');

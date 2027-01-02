@@ -164,11 +164,11 @@ export class OpenConversation {
     return this.saved().find((one) => one.id === id);
   }
 
-  async retry(turnId: string): Promise<void> {
+  async retry(turnId: string, modelId: string): Promise<void> {
     if (this.retryingTurn) return;
     this.retryingTurn = true;
     const id = this.id();
-    await this.attempt(() => this.core.retryTurn(turnId));
+    await this.attempt(() => this.core.retryTurn(turnId, modelId || null));
     this.retryingTurn = false;
     if (this.id() === id && !this.refused()) this.asked.set(turnId);
   }
