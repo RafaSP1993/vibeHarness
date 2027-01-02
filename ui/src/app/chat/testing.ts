@@ -75,7 +75,7 @@ export class FakeCore {
   readonly sendNow = vi.fn(() => Promise.resolve());
   readonly sendMessage = vi.fn<CoreService['sendMessage']>(() => Promise.resolve('t'));
   readonly stopTurn = vi.fn(() => Promise.resolve());
-  readonly retryTurn = vi.fn(() => Promise.resolve());
+  readonly retryTurn = vi.fn<CoreService['retryTurn']>(() => Promise.resolve());
   readonly openProtected = vi.fn(() => Promise.resolve());
   readonly models = vi.fn<CoreService['models']>(() =>
     Promise.resolve([model('large', 'Large 4'), model('small', 'Small 4')]),

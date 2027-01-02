@@ -112,8 +112,9 @@ export class CoreService {
   stopTurn(turnId: string): Promise<void> {
     return invoke('turns_stop', { turnId });
   }
-  retryTurn(turnId: string): Promise<void> {
-    return invoke('turns_retry', { turnId });
+  /** Without a model, the one of the conversation. */
+  retryTurn(turnId: string, modelId: string | null): Promise<void> {
+    return invoke('turns_retry', { turnId, modelId });
   }
   /** What the user has to do about the copies. */
   backupsNotice(): Promise<BackupsNotice | null> {

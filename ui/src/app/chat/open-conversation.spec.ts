@@ -196,7 +196,7 @@ describe('OpenConversation', () => {
   it('retries once with a double click', async () => {
     core.page = page([question('t', 'Hola', 'stopped')]);
     await open.open('chat');
-    await Promise.all([open.retry('t'), open.retry('t')]);
+    await Promise.all([open.retry('t', 'large'), open.retry('t', 'large')]);
     expect(core.retryTurn).toHaveBeenCalledOnce();
   });
 
@@ -206,10 +206,10 @@ describe('OpenConversation', () => {
     await open.stop();
     expect(core.stopTurn.mock.calls).toEqual([['t']]);
     core.retryTurn.mockRejectedValueOnce(refusal('turn_not_retryable'));
-    await open.retry('t');
+    await open.retry('t', 'large');
     expect(open.problem()?.explanation).toContain('ya no se puede');
     core.page = page([question('t', 'Hola')]);
-    await open.retry('t');
+    await open.retry('t', 'large');
     expect(open.problem()).toBeNull();
     await open.stop();
     expect(core.stopTurn).toHaveBeenCalledOnce();

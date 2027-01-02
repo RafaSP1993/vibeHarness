@@ -56,7 +56,14 @@ impl Decoder {
             serde_json::from_slice(data).map_err(|_| failed(ErrorKind::Network))?;
         let event = Value::Object(event);
         match event["type"].as_str().unwrap_or_default() {
-            "message_start" => self.count(&event["message"]["usage"], events),
+            "message_start" => {
+                // Its output is only what was written until now, and a cut reply would keep it.
+                let mut usage = event["message"]["usage"].clone();
+                if let Some(usage) = usage.as_object_mut() {
+                    usage.remove("output_tokens");
+                }
+                self.count(&usage, events);
+            }
             "content_block_start" => self.start(&event["content_block"], events),
             "content_block_delta" => self.delta(&event["delta"], events)?,
             "content_block_stop" => self.stop(events),
@@ -317,6 +324,8 @@ mod tests {
             .push(cut.as_bytes(), &mut events)
             .unwrap();
         assert_eq!(usage(&events).cache_write, Some(300));
+        // What it wrote is only known at the end. The first count would make it almost free.
+        assert_eq!(usage(&events).output, None);
     }
 
     #[test]

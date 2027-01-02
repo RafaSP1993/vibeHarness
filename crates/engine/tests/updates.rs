@@ -211,7 +211,7 @@ async fn the_reason_of_a_refusal_is_kept_until_the_next_turn() {
         }
     ));
     app.limit(None, None).await;
-    app.engine.retry(turn_id).await.unwrap();
+    app.engine.retry(turn_id, None).await.unwrap();
     assert!(app.engine.refusal(app.chat.id).is_none());
 }
 

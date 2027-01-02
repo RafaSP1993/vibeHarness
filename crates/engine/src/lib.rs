@@ -122,17 +122,23 @@ impl Engine {
         .await
     }
 
-    /// Asks again for the reply of the last turn.
-    pub async fn retry(&self, turn_id: Id) -> Result<(), SendError> {
+    /// Asks again for the reply of the last turn. With a model, the conversation goes on with it.
+    pub async fn retry(&self, turn_id: Id, model_id: Option<Id>) -> Result<(), SendError> {
         let engine = self.clone();
         whole(async move {
             engine.check_open()?;
             let instance_id = engine.store.retry_turn(turn_id).await?;
             let checked = async {
                 let turns = history::to_answer(engine.store.history(instance_id).await?);
-                engine.context(instance_id, None).await?.check_size(&turns)
+                let context = engine.context(instance_id, model_id).await?;
+                context.check_size(&turns)?;
+                if let Some(model_id) = model_id {
+                    engine.store.change_model(instance_id, model_id).await?;
+                }
+                Ok(())
             };
-            if let Err(error) = checked.await {
+            let checked: Result<(), SendError> = checked.await;
+            if let Err(error) = checked {
                 let save = || engine.store.finish_turn(turn_id, Status::Failed);
                 turn::insist(save).await?;
                 return Err(error);

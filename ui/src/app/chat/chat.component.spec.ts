@@ -252,7 +252,10 @@ describe('ChatComponent', () => {
     await stable();
     expect(page.querySelector('[role=alert]')?.textContent).toContain('ventana protegida');
     await click('Reintentar');
-    expect(core.retryTurn.mock.calls).toEqual([['t']]);
+    expect(core.retryTurn.mock.calls).toEqual([['t', 'large']]);
+    await pick('small');
+    await click('Reintentar');
+    expect(core.retryTurn.mock.lastCall).toEqual(['t', 'small']);
   });
 
   it('says what it waits for', async () => {
@@ -349,6 +352,28 @@ describe('ChatComponent', () => {
     await stable();
     await click('Permitir en este proyecto');
     expect(core.openProtected.mock.calls).toEqual([['providers']]);
+  });
+
+  it('does not start with a model that the other project cannot use', async () => {
+    await start();
+    await pick('small');
+    expect(shownModel()).toContain('Small 4');
+    core.models.mockResolvedValue([
+      model('large', 'Large 4'),
+      model('small', 'Small 4', { state: 'not_allowed' }),
+    ]);
+    window.dispatchEvent(new Event('focus'));
+    await stable();
+    expect(shownModel()).toContain('Large 4');
+  });
+
+  it('reads the projects again when the user comes back to the window', async () => {
+    await start();
+    core.projects.mockClear();
+    window.dispatchEvent(new Event('focus'));
+    await stable();
+    // Changing the providers gives the project another version.
+    expect(core.projects).toHaveBeenCalledOnce();
   });
 
   it('reads the models again when the user comes back to the window', async () => {

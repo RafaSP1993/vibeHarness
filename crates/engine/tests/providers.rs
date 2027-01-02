@@ -163,7 +163,7 @@ async fn a_model_without_adapter_says_so() {
         Ok(connection.execute(sql, [CLAUDE])?)
     });
     write.await.unwrap();
-    let refused = app.engine.retry(turn).await;
+    let refused = app.engine.retry(turn, None).await;
     assert!(matches!(refused, Err(SendError::ModelNotAvailable)));
     let messages = app.messages().await;
     assert_eq!((messages.len(), app.calls()), (2, 1));
@@ -184,9 +184,28 @@ async fn a_provider_that_is_not_allowed_gets_nothing() {
     let turn = turn_of(try_ask(&app, CLAUDE, "Hola").await);
     app.ended().await;
     allow(&app, &["mistral"]).await;
-    let refused = app.engine.retry(turn).await;
+    let refused = app.engine.retry(turn, None).await;
     assert!(matches!(refused, Err(SendError::ProviderNotAllowed)));
     assert_eq!((app.calls(), claude.received().len()), (0, 1));
+}
+
+#[tokio::test]
+async fn a_retry_can_use_another_model() {
+    let (app, claude) = two_providers().await;
+    claude.next(vec![Step::Fail(common::failure(ErrorKind::Auth))]);
+    let turn = turn_of(try_ask(&app, CLAUDE, "Hola").await);
+    app.ended().await;
+    let unknown = app.engine.retry(turn, Some(domain::Id::new())).await;
+    assert!(matches!(unknown, Err(SendError::Conversation(_))));
+    let mistral = common::model(&app, MISTRAL).await;
+    app.engine.retry(turn, Some(mistral)).await.unwrap();
+    let messages = app.ended().await;
+    assert_eq!(messages[0].turn_status, Status::Completed);
+    assert_eq!((app.calls(), claude.received().len()), (1, 1));
+    // The conversation goes on with it.
+    app.send("Dos").await;
+    app.ended().await;
+    assert_eq!((app.calls(), claude.received().len()), (2, 1));
 }
 
 /// With the real clock: a stopped one would not wait for the database.

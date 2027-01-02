@@ -90,7 +90,11 @@ export class ChatComponent {
   /** Empty if the one of the conversation can no longer be chosen. */
   protected readonly model = computed(() => {
     const id = this.open.id();
-    const model = this.chosen()[id ?? ''] ?? (id === null ? null : this.current()?.model_id);
+    const chosen = this.chosen()[id ?? ''];
+    // The projects share the choice for a new conversation, and some cannot use it.
+    const usable =
+      id !== null || this.models().some((one) => one.id === chosen && one.state === 'ready');
+    const model = (usable ? chosen : undefined) ?? (id === null ? null : this.current()?.model_id);
     if (model === null || model === undefined) {
       const ready = this.models().find((one) => one.state === 'ready');
       // Without any, the core says why.
@@ -141,7 +145,10 @@ export class ChatComponent {
     });
     const select = () => this.select();
     // The user comes back from the protected window.
-    const back = () => void this.readModels();
+    const back = () => {
+      this.modelsOf = '';
+      void this.refresh();
+    };
     window.addEventListener('focus', back);
     document.addEventListener('selectionchange', select);
     inject(DestroyRef).onDestroy(() => {
@@ -274,7 +281,7 @@ export class ChatComponent {
   }
 
   protected retry(turnId: string): void {
-    void this.open.retry(turnId);
+    void this.open.retry(turnId, this.model());
     // The button goes away.
     this.composer().focus();
   }

@@ -76,6 +76,8 @@ impl Context {
             tokens: system,
             labels: self.labels,
         };
+        // The bytes of the records that are sent again.
+        let mut records: u64 = 0;
         for turn in turns {
             let question = question(&turn.question);
             prompt.tokens = prompt.tokens.saturating_add(size(question.len()));
@@ -84,10 +86,14 @@ impl Context {
             let Some(reply) = &turn.reply else {
                 continue;
             };
+            let before = records;
             if let Some(sent) = self.answer(reply) {
                 let length = match &sent {
                     Sent::User(text) | Sent::Reply(text) => text.len(),
-                    Sent::Replay { record, .. } => record.len(),
+                    Sent::Replay { record, .. } => {
+                        records = records.saturating_add(size(record.len()));
+                        record.len()
+                    }
                 };
                 prompt.tokens = prompt.tokens.saturating_add(size(length));
                 prompt.sent.push(sent);
@@ -106,7 +112,11 @@ impl Context {
                     prompt.tokens
                 } else {
                     let more = counted.saturating_mul(OTHER_MODEL).saturating_add(system);
-                    prompt.tokens.min(more)
+                    // With another format, it only received the text of the ones before.
+                    let format = reply.replay.as_ref().map(|replay| replay.format.as_str());
+                    let same = format == Some(self.provider.format());
+                    let uncounted = if same { 0 } else { before };
+                    prompt.tokens.min(more.saturating_add(uncounted))
                 };
             }
         }
@@ -371,6 +381,23 @@ mod tests {
         changed.setup.model_id = Id::new();
         let count = changed.prompt(&turns).tokens;
         assert!((122_000..126_000 + system).contains(&count), "{count}");
+    }
+
+    #[test]
+    fn another_model_did_not_count_the_records() {
+        let mut first = reply(true, &[PartBody::Text("x".into())]);
+        first.replay.as_mut().unwrap().body = vec![b'x'; 120_000];
+        first.usage.input_uncached = Some(1_000);
+        first.usage.output = Some(30_000);
+        // It only received the text of the first one.
+        let mut second = reply(true, &[PartBody::Text("x".into())]);
+        second.setup.model_id = Id::new();
+        second.replay.as_mut().unwrap().format = "y.v1".into();
+        second.usage.input_uncached = Some(1_100);
+        second.usage.output = Some(10);
+        let turns = [turn("a", Some(first)), turn("b", Some(second))];
+        let count = tokens(&turns);
+        assert!((32_000..33_000).contains(&count), "{count}");
     }
 
     /// It could cut the conversation without saying so.

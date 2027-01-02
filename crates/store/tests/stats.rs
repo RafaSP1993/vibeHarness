@@ -304,6 +304,44 @@ async fn the_speed_is_only_of_complete_replies() {
 }
 
 #[tokio::test]
+async fn hidden_reasoning_is_not_speed() {
+    let (_dir, store) = new_store();
+    let made = Made {
+        times: Some((100, 1_000)),
+        ..MADE
+    };
+    chat(&store, id(PERSONAL), vec![made]).await;
+    let run = |sql: &'static str| store.write(move |connection| Ok(connection.execute(sql, [])?));
+    run("UPDATE model_calls SET reasoning = 30").await.unwrap();
+    let speed = async || {
+        let stats = store.stats(days("2026-12-10", "2026-12-10")).await.unwrap();
+        stats[0].speed
+    };
+    // The clock starts when it ends.
+    assert_eq!(speed().await, Some(20));
+    run(
+        "INSERT INTO messages (id, instance_id, turn_id, model_call_id, seq, role, complete,
+             schema_version, created_at)
+         SELECT 'm', instance_id, turns.id, model_calls.id, 1, 'assistant', 0, 1, 0
+         FROM model_calls JOIN turns ON turns.id = turn_id",
+    )
+    .await
+    .unwrap();
+    // A finished reply cannot change.
+    run("UPDATE model_calls SET status = 'running'")
+        .await
+        .unwrap();
+    run("INSERT INTO parts (message_id, position, type, origin, authority, untrusted, private, body)
+         VALUES ('m', 0, 'reasoning', 'model', 'data', 0, 0, 'Mmm')")
+        .await
+        .unwrap();
+    run("UPDATE model_calls SET status = 'completed'")
+        .await
+        .unwrap();
+    assert_eq!(speed().await, Some(50));
+}
+
+#[tokio::test]
 async fn the_same_total_as_the_spending_of_the_day() {
     let (_dir, store) = new_store();
     let chat = store.create_instance(Id::new(), id(PERSONAL), id(MISTRAL));

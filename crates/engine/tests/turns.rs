@@ -88,7 +88,7 @@ async fn trying_again_does_not_send_the_cut_reply() {
     app.wait_for_live("One").await;
     app.engine.stop(turn_id);
     app.ended().await;
-    app.engine.retry(turn_id).await.unwrap();
+    app.engine.retry(turn_id, None).await.unwrap();
     assert_eq!(shown(app.ended().await.last().unwrap()), "Two");
     let expected = [
         Sent::User("a".into()),
@@ -139,7 +139,7 @@ async fn a_reply_that_was_not_saved_is_not_a_success() {
     let turn_id = app.send("Hola").await;
     assert_eq!(app.ended().await[0].turn_status, Status::Failed);
     sql(&app.store, "DROP TRIGGER full").await;
-    app.engine.retry(turn_id).await.unwrap();
+    app.engine.retry(turn_id, None).await.unwrap();
     assert_eq!(app.ended().await[0].turn_status, Status::Completed);
 }
 
@@ -197,7 +197,7 @@ async fn the_limit_stops_the_call_before_it_leaves() {
     assert_eq!(app.calls(), 0);
     // With a higher limit, it can be tried again.
     app.limit(None, None).await;
-    app.engine.retry(turn_id).await.unwrap();
+    app.engine.retry(turn_id, None).await.unwrap();
     assert_eq!(app.ended().await[1].turn_status, Status::Completed);
 }
 
@@ -394,7 +394,7 @@ async fn one_turn_at_a_time() {
     let app = App::new([stuck("One")]).await;
     let turn_id = app.send("Hola").await;
     assert_eq!(app.try_send("Again").await.unwrap(), Started::Waiting);
-    let running = app.engine.retry(turn_id).await;
+    let running = app.engine.retry(turn_id, None).await;
     assert!(matches!(
         running,
         Err(SendError::Conversation(ConversationError::Running))
