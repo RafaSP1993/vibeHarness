@@ -10,7 +10,7 @@
 
 **Spec:** [roadmap.md](roadmap.md) (milestone 4), [message-format.md](../architecture/message-format.md) sections 2 and 6 to 8, [context-architecture.md](../architecture/context-architecture.md) sections 6 and 8, [threat-model.md](../architecture/threat-model.md) (S3, I6, D3), [api-contract.md](../architecture/api-contract.md), [database-schema.md](../architecture/database-schema.md).
 
-**Status:** approved by the user on 2026-12-31, with the five decisions at the end as recommended. In progress. Checked on 2026-12-30 against what milestone 3 built.
+**Status:** approved by the user on 2026-12-31, with the five decisions at the end as recommended. Built, waiting for the demo. Checked on 2026-12-30 against what milestone 3 built.
 
 **Change of 2027-01-01:** the user decided to add the cloud providers without testing them against the real services. Their adapters are written from the documentation, and the steps with a key (Task 1 and Step 5 of Tasks 4 to 6) are not done. What this leaves unchecked is in [ADR-0004](../decisions/0004-providers.md).
 
@@ -706,12 +706,12 @@ the_same_total_as_the_spending_of_the_day()
 
 **Files:** Modify `scripts/{chat-app,daily-app}.mjs`, `scripts/test-installer.ps1`, `docs/security/coverage.md`, `docs/architecture/*.md`, `docs/plan/{roadmap,milestone-4}.md`, `README.md`.
 
-- [ ] **Step 1:** Test in the installed demo, with one simulated model per format: a conversation goes through the five providers and returns to the first one, with new instructions in the middle. Each simulated model checks the history that it receives. Closing the window only hides it: the test ends the app from the menu of the icon next to the clock.
-- [ ] **Step 2:** In the same test: one provider fails and the fallback answers; a provider is taken out of the project and nothing more reaches it.
-- [ ] **Step 3:** Install the version of milestone 3, write, and install this one over it. Expected: every conversation is there and only Mistral is allowed.
-- [ ] **Step 4:** Fresh review of the whole milestone, and one round of fixes, each with its test.
-- [ ] **Step 5:** Update the threat model, the format, the contract and the schema with what was built. In `coverage.md`, fill the rows I6 and D3, and add one row for each new threat of this plan.
-- [ ] **Step 6:** Demo to the user on their computer, with their real keys: one conversation through every provider, and its cost compared with the panel of each one.
+- [x] **Step 1:** Test in the installed demo, with one simulated model per format: a conversation goes through the five providers and returns to the first one, with new instructions in the middle. Each simulated model checks the history that it receives. Closing the window only hides it: the test ends the app from the menu of the icon next to the clock.
+- [x] **Step 2:** In the same test: one provider fails and the fallback answers; a provider is taken out of the project and nothing more reaches it.
+- [x] **Step 3:** Install the version of milestone 3, write, and install this one over it. Expected: every conversation is there and only Mistral is allowed.
+- [x] **Step 4:** Fresh review of the whole milestone, and one round of fixes, each with its test.
+- [x] **Step 5:** Update the threat model, the format, the contract and the schema with what was built. In `coverage.md`, fill the rows I6 and D3, and add one row for each new threat of this plan.
+- [ ] **Step 6:** Demo to the user on their computer, with the simulated providers.
 
 ## Test Strategy
 
@@ -725,7 +725,7 @@ the_same_total_as_the_spending_of_the_day()
 | Real app | All formats, update from milestone 3, attacks | Installer job | Free |
 | Real services | Task 1 and one conversation per adapter, by hand | Scripts | Under 1 USD in total |
 
-**What this does not cover:** a change that a provider makes after the recordings. The scripts are run again when one starts to fail, and before version 1. Ollama with the graphics card of the user is only seen in the demo.
+**What this does not cover:** the real services of Claude, OpenAI and Gemini ([ADR-0004](../decisions/0004-providers.md)), and a change that a provider makes after the recordings. The scripts are run again when one starts to fail, and before version 1. Ollama with the graphics card of the user is only seen in the demo.
 
 ## Threats in This Milestone
 
@@ -743,14 +743,12 @@ the_same_total_as_the_spending_of_the_day()
 
 ## Done when
 
-- [ ] One conversation goes through Claude, OpenAI, Gemini, Mistral and a local model, and keeps its history.
-- [ ] Changing the instructions never breaks a conversation, with any provider.
-- [ ] A provider that is not allowed in the project receives nothing, also as a fallback.
-- [ ] The cost that the app shows matches the panel of each provider, with less than 1% of difference.
-- [ ] CI passes with 80% of lines or more, and all the attacks fail.
+- [x] One conversation goes through Claude, OpenAI, Gemini, Mistral and a local model, and keeps its history, in the installed demo.
+- [x] Changing the instructions never breaks a conversation, in the installed demo.
+- [x] A provider that is not allowed in the project receives nothing, also as a fallback.
+- Left out by the change of 2027-01-01: the cost that the app shows matches the panel of each provider, with less than 1% of difference.
+- [x] CI passes with 80% of lines or more, and all the attacks fail.
 - [ ] Demo to the user, who approves before milestone 5.
-
-If the user does not want one of the keys, that provider stays out of the first and fourth points, and its adapter is not finished without a real test.
 
 **Order:** 1 → 2 → 3 (Task 1 needs the keys; without them, 2 and 3 go first), then 4, 5, 6 and 7 in any order, then 8 → 9 → 10 → 11 → 12 → 13 → 14. Claude goes first, because the user asked for it. A missing key delays only its own adapter.
 
