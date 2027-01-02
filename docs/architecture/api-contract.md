@@ -95,6 +95,7 @@ Changing a provider's address asks for its key again. Deletions run in the backg
 **Built in milestone 4.** Main window: `stats_query` (numbers by model and by day, never texts). Protected window: `project_providers_get`, `project_providers_save`, `default_providers_get`, `default_providers_save`, `local_models_list`, `local_models_save` and `local_models_remove`.
 
 - `models_list` takes the project. For each model it gives its price of today and `ready`, `no_key` or `not_allowed`, and nothing else about the key.
+- `turns_retry` can take a model. The conversation goes on with it.
 - `messages_list` says which model should have answered, if another one replaced it.
 - `project_providers_save` sends the `version` of the project.
 - `local_models_save` checks with Ollama that the model runs on this computer and that the context fits in it.

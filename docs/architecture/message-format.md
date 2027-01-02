@@ -24,9 +24,9 @@
 | Reasoning to return | Signed thinking blocks, unchanged | Reasoning items, encrypted [4][5] | Thought signatures; missing ones cause a 400 on Gemini 3 [7] | Not required, to be tested |
 | Provider storage | Stateless by default [1] | Stores by default; `store: false` available [4] | Interactions stores by default; `store=false` available [6] | Stateless [8] |
 
-Cells without a number are our working knowledge. Contract tests must confirm them.
+Cells without a number are our working knowledge. What each adapter does, and what was not checked with the real services, is in [ADR-0004](../decisions/0004-providers.md).
 
-**API choice per provider:** Anthropic Messages; OpenAI Responses with `store: false`; Chat Completions for Mistral ([ADR-0003](../decisions/0003-mistral-api.md)) and for other compatible servers. For Gemini, Google recommends the Interactions API for new development [6], so we plan to use it with `store=false`. A prototype must first check two things: that stateless tool use works, and its caching, because Google documents implicit caching there through stored interactions [10]. `generateContent` remains supported and is the fallback.
+**API choice per provider:** Anthropic Messages; OpenAI Responses with `store: false`; Chat Completions for Mistral ([ADR-0003](../decisions/0003-mistral-api.md)) and for other compatible servers. For Gemini, Google recommends the Interactions API for new development [6], so we use it with `store=false`. Two things are still unchecked: that stateless tool use works, and its caching, because Google documents implicit caching there through stored interactions [10]. `generateContent` remains supported and is the alternative. Ollama has its own API, because the compatible one ignores the size of the context.
 
 ## 3. Structure
 
@@ -143,7 +143,8 @@ Adapters turn provider events into one set:
 
 | Case | Rule |
 |---|---|
-| Same provider | Send the replay record unchanged, reasoning included |
+| Same provider | Send the replay record unchanged, reasoning included. After a change of instructions, Claude gets it without the reasoning, which was signed with the earlier ones |
+| Record that the provider refuses | Ask once more, with the text of every reply |
 | Another Claude model | Send everything; the API drops the blocks that model cannot read [9] |
 | Another provider | Build from neutral parts, without opaque reasoning |
 | No image or PDF support | The UI warns when attaching; a new message with that file is rejected before calling the model. The file is not sent and the user sees a warning that the model does not accept it. Files already in the history become a short "file not available to this model" note, so the model knows something is missing |

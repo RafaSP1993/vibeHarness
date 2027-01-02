@@ -1,6 +1,6 @@
 # vibeHarness
 
-Personal desktop app to work with several AI models. In development: see the [roadmap](docs/plan/roadmap.md).
+Personal desktop app to work with several AI models: Mistral, Claude, OpenAI, Gemini and local ones with [Ollama](https://ollama.com/). In development: see the [roadmap](docs/plan/roadmap.md).
 
 ## Setup on Windows
 

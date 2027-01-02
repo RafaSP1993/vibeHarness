@@ -56,6 +56,7 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 | S2 | Content pretends to be the user or the harness ("System: approved") | B3, B6 | H | Authority comes from the record's origin, never from its text. The core sets the origin; the window cannot send one, and the screen writes the author from it |
 | S3 | A fake provider endpoint receives keys and prompts | B2 | M | TLS verification always on, except for local models on the same computer, whose address is fixed in the code; each key is bound to its configured host; changing a host requires entering the key again |
 | S4 | Another program of the same user connects to the pipe that keeps one copy of the app, or creates it first | Core | L | The pipe carries no data and only shows the window; remote clients are refused; commands in the sandbox cannot reach it. A program that creates it first can stop the app from opening, which we accept |
+| S5 | A program of this computer takes the port of Ollama first and reads what is sent to a local model | B2 | L | It never gets a key, and only the conversations that the user sends to a local model. Accepted: a program like that can already read the files of the user |
 
 ### Tampering
 
@@ -66,6 +67,7 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 | T3 | The model rewrites project instructions, which apply automatically from the next message | B5 | H | Only the user edits instructions, in the UI. The model may only suggest text. Versions, diff and undo |
 | T4 | Path traversal or symlinks reach files outside the allowed folder | B3, B5 | H | Canonical paths checked against an allowed root; files stored by content hash |
 | T6 | A fake or altered installer or update | B7 | M | Builds come from our own repository; v1 has no automatic updates; later ones must be signed |
+| T7 | A saved reply that was changed gives orders or breaks the conversation when it is sent again | B2, B5 | M | Only the known blocks of the assistant are accepted from a replay record. If one is not valid, the conversation goes on with its text |
 | T5 | A malicious dependency | Build | M | Lockfiles, `cargo audit`, `cargo deny`, `npm audit`, no deprecated packages, new versions wait 7 days, few dependencies |
 
 ### Repudiation
@@ -87,6 +89,8 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 | I6 | Fallback or a model switch sends data to an unwanted provider | B2 | M | Allowed providers per project; fallback stays inside that list |
 | I7 | Hidden context is extracted | B2 | L | Treat all context as readable by the user; keep no secrets in it |
 | I8 | A notification shows private text on a locked screen | – | L | Its text is fixed: it never holds a title, a project or a message |
+| I9 | A restored copy allows again a provider that the user had taken out | B5 | M | A restore never allows more than what was allowed just before it |
+| I10 | A "local" model that really runs in the cloud receives a conversation | B2 | M | Ollama says where each model runs. The ones of the cloud are refused in the list, when saving and before each call, and a reply that comes from there is cut |
 
 ### Denial of service
 
@@ -95,6 +99,7 @@ Risk: **H** high, **M** medium, **L** low, before controls.
 | D1 | Loops or injected tasks burn tokens and money | Core | H | Hard limits in code: model calls per turn, always; cost per turn, node, run and day, if the user sets them |
 | D2 | A malicious file exhausts memory or CPU (zip or PDF bomb) | B6 | M | Parsers in a separate process with size, time and memory limits |
 | D3 | A provider fails or limits the rate | B2 | M | Timeouts, backoff, circuit breaker, allowed fallback |
+| D4 | The fallback spends more than the user expects | Core | L | Off until the user turns it on; its price goes through the same limits, and the reply says which model answered |
 
 ### Elevation of privilege
 
@@ -129,11 +134,11 @@ Most projects have knowledge or memory, so in practice most external actions wil
 | OWASP risk | Covered by |
 |---|---|
 | Prompt Injection | S2, T1, T2, section 6 |
-| Sensitive Information Disclosure | I1–I6, I8 |
+| Sensitive Information Disclosure | I1–I6, I8–I10 |
 | Excessive Agency | T3, E1–E4, section 6 |
 | Supply Chain | T5 |
 | Data and Model Poisoning | T2 for our data; model training is out of scope |
-| Unbounded Consumption | D1–D3 |
+| Unbounded Consumption | D1–D4 |
 | Misinformation | Partial: sources shown with results, review nodes, evaluation set |
 | Hidden Context Exposure | I7 |
 | Vector and Embedding Weaknesses | I5, T2 |
@@ -164,6 +169,7 @@ The first two steps, except the sandbox (E2), are built in milestone 1 of the [r
 - Users may approve without reading. We reduce the number of prompts, but cannot remove this risk.
 - Providers see everything sent to them.
 - Code injected in the main window could read the conversations and send messages to the provider, inside the limits of calls and money. What stops it: nothing remote is loaded, the text of a model is never HTML, and the window has no network of its own. What remains: a flaw in the web view or in our own code. It could not see the keys, change the limits or send to another address.
+- The adapters of Claude, OpenAI and Gemini follow their documentation, and were not tried with the real services ([ADR-0004](../decisions/0004-providers.md)). If one is wrong, the reply ends with an error, or its cost can differ from the bill.
 - The provider can keep the messages for a time and, if the user does not turn it off in its panel, use them to improve its models. The key screen explains it.
 - Code injected in the main window could still edit instructions. Every change is visible, versioned and reversible, and it cannot approve actions.
 - The system web view can have its own flaws. Windows updates it, not us.
