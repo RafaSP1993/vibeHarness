@@ -10,7 +10,7 @@
 
 **Spec:** [roadmap.md](roadmap.md) (milestone 5), [context-architecture.md](../architecture/context-architecture.md) sections 4 to 7, 9 and 10, [message-format.md](../architecture/message-format.md) sections 6 and 8, [threat-model.md](../architecture/threat-model.md) (T2, I7), [database-schema.md](../architecture/database-schema.md).
 
-**Status:** waiting for the approval of the user, with the four decisions at the end. Written on 2027-01-02 against `main` after PR 71. It starts when the user accepts milestone 4; check then that the last changes of that milestone did not move anything used here.
+**Status:** approved by the user on 2027-01-02, with the four decisions at the end as recommended. Written that day against `main` after PR 71. It starts when the user accepts milestone 4; check then that the last changes of that milestone did not move anything used here.
 
 ## Global Constraints
 
